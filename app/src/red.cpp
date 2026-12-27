@@ -35,22 +35,41 @@ void Red::llega()
         connect(e, &Enlace::cerrada, e, &QObject::deleteLater);
         connect(e, &Enlace::presentado, this, [this, e, cuenta] {
             delete cuenta;
-            if (m_enlace) e->terminar(Enlace::Fin::Ocupado);
-            else adoptar(e);
+            if (m_enlace) { e->terminar(Enlace::Fin::Ocupado); return; }
+            if (e->sesion() && !puede(e->papel())) { e->terminar(Enlace::Fin::NoPuede); return; }
+            if (e->sesion() && e->otro().huella == m_cortada && e->papel() == m_papelCortado && m_desdeCorte.elapsed() < 60000) e->sinPreguntar();
+            adoptar(e);
+        });
+        connect(e, &Enlace::pideCanal, this, [this, e](const QString &tipo, int n) {
+            if (!m_enlace || !m_enlace->entrante() || m_enlace->fase() != Enlace::Fase::Abierta || m_enlace->otro().huella != e->otro().huella) return;
+            auto *c = new Canal(e->ceder(), tipo, n, this);
+            e->deleteLater();
+            Q_EMIT canal(c);
         });
         e->empezar();
     }
 }
 
+Canal *Red::abrirCanal(const QString &tipo, int n)
+{
+    const auto &o = m_enlace->otro();
+    return new Canal(m_yo, o.direccion, o.puerto, o.huella, tipo, n, this);
+}
+
 void Red::adoptar(Enlace *e)
 {
     m_enlace = e;
+    m_saliente = !e->entrante();
     connect(e, &Enlace::codigo, this, &Red::codigo);
     connect(e, &Enlace::peticion, this, &Red::peticion);
     connect(e, &Enlace::abierta, this, &Red::abierta);
     connect(e, &Enlace::retardo, this, &Red::retardo);
     connect(e, &Enlace::emparejado, this, [this, e] { m_enlace = nullptr; e->deleteLater(); Q_EMIT emparejado(e->otro().nombre); });
-    connect(e, &Enlace::cerrada, this, [this, e](Enlace::Fin f) { m_enlace = nullptr; e->deleteLater(); Q_EMIT cerrada(f); });
+    connect(e, &Enlace::cerrada, this, [this, e](Enlace::Fin f) {
+        m_cortada = f == Enlace::Fin::Cortado && e->abiertaAlgunaVez() ? e->otro().huella : QByteArray();
+        m_papelCortado = e->papel();
+        m_desdeCorte.start();
+        m_enlace = nullptr; e->deleteLater(); Q_EMIT cerrada(f); });
 }
 
 void Red::llamar(Enlace *e)
@@ -90,9 +109,16 @@ void Red::anunciarse(bool si)
     anunciar();
 }
 
+QByteArray Red::tarjeta(bool respuesta) const
+{
+    QJsonObject o{{"puente", Enlace::Version}, {"id", idDe(m_yo->huella())}, {"nombre", m_yo->nombre()}, {"sistema", Identidad::sistema()}, {"puerto", puerto()}};
+    if (respuesta) o["respuesta"] = true;
+    return QJsonDocument(o).toJson(QJsonDocument::Compact);
+}
+
 void Red::anunciar()
 {
-    const QByteArray d = QJsonDocument(QJsonObject{{"puente", Enlace::Version}, {"id", idDe(m_yo->huella())}, {"nombre", m_yo->nombre()}, {"sistema", Identidad::sistema()}, {"puerto", puerto()}}).toJson(QJsonDocument::Compact);
+    const QByteArray d = tarjeta(false);
     for (const auto &i : QNetworkInterface::allInterfaces()) {
         if (!(i.flags() & QNetworkInterface::IsUp) || !(i.flags() & QNetworkInterface::CanBroadcast) || (i.flags() & QNetworkInterface::IsLoopBack)) continue;
         for (const auto &a : i.addressEntries()) if (!a.broadcast().isNull()) m_udp.writeDatagram(d, a.broadcast(), Puerto);
@@ -105,19 +131,21 @@ void Red::oir()
 {
     while (m_udp.hasPendingDatagrams()) {
         const auto d = m_udp.receiveDatagram(2048);
-        anotar(d.data(), d.senderAddress());
+        // Se contesta solo a quien se anuncia: un cortafuegos que no deja entrar anuncios sí suele dejar entrar la respuesta al propio
+        if (anotar(d.data(), d.senderAddress())) m_udp.writeDatagram(tarjeta(true), d.senderAddress(), quint16(d.senderPort()));
     }
 }
 
-void Red::anotar(const QByteArray &d, const QHostAddress &de)
+bool Red::anotar(const QByteArray &d, const QHostAddress &de)
 {
     const auto o = QJsonDocument::fromJson(d).object();
     const int p = o["puerto"].toInt();
     Visto v{o["id"].toString(), Identidad::limpio(o["nombre"].toString()), o["sistema"].toString() == "windows" ? "windows" : "linux", QHostAddress(de.toIPv4Address()).toString(), quint16(p), QDateTime::currentMSecsSinceEpoch()};
-    if (o["puente"].toInt() < 1 || p < 1 || p > 65535 || v.id.size() != 16 || v.nombre.isEmpty() || v.id == idDe(m_yo->huella())) return;
+    if (o["puente"].toInt() < 1 || p < 1 || p > 65535 || v.id.size() != 16 || v.nombre.isEmpty() || v.id == idDe(m_yo->huella())) return false;
     const auto i = m_vistos.constFind(v.id);
-    if (i == m_vistos.cend() && m_vistos.size() >= MaxVistos) return;
+    if (i == m_vistos.cend() && m_vistos.size() >= MaxVistos) return false;
     const bool nuevo = i == m_vistos.cend() || i->nombre != v.nombre || i->direccion != v.direccion || i->puerto != v.puerto;
     m_vistos.insert(v.id, v);
     if (nuevo) Q_EMIT cambianVistos();
+    return !o["respuesta"].toBool();
 }

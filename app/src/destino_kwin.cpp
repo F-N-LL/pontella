@@ -1,0 +1,227 @@
+// Pantallas virtuales, teclado y ratón en KDE Plasma (KWin en Wayland).
+// KWin solo da permiso al ejecutable que figura en su archivo .desktop (ver ../instalar-kde.sh)
+#include "destino.h"
+#include "wayland-fake-input-client-protocol.h"
+#include "wayland-screencast-client-protocol.h"
+#include <PipeWireEncodedStream>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QDBusUnixFileDescriptor>
+#include <QFile>
+#include <QGuiApplication>
+#include <QJsonDocument>
+#include <QProcess>
+#include <QSaveFile>
+#include <QScreen>
+#include <QTimer>
+#include <algorithm>
+#include <cstring>
+#include <map>
+
+namespace {
+class DestinoKwin;
+struct Virtual {
+    DestinoKwin *dueno = nullptr;
+    int n = 0;
+    Monitor m;
+    zkde_screencast_stream_unstable_v1 *flujo = nullptr;
+    quint64 serie = 0;
+    PipeWireEncodedStream *video = nullptr;
+    bool pedida = false;
+    QString nombre() const { return QStringLiteral("Puente-%1").arg(n + 1); }
+};
+
+class DestinoKwin : public Destino
+{
+public:
+    explicit DestinoKwin(const QString &carpeta) : m_carpeta(carpeta)
+    {
+        m_colocar.setSingleShot(true);
+        m_colocar.setInterval(700);
+        connect(&m_colocar, &QTimer::timeout, this, [this] { colocar(); });
+    }
+    ~DestinoKwin() override { cerrar(); }
+    bool permiso() override { return permisos(); }
+
+    bool abrir(const QList<Monitor> &l, QString *error) override
+    {
+        cerrar();
+        if (!permisos()) { *error = tr("KDE no da permiso a Puente para crear pantallas. Hay que instalarlo, no solo abrirlo."); return false; }
+        static zkde_screencast_stream_unstable_v1_listener oye{};
+        oye.closed = [](void *d, auto *) { auto *y = static_cast<Virtual *>(d)->dueno; QMetaObject::invokeMethod(y, [y] { if (!y->m_l.empty()) Q_EMIT y->perdido(tr("KDE ha quitado la pantalla.")); }, Qt::QueuedConnection); };
+        oye.created = [](void *, auto *, uint32_t) {};
+        oye.failed = [](void *d, auto *, const char *e) { auto *y = static_cast<Virtual *>(d)->dueno; const auto t = QString::fromUtf8(e); QMetaObject::invokeMethod(y, [y, t] { if (!y->m_l.empty()) Q_EMIT y->perdido(tr("KDE no ha podido crear la pantalla: %1").arg(t)); }, Qt::QueuedConnection); };
+        oye.serial = [](void *d, auto *, uint32_t a, uint32_t b) { auto *p = static_cast<Virtual *>(d); p->serie = quint64(a) << 32 | b; p->dueno->comprimir(*p); };
+        for (int i = 0; i < l.size(); ++i) {
+            auto &p = m_l.emplace_back(new Virtual{.dueno = this, .n = i, .m = l[i]});
+            p->flujo = zkde_screencast_unstable_v1_stream_virtual_output(m_cast, qPrintable(p->nombre()), p->m.w, p->m.h, wl_fixed_from_int(1), ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED);
+            zkde_screencast_stream_unstable_v1_add_listener(p->flujo, &oye, p.get());
+        }
+        volcar();
+        QDBusInterface lg("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", QDBusConnection::systemBus());
+        if (const QDBusReply<QDBusUnixFileDescriptor> r = lg.call("Inhibit", "sleep:idle", "Puente", tr("Se están usando los monitores de otro equipo"), "block"); r.isValid()) m_despierto = r.value();
+        m_aqui = m_porCentrar = false;
+        m_intentos = 0;
+        m_colocar.start();
+        return true;
+    }
+    void cerrar() override
+    {
+        if (m_l.empty()) return;
+        recordar();
+        m_colocar.stop();
+        for (const auto c : std::exchange(m_teclas, {})) org_kde_kwin_fake_input_keyboard_key(m_mano, c, 0);
+        for (const auto c : std::exchange(m_botones, {})) org_kde_kwin_fake_input_button(m_mano, c, 0);
+        for (auto &p : m_l) { quitarVideo(*p); zkde_screencast_stream_unstable_v1_close(p->flujo); } // «close» ya la destruye
+        m_l.clear();
+        m_despierto = QDBusUnixFileDescriptor();
+        volcar();
+    }
+    void ver(int n) override { if (auto *p = de(n)) { p->pedida = true; comprimir(*p); } }
+    void parar(int n) override { if (auto *p = de(n)) { p->pedida = false; quitarVideo(*p); } }
+    void pausar(int n, bool si) override { if (auto *p = de(n); p && p->video) p->video->setEncoderPaused(si); }
+
+    void mover(int dx, int dy) override { if (m_l.empty()) return; org_kde_kwin_fake_input_pointer_motion(m_mano, wl_fixed_from_int(dx), wl_fixed_from_int(dy)); volcar(); }
+    void boton(quint16 c, bool si) override { if (m_l.empty()) return; pulsar(m_botones, c, si); org_kde_kwin_fake_input_button(m_mano, c, si); volcar(); }
+    void tecla(quint16 c, bool si) override { if (m_l.empty()) return; pulsar(m_teclas, c, si); org_kde_kwin_fake_input_keyboard_key(m_mano, c, si); volcar(); }
+    void rueda(int v, int h) override
+    {
+        if (m_l.empty()) return;
+        if (v) org_kde_kwin_fake_input_axis(m_mano, 0, wl_fixed_from_double(-v / 12.));
+        if (h) org_kde_kwin_fake_input_axis(m_mano, 1, wl_fixed_from_double(h / 12.));
+        volcar();
+    }
+    // Con el mando en el otro equipo, sus monitores no enseñan esto: si el puntero se quedara allí, el trackpad movería uno que no se ve
+    void mando(bool aqui) override
+    {
+        if (m_l.empty() || m_aqui == aqui) return;
+        m_aqui = aqui;
+        centrar();
+    }
+
+private:
+    void centrar()
+    {
+        m_porCentrar = false;
+        for (auto *s : QGuiApplication::screens()) {
+            if (m_aqui ? !s->name().endsWith("Puente-1") : s->name().contains("Puente-")) continue;
+            const QPoint c = s->geometry().center();
+            org_kde_kwin_fake_input_pointer_motion_absolute(m_mano, wl_fixed_from_int(c.x()), wl_fixed_from_int(c.y()));
+            volcar();
+            return;
+        }
+        m_porCentrar = true; // Qt aún no ha visto la pantalla nueva
+    }
+    static wl_display *pantallaWl()
+    {
+        auto *n = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+        return n ? n->display() : nullptr;
+    }
+    static void volcar() { if (auto *d = pantallaWl()) wl_display_flush(d); }
+    static void pulsar(QList<quint16> &l, quint16 c, bool si) { l.removeAll(c); if (si) l << c; }
+    Virtual *de(int n) { return n >= 0 && n < int(m_l.size()) ? m_l[size_t(n)].get() : nullptr; }
+
+    bool permisos()
+    {
+        if (m_cast && m_mano) return true;
+        auto *d = pantallaWl();
+        if (!d) return false;
+        static const wl_registry_listener rl = {[](void *yo, wl_registry *r, uint32_t id, const char *i, uint32_t v) {
+            auto *p = static_cast<DestinoKwin *>(yo);
+            if (!p->m_cast && !std::strcmp(i, zkde_screencast_unstable_v1_interface.name)) p->m_cast = static_cast<zkde_screencast_unstable_v1 *>(wl_registry_bind(r, id, &zkde_screencast_unstable_v1_interface, std::min<uint32_t>(v, zkde_screencast_unstable_v1_interface.version)));
+            if (!p->m_mano && !std::strcmp(i, org_kde_kwin_fake_input_interface.name)) p->m_mano = static_cast<org_kde_kwin_fake_input *>(wl_registry_bind(r, id, &org_kde_kwin_fake_input_interface, std::min<uint32_t>(v, 4)));
+        }, [](void *, wl_registry *, uint32_t) {}};
+        auto *r = wl_display_get_registry(d);
+        wl_registry_add_listener(r, &rl, this);
+        wl_display_roundtrip(d);
+        wl_registry_destroy(r); // que no llame a este objeto cuando ya no esté
+        if (!m_cast || !m_mano) return false;
+        org_kde_kwin_fake_input_authenticate(m_mano, "Puente", "Teclado y ratón de otro equipo");
+        return true;
+    }
+    void quitarVideo(Virtual &p)
+    {
+        if (!p.video) return;
+        p.video->disconnect(this);
+        p.video->stop();
+        p.video->deleteLater();
+        p.video = nullptr;
+    }
+    void comprimir(Virtual &p)
+    {
+        if (!p.serie || !p.pedida) return;
+        quitarVideo(p);
+        auto *v = p.video = new PipeWireEncodedStream(this);
+        v->setObjectSerial(p.serie);
+        v->setEncoder(PipeWireBaseEncodedStream::H264Main);
+        v->setEncodingPreference(PipeWireBaseEncodedStream::Speed);
+        v->setMaxFramerate(119);
+        v->setMaxPendingFrames(3);
+        v->setQuality(85);
+        connect(v, &PipeWireEncodedStream::newPacket, this, [this, n = p.n](const PipeWireEncodedStream::Packet &k) { Q_EMIT paquete(n, k.isKeyFrame(), k.data()); });
+        connect(v, &PipeWireBaseEncodedStream::errorFound, this, [n = p.n](const QString &e) { qWarning("pantalla %d: %s", n, qPrintable(e)); });
+        v->start();
+        // KPipeWire solo hace caso al límite si cambia en marcha; con el suyo (60 justos) tira una imagen de cada tres por el redondeo
+        v->setMaxFramerate(120);
+    }
+
+    // --- colocación: como están en la mesa; las propias, a la izquierda. Si se recolocan en Ajustes, se recuerda.
+    QString firma() const { QString f; for (const auto &p : m_l) f += QStringLiteral("%1x%2,%3,%4;").arg(p->m.w).arg(p->m.h).arg(p->m.x).arg(p->m.y); return f; }
+    QJsonObject sitios() const { QFile f(m_carpeta + "/sitio.json"); return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject(); }
+    void colocar()
+    {
+        if (m_l.empty()) return;
+        int hay = 0;
+        const QScreen *propia = nullptr;
+        for (auto *s : QGuiApplication::screens()) { if (s->name().contains("Puente-")) ++hay; else if (!propia) propia = s; }
+        if (hay < int(m_l.size())) { if (++m_intentos < 12) m_colocar.start(); return; }
+        const auto g = sitios()[firma()].toObject();
+        QStringList a;
+        const auto poner = [&a](const QString &s, int x, int y, int prioridad) { a << QStringLiteral("output.%1.position.%2,%3").arg(s).arg(x).arg(y) << QStringLiteral("output.%1.priority.%2").arg(s).arg(prioridad); };
+        if (!g.isEmpty()) {
+            for (auto i = g.begin(); i != g.end(); ++i) { const auto q = i.value().toObject(); poner(i.key(), q["x"].toInt(), q["y"].toInt(), q["p"].toInt()); }
+        } else if (propia) {
+            const QPoint yo(-propia->size().width(), m_l[0]->m.h - propia->size().height());
+            QPoint menor = yo;
+            for (const auto &p : m_l) { menor.setX(std::min(menor.x(), p->m.x)); menor.setY(std::min(menor.y(), p->m.y)); }
+            poner(propia->name(), yo.x() - menor.x(), yo.y() - menor.y(), 1);
+            for (const auto &p : m_l) poner("Virtual-" + p->nombre(), p->m.x - menor.x(), p->m.y - menor.y(), p->n + 2);
+        }
+        if (!a.isEmpty()) QProcess::startDetached("kscreen-doctor", a);
+        QTimer::singleShot(4000, this, [this] { m_colocado = !m_l.empty(); });
+        if (m_porCentrar) centrar();
+    }
+    void recordar()
+    {
+        if (!std::exchange(m_colocado, false)) return;
+        QProcess q;
+        q.start("kscreen-doctor", {"-j"});
+        if (!q.waitForFinished(1500)) { qWarning("no se ha podido recordar la colocación: %s", qPrintable(q.errorString())); return; }
+        QJsonObject o;
+        for (const auto &v : QJsonDocument::fromJson(q.readAllStandardOutput()).object()["outputs"].toArray()) {
+            const auto s = v.toObject();
+            if (s["enabled"].toBool(true)) // las virtuales no traen el campo
+                o[s["name"].toString()] = QJsonObject{{"x", s["pos"].toObject()["x"]}, {"y", s["pos"].toObject()["y"]}, {"p", s["priority"]}};
+        }
+        if (o.size() < qsizetype(m_l.size()) + 1) return; // a medias: mejor lo de antes
+        auto t = sitios();
+        t[firma()] = o;
+        QSaveFile w(m_carpeta + "/sitio.json");
+        if (w.open(QIODevice::WriteOnly)) { w.write(QJsonDocument(t).toJson()); w.commit(); }
+    }
+
+    const QString m_carpeta;
+    zkde_screencast_unstable_v1 *m_cast = nullptr;
+    org_kde_kwin_fake_input *m_mano = nullptr;
+    std::vector<std::unique_ptr<Virtual>> m_l;
+    QList<quint16> m_teclas, m_botones;
+    QTimer m_colocar;
+    QDBusUnixFileDescriptor m_despierto;
+    int m_intentos = 0;
+    bool m_colocado = false, m_aqui = false, m_porCentrar = false;
+};
+}
+
+bool Destino::hay() { return qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() && qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE"); }
+std::unique_ptr<Destino> Destino::crear(const QString &carpeta) { return std::make_unique<DestinoKwin>(carpeta); }

@@ -1,6 +1,8 @@
 #pragma once
 // Encuentra otros equipos en la red local y lleva la conexión con uno de ellos.
+#include "canal.h"
 #include "enlace.h"
+#include <QElapsedTimer>
 #include <QHash>
 #include <QSslServer>
 #include <QUdpSocket>
@@ -29,6 +31,10 @@ public:
     void conectar(const QByteArray &huella, Papel papel);
     void terminar();
     Enlace *enlace() const { return m_enlace; }
+    bool ultimaSaliente() const { return m_saliente; }
+    Canal *abrirCanal(const QString &tipo, int n); // con la sesión abierta y habiendo llamado este equipo
+    void puede(bool prestar, bool usar) { m_presta = prestar; m_usa = usar; }
+    bool puede(Papel p) const { return p == Papel::Prestar ? m_presta : m_usa; }
 
 Q_SIGNALS:
     void cambianVistos();
@@ -38,6 +44,7 @@ Q_SIGNALS:
     void abierta();
     void retardo(double ms);
     void cerrada(Enlace::Fin f);
+    void canal(Canal *c); // entrante, del equipo con el que hay sesión
 
 private:
     void llega();
@@ -45,7 +52,8 @@ private:
     void llamar(Enlace *e);
     void anunciar();
     void oir();
-    void anotar(const QByteArray &d, const QHostAddress &de);
+    bool anotar(const QByteArray &d, const QHostAddress &de); // cierto si hay que contestarle
+    QByteArray tarjeta(bool respuesta) const;
 
     Identidad *m_yo;
     QSslServer m_server;
@@ -54,5 +62,10 @@ private:
     QHash<QString, Visto> m_vistos;
     QPointer<Enlace> m_enlace;
     int m_porSaludar = 0;
+    bool m_presta = true, m_usa = true, m_saliente = false;
+    // Una sesión cortada sin querer se retoma sin volver a preguntar durante un minuto
+    QByteArray m_cortada;
+    Papel m_papelCortado = Papel::Usar;
+    QElapsedTimer m_desdeCorte;
     friend class Pruebas;
 };

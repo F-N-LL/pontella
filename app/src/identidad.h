@@ -21,6 +21,7 @@ public:
     const QSslCertificate &certificado() const { return m_cert; }
     const QSslKey &clave() const { return m_clave; }
     QByteArray huella() const { return m_huella; }
+    QString carpeta() const { return m_carpeta; }
     QString nombre() const { return m_nombre; }
     static QString sistema(); // windows, linux
     static QString limpio(const QString &nombre); // nombre ajeno, apto para enseñarlo

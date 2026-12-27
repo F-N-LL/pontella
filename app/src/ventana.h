@@ -1,5 +1,6 @@
 #pragma once
-#include "red.h"
+#include "sesion.h"
+#include <QElapsedTimer>
 #include <QWidget>
 #include <functional>
 class QCheckBox;
@@ -13,7 +14,7 @@ class Ventana : public QWidget
 {
     Q_OBJECT
 public:
-    Ventana(Identidad *yo, Red *red);
+    Ventana(Identidad *yo, Red *red, const Sesion::Piezas &piezas);
 
 
 private:
@@ -22,7 +23,10 @@ private:
     void esperar(const QString &titulo, const QString &texto);
     void preguntarCodigo(const QString &n);
     void preguntarPeticion();
+    void abierta();
     void conectados();
+    void cerrada(Enlace::Fin f);
+    void llamar(const QByteArray &huella, Papel papel);
     void aMano();
     static QString porque(Enlace::Fin f, const QString &nombre);
     QString nombreOtro() const;
@@ -38,6 +42,13 @@ private:
     QCheckBox *m_siempre;
     QPushButton *m_si, *m_no;
     std::function<void()> m_alSi;
-    QString m_llamando;
+    QString m_llamando, m_fallo;
+    Sesion::Piezas m_piezas;
+    std::unique_ptr<Sesion> m_sesion;
+    // Si se corta sin querer, quien llamó lo intenta de nuevo durante medio minuto
+    QByteArray m_ultimo;
+    Papel m_ultimoPapel = Papel::Usar;
+    QElapsedTimer m_corte;
+    QTimer m_otraVez;
     friend class Pruebas;
 };

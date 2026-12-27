@@ -1,15 +1,15 @@
 #include "enlace.h"
+#include "mensajes.h"
 #include <QCryptographicHash>
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
 #include <QSslConfiguration>
-#include <QtEndian>
 #include <iterator>
 
 static constexpr quint32 Tope = 16 * 1024; // por aquí solo va el control
-static const char *const Motivos[] = {"usuario", "rechazado", "ocupado", "no-emparejado", "otro-equipo", "yo-mismo", "version", "caducado", "cortado", "protocolo"};
+static const char *const Motivos[] = {"usuario", "rechazado", "ocupado", "no-emparejado", "otro-equipo", "yo-mismo", "version", "caducado", "cortado", "protocolo", "no-puede"};
 
 static QByteArray sha(std::initializer_list<QByteArray> l)
 {
@@ -85,15 +85,7 @@ void Enlace::cifrada()
     leer();
 }
 
-void Enlace::enviar(char t, const QByteArray &d)
-{
-    if (!m_s) return;
-    char c[5] = {t};
-    qToLittleEndian(quint32(d.size()), c + 1);
-    m_s->write(c, 5);
-    m_s->write(d);
-    m_s->flush();
-}
+void Enlace::enviar(char t, const QByteArray &d) { if (m_s) mensajes::enviar(m_s, t, d); }
 
 void Enlace::saludar()
 {
@@ -107,13 +99,13 @@ void Enlace::saludar()
 
 void Enlace::leer()
 {
-    while (m_s && m_fase != Fase::Cerrada && m_fase != Fase::Abriendo && m_s->bytesAvailable() >= 5) {
-        const QByteArray c = m_s->peek(5);
-        const quint32 n = qFromLittleEndian<quint32>(c.constData() + 1);
-        if (n > Tope) { terminar(Fin::Protocolo); return; }
-        if (m_s->bytesAvailable() < qint64(5 + n)) return;
-        m_s->read(5);
-        mensaje(c[0], m_s->read(n));
+    char t;
+    QByteArray d;
+    while (m_s && m_fase != Fase::Cerrada && m_fase != Fase::Abriendo) {
+        const auto h = mensajes::leer(m_s, Tope, &t, &d);
+        if (h == mensajes::Hay::Nada) return;
+        if (h == mensajes::Hay::Enorme) { terminar(Fin::Protocolo); return; }
+        mensaje(t, d);
     }
 }
 
@@ -158,6 +150,7 @@ void Enlace::mensaje(char t, const QByteArray &d)
         m_oido.restart();
         if (t == 'P' && d.size() == 8) { enviar('Q', d); return; }
         if (t == 'Q' && d.size() == 8) { Q_EMIT retardo(double(m_reloj.nsecsElapsed() - qFromLittleEndian<qint64>(d.constData())) / 1e6); return; }
+        if (t >= 'a' && t <= 'z') Q_EMIT datos(t, d);
         return; // un mensaje de una versión posterior no corta la sesión
     default: break;
     }
@@ -167,10 +160,16 @@ void Enlace::mensaje(char t, const QByteArray &d)
 void Enlace::saludo(const QJsonObject &o)
 {
     if (o["version"].toInt() != Version) { terminar(Fin::Version); return; }
+    if (m_entrante && o["quiere"].toString() == "canal") {
+        if (!m_yo->equipo(m_otro.huella)) { terminar(Fin::NoEmparejado); return; }
+        Q_EMIT pideCanal(o["tipo"].toString(), o["n"].toInt(-1));
+        terminar(Fin::Rechazado); // si nadie lo ha cogido
+        return;
+    }
     m_otro.nombre = Identidad::limpio(o["nombre"].toString());
     if (m_otro.nombre.isEmpty()) m_otro.nombre = tr("Equipo sin nombre");
     m_otro.sistema = o["sistema"].toString() == "windows" ? "windows" : "linux";
-    if (const int p = o["puerto"].toInt(); p > 0 && p < 65536) m_otro.puerto = quint16(p);
+    if (const int p = o["puerto"].toInt(); m_entrante && p > 0 && p < 65536) m_otro.puerto = quint16(p);
     const Equipo *conocido = m_yo->equipo(m_otro.huella);
     if (m_entrante) {
         const auto q = o["quiere"].toString();
@@ -239,7 +238,7 @@ void Enlace::abrir()
     // Se vuelve a mirar: han podido olvidarlo mientras se preguntaba
     const Equipo *conocido = m_yo->equipo(m_otro.huella);
     if (!conocido) { terminar(Fin::NoEmparejado); return; }
-    m_otro.automatico = conocido->automatico;
+    m_otro.automatico = conocido->automatico; // lo de sinPreguntar() vale solo para esta vez
     m_yo->guardar(m_otro); // recuerda el nombre y la última dirección
     if (m_entrante) enviar('R');
     m_fase = Fase::Abierta;
@@ -267,15 +266,20 @@ void Enlace::cerrar(Fin f)
     Q_EMIT cerrada(f);
 }
 
-// Cierra sin prisa: lo último que se ha mandado llega a salir aunque este objeto desaparezca ya
 void Enlace::soltar()
 {
     auto *s = m_s.data();
-    if (!s) return;
     m_s = nullptr;
+    if (s) mensajes::soltar(s, this);
+}
+
+QSslSocket *Enlace::ceder()
+{
+    auto *s = m_s.data();
+    m_s = nullptr;
+    m_fase = Fase::Cerrada;
+    m_plazo.stop();
     s->disconnect(this);
     s->setParent(nullptr);
-    connect(s, &QSslSocket::disconnected, s, &QObject::deleteLater);
-    QTimer::singleShot(2000, s, [s] { s->abort(); s->deleteLater(); });
-    s->disconnectFromHost();
+    return s;
 }

@@ -14,7 +14,7 @@ class Enlace : public QObject
     Q_OBJECT
 public:
     static constexpr int Version = 1;
-    enum class Fin { Usuario, Rechazado, Ocupado, NoEmparejado, OtroEquipo, YoMismo, Version, Caducado, Cortado, Protocolo };
+    enum class Fin { Usuario, Rechazado, Ocupado, NoEmparejado, OtroEquipo, YoMismo, Version, Caducado, Cortado, Protocolo, NoPuede };
     Q_ENUM(Fin)
     enum class Fase { Abriendo, Saludo, Numeros, Codigo, Peticion, Abierta, Cerrada };
     Q_ENUM(Fase)
@@ -27,9 +27,14 @@ public:
     void empezar();
     void codigoIgual();          // el usuario confirma que los dos equipos enseñan el mismo número
     void responder(bool si);     // a una petición de sesión
+    void sinPreguntar() { m_otro.automatico = true; } // vuelve tras un corte
     void terminar(Fin f = Fin::Usuario);
+    void mandar(char t, const QByteArray &d) { if (m_fase == Fase::Abierta) enviar(t, d); } // minúsculas: lo de la sesión
+    QSslSocket *ceder(); // esta conexión pasa a ser un canal
     Fase fase() const { return m_fase; }
     bool entrante() const { return m_entrante; }
+    bool sesion() const { return m_sesion; }
+    bool abiertaAlgunaVez() const { return m_oido.isValid(); }
     Papel papel() const { return m_papel; }
     const Equipo &otro() const { return m_otro; }
     static QSslConfiguration cifrado(const Identidad &yo);
@@ -41,6 +46,8 @@ Q_SIGNALS:
     void peticion();
     void abierta();
     void retardo(double ms);
+    void datos(char t, const QByteArray &d);
+    void pideCanal(const QString &tipo, int n);
     void cerrada(Enlace::Fin f);
 
 private:
@@ -66,6 +73,7 @@ private:
     QByteArray m_esperado, m_numero, m_compromiso;
     QString m_direccion;
     quint16 m_puerto = 0, m_miPuerto;
+    friend class Pruebas;
     QTimer m_plazo, m_pulso;
     QElapsedTimer m_reloj, m_oido;
 };

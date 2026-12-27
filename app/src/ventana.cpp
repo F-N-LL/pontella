@@ -62,7 +62,7 @@ static void vaciar(QLayout *l)
 }
 static QString delSistema(const QString &s) { return s == "windows" ? QStringLiteral("Windows") : QStringLiteral("Linux"); }
 
-Ventana::Ventana(Identidad *yo, Red *red) : m_yo(yo), m_red(red)
+Ventana::Ventana(Identidad *yo, Red *red, const Sesion::Piezas &piezas) : m_yo(yo), m_red(red), m_piezas(piezas)
 {
     setWindowTitle("Puente");
     setAttribute(Qt::WA_StyledBackground);
@@ -122,16 +122,19 @@ Ventana::Ventana(Identidad *yo, Red *red) : m_yo(yo), m_red(red)
     v->addWidget(m_si = boton({}, "fuerte"));
     v->addWidget(m_no = boton({}));
     connect(m_si, &QPushButton::clicked, this, [this] { if (m_alSi) m_alSi(); });
-    connect(m_no, &QPushButton::clicked, this, [this] { if (m_red->enlace()) m_red->terminar(); else inicio(); });
+    connect(m_no, &QPushButton::clicked, this, [this] { m_corte.invalidate(); m_otraVez.stop(); if (m_red->enlace()) m_red->terminar(); else inicio(); });
     m_hojas->addWidget(hoja);
 
     connect(yo, &Identidad::cambia, this, &Ventana::rehacerListas);
     connect(red, &Red::cambianVistos, this, &Ventana::rehacerListas);
     connect(red, &Red::codigo, this, &Ventana::preguntarCodigo);
     connect(red, &Red::peticion, this, &Ventana::preguntarPeticion);
-    connect(red, &Red::abierta, this, &Ventana::conectados);
+    connect(red, &Red::abierta, this, &Ventana::abierta);
     connect(red, &Red::emparejado, this, [this](const QString &n) { inicio(tr("Ya puedes usar «%1» desde Mis equipos.").arg(n)); });
-    connect(red, &Red::cerrada, this, [this](Enlace::Fin f) { inicio(porque(f, m_llamando)); });
+    connect(red, &Red::cerrada, this, &Ventana::cerrada);
+    m_otraVez.setSingleShot(true);
+    m_otraVez.setInterval(700);
+    connect(&m_otraVez, &QTimer::timeout, this, [this] { m_red->conectar(m_ultimo, m_ultimoPapel); });
     rehacerListas();
 }
 
@@ -155,12 +158,9 @@ void Ventana::rehacerListas()
     for (const auto &e : m_yo->equipos()) {
         auto *f = ficha(m_mios, e.nombre, delSistema(e.sistema) + " · " + (m_red->visto(e.huella) ? tr("en la red") : tr("no se ve ahora")));
         for (const Papel p : {Papel::Usar, Papel::Prestar}) {
+            if (!m_red->puede(p)) continue;
             auto *b = boton(p == Papel::Usar ? tr("Usar sus monitores") : tr("Prestarle los míos"), p == Papel::Usar ? "fuerte" : "");
-            connect(b, &QPushButton::clicked, this, [this, e, p] {
-                m_llamando = e.nombre;
-                esperar(tr("Llamando a «%1»…").arg(e.nombre), tr("Si pregunta, acepta en el otro equipo."));
-                m_red->conectar(e.huella, p);
-            });
+            connect(b, &QPushButton::clicked, this, [this, h = e.huella, p] { llamar(h, p); });
             f->addWidget(b);
         }
         auto *o = boton(tr("Olvidar"), "plano");
@@ -169,6 +169,7 @@ void Ventana::rehacerListas()
             m_alSi = [this, h = e.huella] { m_yo->olvidar(h); inicio(); };
         });
         f->addWidget(o);
+        f->addStretch();
     }
     if (m_yo->equipos().isEmpty()) m_mios->addWidget(letrero(tr("Todavía no hay ninguno. Abre Puente en el otro equipo y emparéjalos una vez."), "suave"));
     bool alguno = false;
@@ -262,11 +263,55 @@ void Ventana::preguntarPeticion()
     activateWindow();
 }
 
+void Ventana::llamar(const QByteArray &huella, Papel papel)
+{
+    const auto *q = m_yo->equipo(huella);
+    if (!q || m_red->enlace()) return;
+    m_ultimo = huella;
+    m_ultimoPapel = papel;
+    m_llamando = q->nombre;
+    esperar(tr("Llamando a «%1»…").arg(m_llamando), tr("Si pregunta, acepta en el otro equipo."));
+    m_red->conectar(huella, papel);
+}
+
+void Ventana::abierta()
+{
+    m_corte.invalidate();
+    m_fallo.clear();
+    m_llamando = nombreOtro();
+    m_sesion = std::make_unique<Sesion>(m_red, m_piezas);
+    connect(m_sesion.get(), &Sesion::fallo, this, [this](const QString &t) { m_fallo = t; });
+    connect(m_sesion.get(), &Sesion::cambia, this, [this] {
+        conectados();
+        if (m_sesion->papel() == Papel::Prestar && !m_sesion->alla() && !m_piezas.oculta) { raise(); activateWindow(); }
+    });
+    conectados();
+}
+
 void Ventana::conectados()
 {
-    m_llamando = nombreOtro();
-    const bool presto = m_red->enlace()->papel() == Papel::Prestar;
-    mostrar(tr("Conectado a «%1»").arg(m_llamando), (presto ? tr("Este equipo presta sus monitores.") : tr("Este equipo usa los monitores del otro.")) + "\n" + tr("Versión en desarrollo: por ahora solo se prueba la conexión."), {}, tr("Desconectar"));
+    const bool presto = m_sesion->papel() == Papel::Prestar, alla = m_sesion->alla();
+    const int n = m_sesion->cuantos();
+    QString t = !n ? tr("Preparando los monitores…") : presto ? tr("Este equipo presta %n monitor(es).", nullptr, n) : tr("Este equipo usa %n monitor(es) del otro.", nullptr, n);
+    if (n && presto) t += "\n" + tr("Pulsa a la vez Ctrl izquierdo y Ctrl derecho para cambiar de equipo.");
+    mostrar(tr("Conectado a «%1»").arg(m_llamando), t, n && presto && !alla ? tr("Pasar a «%1»").arg(m_llamando) : QString(), tr("Desconectar"));
+    m_alSi = [this] { if (m_sesion) m_sesion->cambiar(true); };
+}
+
+void Ventana::cerrada(Enlace::Fin f)
+{
+    const bool llame = m_sesion && m_ultimo.size() && m_red->ultimaSaliente();
+    m_sesion.reset();
+    if (f == Enlace::Fin::Cortado && llame) m_corte.start();
+    // Mientras el otro no se entera del corte, contesta que está ocupado
+    if (m_corte.isValid() && m_corte.elapsed() < 30000 && (f == Enlace::Fin::Cortado || f == Enlace::Fin::Ocupado || f == Enlace::Fin::Caducado)) {
+        esperar(tr("Se ha cortado"), tr("Volviendo a conectar con «%1»…").arg(m_llamando));
+        m_otraVez.start();
+        return;
+    }
+    m_corte.invalidate();
+    const auto aviso = std::exchange(m_fallo, {});
+    inicio(aviso.isEmpty() ? porque(f, m_llamando) : aviso);
 }
 
 QString Ventana::porque(Enlace::Fin f, const QString &nombre)
@@ -282,6 +327,7 @@ QString Ventana::porque(Enlace::Fin f, const QString &nombre)
     case Enlace::Fin::Version: return tr("Las versiones de Puente no coinciden. Actualiza los dos equipos.");
     case Enlace::Fin::Caducado: return tr("%1 no ha contestado a tiempo.").arg(n);
     case Enlace::Fin::Cortado: return tr("No hay conexión con %1. Comprueba que Puente está abierto y que el cortafuegos lo permite.").arg(n);
+    case Enlace::Fin::NoPuede: return tr("%1 todavía no puede hacer esa parte en su sistema.").arg(n);
     case Enlace::Fin::Protocolo: return tr("La conexión con %1 ha fallado: se ha recibido algo que no se esperaba.").arg(n);
     }
     return {};
