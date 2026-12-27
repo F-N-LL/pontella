@@ -1,4 +1,5 @@
 #include "camara.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -12,6 +13,18 @@ extern "C" {
 }
 static constexpr int An = 1280, Al = 720;
 
+// PipeWire solo mira qué es el dispositivo cuando aparece: se le anuncia otra vez para que ofrezca (o retire) la cámara.
+// El permiso para escribir ahí lo da /etc/udev/rules.d/70-tahoe-puente.rules
+static void anunciar(const QString &ruta)
+{
+    const auto decir = [f = "/sys/devices/virtual/video4linux/" + QFileInfo(ruta).fileName() + "/uevent"](const char *que) {
+        QFile u(f);
+        if (!u.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || u.write(que) < 0) qWarning("cámara: no se puede anunciar a PipeWire");
+    };
+    decir("remove");
+    QTimer::singleShot(700, qApp, [decir] { decir("add"); });
+}
+
 Camara::Camara(QObject *padre) : QObject(padre)
 {
     connect(&m_vigia, &QTimer::timeout, this, &Camara::mirar);
@@ -24,7 +37,7 @@ void Camara::conectar(bool si)
     m_vigia.stop();
     m_relleno.stop();
     m_uso = false;
-    if (m_fd >= 0) { ::close(m_fd); m_fd = -1; }
+    if (m_fd >= 0) { ::close(m_fd); m_fd = -1; if (!si) anunciar(m_ruta); }
     avcodec_free_context(&m_dec);
     av_frame_free(&m_fot);
     av_packet_free(&m_paq);
@@ -48,6 +61,7 @@ void Camara::conectar(bool si)
     m_fot = av_frame_alloc();
     m_paq = av_packet_alloc();
     negro();
+    anunciar(m_ruta);
     m_relleno.start(200); // sin imágenes, las aplicaciones no la ofrecerían
     m_vigia.start(700);
 }
