@@ -34,12 +34,13 @@ function mensaje(t, d) {
   entro.set(ts, performance.now())
   dec.decode(new EncodedVideoChunk({type: clave ? 'key' : 'delta', timestamp: ts, data: d.subarray(1)}))
 }
-async function ver() {
+// Lee para siempre los mensajes de una dirección; si se corta, vuelve a llamar
+async function escuchar(ruta, alAbrir, mensaje) {
   for (;;) {
     try {
-      const r = await fetch(`/video?n=${n}&k=${k}`)
+      const r = await fetch(`/${ruta}${ruta.includes('?') ? '&' : '?'}k=${k}`)
       if (!r.ok) throw new Error(r.status)
-      abrir()
+      alAbrir()
       const l = r.body.getReader()
       let b = new Uint8Array(1 << 20), a = 0, z = 0
       for (;;) {
@@ -59,13 +60,81 @@ async function ver() {
     await new Promise(s => setTimeout(s, 400))
   }
 }
-ver()
+escuchar(`video?n=${n}`, abrir, mensaje)
 setInterval(() => {
   if (!vistas) return
   tiempos.sort((a, b) => a - b)
   llamar('medida', `monitor ${n}: ${tam}, ${vistas / 5} img/s, descomprimir ${tiempos[tiempos.length >> 1].toFixed(1)} ms (95 %: ${tiempos[Math.floor(tiempos.length * .95)].toFixed(1)})`)
   vistas = 0; tiempos = []
 }, 5000)
+
+// --- sonido: solo una de las ventanas. El colchón crece si el wifi da tirones, y la velocidad se ajusta un pelo para no acumular retraso
+const Obrero = `
+class Salida extends AudioWorkletProcessor {
+  constructor() {
+    super(); this.b = new Float32Array(1 << 17); this.w = 0; this.r = 0; this.meta = 2400; this.suena = false; this.fr = 0; this.cortes = 0; this.pico = 0; this.t = 0; this.media = 0
+    this.port.onmessage = e => { const d = e.data, m = this.b.length - 1; for (let i = 0; i < d.length; i++) this.b[this.w + i & m] = d[i] / 32768; this.w += d.length }
+  }
+  process(_, [s]) {
+    const m = this.b.length - 1, n = s[0].length; let hay = (this.w - this.r) / 2
+    if (hay > this.meta + 9600) { this.r = this.w - this.meta * 2; hay = this.meta }
+    if (!this.suena && hay >= this.meta) { this.suena = true; this.media = hay }
+    if (this.suena && hay < n + 8) { // se ha quedado sin nada: si es porque ha parado la música no cuenta
+      this.suena = false; this.vacio = currentTime; return this.informe()
+    }
+    if (!this.suena) return this.informe()
+    if (this.vacio && currentTime - this.vacio < .4) { this.cortes++; this.meta = Math.min(7200, this.meta + 720) }
+    this.vacio = 0
+    this.media += (hay - this.media) * .01
+    const e = this.media - this.meta, v = e > 960 ? 1.004 : e < -960 ? .996 : 1
+    for (let i = 0; i < n; i++) {
+      for (let c = 0; c < 2; c++) { const p = this.b[this.r + c & m], x = this.fr ? p + (this.b[this.r + 2 + c & m] - p) * this.fr : p; s[c][i] = x; if (x > this.pico) this.pico = x }
+      this.fr += v; const q = Math.floor(this.fr); this.r += q * 2; this.fr -= q
+      if (v === 1 && this.fr) this.fr = 0
+    }
+    return this.informe()
+  }
+  informe() { if (currentTime - this.t > 5) { this.t = currentTime; if (this.pico) this.port.postMessage([this.cortes, this.pico, this.media / 48, this.meta / 48]); this.pico = 0 } return true }
+}
+class Entrada extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Int16Array(960); this.n = 0 }
+  process([e]) {
+    if (e[0]) for (const x of e[0]) { this.b[this.n++] = Math.max(-1, Math.min(1, x)) * 32767; if (this.n === 960) { this.port.postMessage(this.b.slice()); this.n = 0 } }
+    return true
+  }
+}
+registerProcessor('salida', Salida); registerProcessor('entrada', Entrada)`
+let vez = 0
+async function sonido() {
+  const c = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'})
+  await c.audioWorklet.addModule(URL.createObjectURL(new Blob([Obrero], {type: 'text/javascript'})))
+  const salida = new AudioWorkletNode(c, 'salida', {numberOfInputs: 0, outputChannelCount: [2]}), volumen = new GainNode(c, {gain: q.get('mudo') === 'true' ? 0 : 1})
+  salida.connect(volumen).connect(c.destination)
+  salida.port.onmessage = ({data: [cortes, pico, hay, meta]}) => llamar('medida', `sonido: ${cortes} cortes, pico ${pico.toFixed(2)}, colchón ${hay.toFixed(0)} de ${meta.toFixed(0)} ms, salida ${((c.baseLatency + (c.outputLatency || 0)) * 1000).toFixed(0)} ms`)
+  c.resume()
+  escuchar('sonido', () => voz(c, false), (t, d) => {
+    if (t === 115) { const x = new Int16Array(d.length >> 1); new Uint8Array(x.buffer).set(d.subarray(0, x.length * 2)); salida.port.postMessage(x, [x.buffer]) }
+    if (t === 109) voz(c, d[0] === 1)
+  })
+}
+let cerrarVoz = null
+async function voz(c, si) {
+  const yo = ++vez
+  if (cerrarVoz) { cerrarVoz(); cerrarVoz = null }
+  if (!si) return
+  try {
+    // El navegador quita el eco: lo que suena por los altavoces no vuelve a la llamada
+    const f = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+    if (yo !== vez) { f.getTracks().forEach(t => t.stop()); return }
+    const fuente = c.createMediaStreamSource(f), n = new AudioWorkletNode(c, 'entrada', {numberOfOutputs: 1}), nada = new GainNode(c, {gain: 0})
+    fuente.connect(n).connect(nada).connect(c.destination)
+    let cadena = Promise.resolve(), cola = 0
+    n.port.onmessage = e => { if (cola > 8) return; cola++; cadena = cadena.then(() => llamar('voz', e.data)).catch(() => {}).finally(() => cola--) }
+    cerrarVoz = () => { fuente.disconnect(); n.disconnect(); nada.disconnect(); n.port.onmessage = null; f.getTracks().forEach(t => t.stop()); llamar('medida', 'micrófono: cerrado') }
+    llamar('medida', 'micrófono: ' + f.getAudioTracks()[0].label)
+  } catch (e) { llamar('medida', 'micrófono: ' + e) }
+}
+if (n === '0') sonido().catch(e => llamar('medida', 'sonido: ' + e))
 
 // --- cámara: solo se enciende cuando algo en Arch la abre
 let turno = 0, pistaViva = null, quiero = null, ajustando = false

@@ -2,6 +2,7 @@
 // Escucha en la red local; solo entra el PC que tiene el certificado (ver ../certificados.sh).
 #include "camara.h"
 #include "portapapeles.h"
+#include "sonido.h"
 #include "wayland-fake-input-client-protocol.h"
 #include "wayland-screencast-client-protocol.h"
 #include <PipeWireEncodedStream>
@@ -109,6 +110,11 @@ public:
         connect(&m_camara, &Camara::poner, this, [this](const QByteArray &j) { enviar(m_control, 'a', j); });
         QDBusConnection::sessionBus().registerObject("/Camara", new Ajustes(&m_camara), QDBusConnection::ExportScriptableContents);
         QDBusConnection::sessionBus().registerService("org.tahoe.Puente");
+        connect(&m_sonido, &Sonido::suena, this, [this](const QByteArray &d) {
+            // Si el wifi se atasca, mejor perder un trozo que ir con retraso el resto del rato
+            if (m_oidos && m_oidos->bytesToWrite() + m_oidos->encryptedBytesToWrite() < 40000) enviar(m_oidos, 's', d);
+        });
+        connect(&m_sonido, &Sonido::micro, this, [this](bool si) { enviar(m_oidos, 'm', QByteArray(1, si ? 1 : 0)); });
         connect(&m_portapapeles, &Portapapeles::copiado, this, [this](const QByteArray &d) { enviar(m_copias, 'p', d); });
         m_pulso.setInterval(1000);
         connect(&m_pulso, &QTimer::timeout, this, [this] { if (m_oido.elapsed() > 5000) cerrar("el PC ha dejado de responder"); });
@@ -148,6 +154,8 @@ private:
     void mensaje(QSslSocket *s, char t, const QByteArray &d)
     {
         if (t == 'H') { abrir(s, QJsonDocument::fromJson(d).object()); return; }
+        if (t == 'S') { if (m_oidos && m_oidos != s) m_oidos->disconnectFromHost(); m_oidos = s; enviar(s, 'm', QByteArray(1, m_sonido.microEnUso() ? 1 : 0)); return; }
+        if (t == 'n' && s == m_oidos) { m_sonido.voz(d); return; }
         if (t == 'L') { if (m_copias && m_copias != s) m_copias->disconnectFromHost(); m_copias = s; m_portapapeles.compartir(true); connect(s, &QObject::destroyed, this, [this] { if (!m_copias) m_portapapeles.compartir(false); }); return; }
         if (t == 'p' && s == m_copias) { m_portapapeles.recibir(d); return; }
         if (t == 'V') { ver(s, quint8(oct(d, 0))); return; }
@@ -195,6 +203,7 @@ private:
         if (const QDBusReply<QDBusUnixFileDescriptor> r = lg.call("Inhibit", "sleep:idle", "Puente", "Se están usando los monitores del PC", "block"); r.isValid()) m_despierto = r.value();
         wifi(true);
         m_camara.conectar(true);
+        m_sonido.conectar(true);
         m_colocar.start();
         enviar(s, 'R');
         qInfo("conectado: %lld pantallas", (long long)m_pantallas.size());
@@ -210,6 +219,7 @@ private:
         for (const auto c : std::exchange(m_teclas, {})) org_kde_kwin_fake_input_keyboard_key(m_mano, c, 0);
         for (const auto c : std::exchange(m_botones, {})) org_kde_kwin_fake_input_button(m_mano, c, 0);
         m_camara.conectar(false);
+        m_sonido.conectar(false);
         for (auto *p : std::exchange(m_pantallas, {})) {
             if (p->sale) p->sale->disconnectFromHost();
             if (p->video) { p->video->disconnect(this); p->video->stop(); p->video->deleteLater(); }
@@ -217,6 +227,7 @@ private:
             delete p;
         }
         if (m_copias) m_copias->disconnectFromHost();
+        if (m_oidos) m_oidos->disconnectFromHost();
         if (auto s = std::exchange(m_control, nullptr); s) s->disconnectFromHost();
         m_despierto = QDBusUnixFileDescriptor();
         wifi(false);
@@ -316,7 +327,8 @@ private:
     QDBusUnixFileDescriptor m_despierto;
     Camara m_camara;
     Portapapeles m_portapapeles;
-    QPointer<QSslSocket> m_copias;
+    QPointer<QSslSocket> m_copias, m_oidos;
+    Sonido m_sonido;
     int m_intentos = 0;
     bool m_colocado = false;
 };

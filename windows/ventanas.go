@@ -194,6 +194,7 @@ func crear(clase, titulo string, ex, estilo uint32, x, y, w, h int, url string) 
 		v.web.AdditionalBrowserArgs = append(v.web.AdditionalBrowserArgs, "--use-fake-device-for-media-stream")
 	}
 	v.web.SetPermission(edge.CoreWebView2PermissionKindCamera, edge.CoreWebView2PermissionStateAllow)
+	v.web.SetPermission(edge.CoreWebView2PermissionKindMicrophone, edge.CoreWebView2PermissionStateAllow)
 	v.web.Embed(hw)
 	if s, err := v.web.GetSettings(); err == nil {
 		s.PutAreDefaultContextMenusEnabled(false)
@@ -214,7 +215,7 @@ func abrirPantallas(mons []Monitor) {
 		if *oculto {
 			x, ex = m.X-30000, 0x80|0x08000000
 		}
-		v := crear("PuentePantalla", fmt.Sprintf("Puente %d", i+1), ex, 0x80000000|0x02000000, x, m.Y, m.W, m.H, fmt.Sprintf("%s/pantalla?n=%d&k=%s", base, i, clave))
+		v := crear("PuentePantalla", fmt.Sprintf("Puente %d", i+1), ex, 0x80000000|0x02000000, x, m.Y, m.W, m.H, fmt.Sprintf("%s/pantalla?n=%d&k=%s&mudo=%t", base, i, clave, *oculto))
 		if v == nil {
 			continue
 		}

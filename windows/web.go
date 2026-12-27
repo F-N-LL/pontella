@@ -45,6 +45,16 @@ func servirWeb() {
 	m.HandleFunc("GET /pantalla", pagina("pantalla.html"))
 	m.HandleFunc("GET /estado", estado)
 	m.HandleFunc("GET /video", video)
+	m.HandleFunc("GET /sonido", sonido)
+	m.HandleFunc("POST /voz", func(w http.ResponseWriter, r *http.Request) {
+		d, err := io.ReadAll(io.LimitReader(r.Body, 1<<15))
+		oidos.Lock()
+		defer oidos.Unlock()
+		if err == nil && oidos.t != nil {
+			oidos.t.SetWriteDeadline(time.Now().Add(2 * time.Second))
+			oidos.t.Write(mensaje('n', d))
+		}
+	})
 	m.HandleFunc("POST /camara", func(w http.ResponseWriter, r *http.Request) {
 		d, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 		app.mu.Lock()
@@ -107,6 +117,52 @@ func estado(w http.ResponseWriter, r *http.Request) {
 			w.Write([]byte("data: " + string(d) + "\n\n"))
 			w.(http.Flusher).Flush()
 		}
+	}
+}
+
+var oidos struct {
+	sync.Mutex
+	t net.Conn
+}
+
+// sonido lleva a la página lo que suena en Arch y le dice cuándo abrir el micrófono.
+func sonido(w http.ResponseWriter, r *http.Request) {
+	ultima.Lock()
+	dir := ultima.dir
+	ultima.Unlock()
+	t, err := marcar(dir, 2*time.Second)
+	if err != nil {
+		http.Error(w, "sin portátil", http.StatusBadGateway)
+		return
+	}
+	defer t.Close()
+	t.Write(mensaje('S', nil))
+	oidos.Lock()
+	oidos.t = t
+	oidos.Unlock()
+	defer func() {
+		oidos.Lock()
+		if oidos.t == net.Conn(t) {
+			oidos.t = nil
+		}
+		oidos.Unlock()
+		app.cambiar(func(e *Estado) { e.Micro = false })
+	}()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	go func() { <-r.Context().Done(); t.Close() }()
+	b := bufio.NewReader(t)
+	for {
+		k, d, err := leerMensaje(b)
+		if err != nil {
+			return
+		}
+		if k == 'm' && len(d) == 1 {
+			app.cambiar(func(e *Estado) { e.Micro = d[0] == 1 })
+		}
+		if _, err := w.Write(mensaje(k, d)); err != nil {
+			return
+		}
+		w.(http.Flusher).Flush()
 	}
 }
 

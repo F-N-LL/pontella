@@ -37,8 +37,8 @@ new EventSource(`/estado?k=${k}`).onmessage = m => {
   e = JSON.parse(m.data)
   document.body.className = e.fase
   $('h').textContent = {fuera: 'Sin conectar', conectando: 'Conectando…', dentro: 'Conectado a Arch'}[e.fase]
-  $('t').textContent = e.aviso || {fuera: 'Tus monitores, teclado, ratón y cámara pasarán al portátil.', conectando: 'Buscando el portátil en la red de casa.',
-    dentro: `${e.pantallas === 1 ? 'Un monitor' : e.pantallas + ' monitores'} · red ${e.retardo.toFixed(0)} ms${e.camara ? ' · cámara encendida' : ''}`}[e.fase]
+  $('t').textContent = e.aviso || {fuera: 'Tus monitores, teclado, ratón, cámara y sonido pasarán al portátil.', conectando: 'Buscando el portátil en la red de casa.',
+    dentro: `${e.pantallas === 1 ? 'Un monitor' : e.pantallas + ' monitores'} · red ${e.retardo.toFixed(0)} ms${e.camara ? ' · cámara encendida' : ''}${e.micro ? ' · micrófono abierto' : ''}`}[e.fase]
   $('con').textContent = {fuera: 'Conectar', conectando: 'Cancelar', dentro: 'Desconectar'}[e.fase]
   $('con').className = e.fase === 'fuera' ? '' : 'b'
   $('ir').hidden = e.fase !== 'dentro' || e.enArch

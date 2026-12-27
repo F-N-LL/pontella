@@ -31,6 +31,7 @@ type Estado struct {
 	Aviso    string  `json:"aviso"`
 	EnArch   bool    `json:"enArch"` // el teclado y el ratón están en el portátil
 	Camara   bool    `json:"camara"`
+	Micro    bool    `json:"micro"`
 	Pant     int     `json:"pantallas"`
 	RetardoM float64 `json:"retardo"`
 }

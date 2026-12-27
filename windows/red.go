@@ -136,7 +136,7 @@ type Conexion struct {
 	cam    []byte
 	fin    bool
 	fuera  chan struct{} // se cierra al terminar
-	orden  chan []byte // para la página que lleva la cámara: encender, apagar y ajustes
+	orden  chan []byte   // para la página que lleva la cámara: encender, apagar y ajustes
 }
 
 func conectar(mons []Monitor) (*Conexion, error) {
