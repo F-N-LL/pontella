@@ -171,11 +171,24 @@ private:
             if (h) org_kde_kwin_fake_input_axis(m_mano, 1, wl_fixed_from_double(h));
             break; }
         case 'K': pulsar(m_teclas, num<quint16>(d, 0), oct(d, 2)); org_kde_kwin_fake_input_keyboard_key(m_mano, num<quint16>(d, 0), oct(d, 2) ? 1 : 0); break;
+        case 'T': mando(oct(d, 0)); break;
         case 'C': m_camara.imagen(d); break;
         case 'I': m_camara.informe(QJsonDocument::fromJson(d).object()); break;
         default: return;
         }
         wl_display_flush(qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()->display());
+    }
+    // Con el ratón en Windows, los monitores del PC no enseñan Arch: si el puntero se quedara allí, el trackpad movería uno que no se ve
+    void mando(bool aqui)
+    {
+        if (m_mando == aqui) return;
+        m_mando = aqui;
+        for (auto *s : QGuiApplication::screens()) {
+            if (aqui ? !s->name().endsWith("Puente-1") : s->name().contains("Puente-")) continue;
+            const QPoint c = s->geometry().center();
+            org_kde_kwin_fake_input_pointer_motion_absolute(m_mano, wl_fixed_from_int(c.x()), wl_fixed_from_int(c.y()));
+            return;
+        }
     }
     static void pulsar(QList<quint16> &l, quint16 c, bool si) { l.removeAll(c); if (si) l << c; }
 
@@ -184,6 +197,7 @@ private:
     {
         cerrar("llega otra conexión");
         m_control = s;
+        m_mando = true;
         m_oido.start();
         m_pulso.start();
         static zkde_screencast_stream_unstable_v1_listener sl{};
@@ -331,6 +345,7 @@ private:
     Sonido m_sonido;
     int m_intentos = 0;
     bool m_colocado = false;
+    bool m_mando = true; // el teclado y el ratón del PC están aquí
 };
 
 int main(int c, char **v)

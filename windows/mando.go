@@ -176,6 +176,7 @@ func (m *Mando) cambiar(aArch bool) {
 		clear(m.teclas)
 		clear(m.botones)
 	}
+	m.con.Enviar('T', octeto(aArch)) // Arch lleva el puntero a donde se ve
 	centro := m.centro
 	enUI(func() {
 		mostrarPantallas(aArch)
@@ -187,11 +188,14 @@ func (m *Mando) cambiar(aArch bool) {
 }
 
 func pulsa(c uint16, si bool) []byte {
-	b := binary.LittleEndian.AppendUint16(nil, c)
+	return append(binary.LittleEndian.AppendUint16(nil, c), octeto(si)...)
+}
+
+func octeto(si bool) []byte {
 	if si {
-		return append(b, 1)
+		return []byte{1}
 	}
-	return append(b, 0)
+	return []byte{0}
 }
 
 func (m *Mando) tecla(l *teclaLL) bool {
