@@ -1,5 +1,5 @@
 #!/bin/bash
-# Lado Arch, como usuario: compila e instala el servicio. Lo que necesita root está en sistema/instalar.sh
+# Lado Arch, como usuario: compila e instala el servicio. Lo que necesita root está en instalar-sistema.sh
 set -e; cd "$(dirname "$0")"
 [ -f ~/.config/tahoe/puente/arch.key ] || ./certificados.sh
 cmake -S arch -B ~/.cache/tahoe-puente -G Ninja >/dev/null; ninja -C ~/.cache/tahoe-puente >/dev/null
@@ -20,6 +20,8 @@ RestartSec=3
 [Install]
 WantedBy=graphical-session.target
 S
+# La aplicación Cámara de arch-tahoe usa la cámara del PC mientras esté conectado
+mkdir -p ~/.config/tahoe; echo org.tahoe.Puente > ~/.config/tahoe/camara-externa
 systemctl --user daemon-reload; systemctl --user enable -q tahoe-puente; systemctl --user restart tahoe-puente
 # Programa de Windows
 if command -v go >/dev/null; then (cd windows; GOOS=windows CGO_ENABLED=0 go build -trimpath -ldflags "-H windowsgui -s -w" -o ~/.cache/tahoe-puente/Puente.exe .); fi
