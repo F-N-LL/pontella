@@ -1,0 +1,107 @@
+<!doctype html><meta charset="utf-8"><title>Puente</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script>
+const q = new URLSearchParams(location.search), k = q.get('k'), n = q.get('n')
+const lienzo = document.getElementById('c'), g = lienzo.getContext('2d', {alpha: false, desynchronized: true})
+const llamar = (r, d) => fetch(`/${r}${r.includes('?') ? '&' : '?'}k=${k}`, {method: 'POST', body: d})
+let dec, completa = false, vistas = 0, tiempos = [], tam = ''
+const entro = new Map()
+
+function abrir() {
+  if (dec && dec.state !== 'closed') dec.close()
+  completa = false; entro.clear()
+  dec = new VideoDecoder({
+    output(f) {
+      if (lienzo.width !== f.displayWidth || lienzo.height !== f.displayHeight) { lienzo.width = f.displayWidth; lienzo.height = f.displayHeight }
+      g.drawImage(f, 0, 0)
+      tiempos.push(performance.now() - entro.get(f.timestamp)); entro.delete(f.timestamp)
+      tam = f.displayWidth + 'x' + f.displayHeight; f.close(); vistas++
+    },
+    error(e) { llamar('medida', `monitor ${n}: ${e}`) }
+  })
+  dec.configure({codec: 'avc1.4D0033', optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware'})
+}
+function mensaje(t, d) {
+  if (t === 99) return camara(d[0] === 1)
+  if (t !== 118) return
+  const clave = d[0] === 1
+  if (!completa && !clave) return
+  if (dec.state !== 'configured') throw new Error('descompresor parado')
+  completa = true
+  const ts = Math.round(performance.now() * 1000)
+  entro.set(ts, performance.now())
+  dec.decode(new EncodedVideoChunk({type: clave ? 'key' : 'delta', timestamp: ts, data: d.subarray(1)}))
+}
+async function ver() {
+  for (;;) {
+    try {
+      const r = await fetch(`/video?n=${n}&k=${k}`)
+      if (!r.ok) throw new Error(r.status)
+      abrir()
+      const l = r.body.getReader()
+      let b = new Uint8Array(1 << 20), a = 0, z = 0
+      for (;;) {
+        const {value, done} = await l.read()
+        if (done) break
+        if (z + value.length > b.length) {
+          const m = new Uint8Array(Math.max(b.length, (z - a + value.length) * 2)); m.set(b.subarray(a, z)); z -= a; a = 0; b = m
+        }
+        b.set(value, z); z += value.length
+        while (z - a >= 5) {
+          const s = (b[a + 1] | b[a + 2] << 8 | b[a + 3] << 16 | b[a + 4] << 24) >>> 0
+          if (z - a < 5 + s) break
+          mensaje(b[a], b.subarray(a + 5, a + 5 + s)); a += 5 + s
+        }
+      }
+    } catch (e) { console.warn(e) }
+    await new Promise(s => setTimeout(s, 400))
+  }
+}
+ver()
+setInterval(() => {
+  if (!vistas) return
+  tiempos.sort((a, b) => a - b)
+  llamar('medida', `monitor ${n}: ${tam}, ${vistas / 5} img/s, descomprimir ${tiempos[tiempos.length >> 1].toFixed(1)} ms (95 %: ${tiempos[Math.floor(tiempos.length * .95)].toFixed(1)})`)
+  vistas = 0; tiempos = []
+}, 5000)
+
+// --- cámara: solo se enciende cuando algo en Arch la abre
+let turno = 0
+const Camara = /HD 2MP WEBCAM/i
+async function camara(si) {
+  const yo = ++turno
+  if (!si) return
+  let flujo, enc
+  try {
+    const pedir = v => navigator.mediaDevices.getUserMedia({video: v})
+    const tamano = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}}
+    let una = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && Camara.test(d.label))
+    if (!una) { // los nombres no se ven hasta haber abierto alguna
+      flujo = await pedir(tamano)
+      una = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && Camara.test(d.label))
+      if (una && flujo.getVideoTracks()[0].label !== una.label) { flujo.getTracks().forEach(t => t.stop()); flujo = null }
+    }
+    if (!flujo) flujo = await pedir(una ? {deviceId: {exact: una.deviceId}, ...tamano} : tamano)
+    const pista = flujo.getVideoTracks()[0], lector = new MediaStreamTrackProcessor({track: pista, maxBufferSize: 1}).readable.getReader()
+    let i = 0, forzar = true, cadena = Promise.resolve(), w = 0, h = 0
+    enc = new VideoEncoder({
+      output(c) { const d = new Uint8Array(c.byteLength); c.copyTo(d); cadena = cadena.then(() => llamar('camara', d)).then(r => { if (!r.ok) forzar = true }).catch(() => forzar = true) },
+      error(e) { llamar('medida', 'cámara: ' + e); turno++ }
+    })
+    llamar('medida', `cámara: ${pista.label} ${JSON.stringify(pista.getSettings())}`)
+    while (yo === turno) {
+      const {value: f, done} = await lector.read()
+      if (done) break
+      if (f.displayWidth !== w || f.displayHeight !== h) {
+        w = f.displayWidth; h = f.displayHeight; forzar = true
+        enc.configure({codec: 'avc1.4D0028', width: w & ~1, height: h & ~1, bitrate: 6e6, framerate: 30, latencyMode: 'realtime', avc: {format: 'annexb'}})
+      }
+      if (enc.encodeQueueSize < 3) { enc.encode(f, {keyFrame: forzar || i % 60 === 0}); forzar = false; i++ }
+      f.close()
+    }
+  } catch (e) { llamar('medida', 'cámara: ' + e) }
+  if (enc && enc.state !== 'closed') enc.close()
+  if (flujo) flujo.getTracks().forEach(t => t.stop())
+}
+</script>
