@@ -5,9 +5,7 @@ set -e; cd "$(dirname "$0")"
 cmake -S arch -B ~/.cache/tahoe-puente -G Ninja >/dev/null; ninja -C ~/.cache/tahoe-puente >/dev/null
 install -Dm755 ~/.cache/tahoe-puente/tahoe-puente ~/.local/bin/tahoe-puente.n; mv -f ~/.local/bin/tahoe-puente{.n,}
 # KWin solo deja crear pantallas y mover el ratón a los programas que lo declaran aquí
-sed "s|/home/edu|$HOME|" arch/org.tahoe.puente.desktop > ~/.local/share/applications/org.tahoe.puente.desktop
-install -Dm755 arch/ver-camara.sh ~/.local/bin/tahoe-ver-camara
-sed "s|/home/edu|$HOME|" arch/org.tahoe.camara.desktop > ~/.local/share/applications/org.tahoe.camara.desktop; kbuildsycoca6 2>/dev/null || true
+sed "s|/home/edu|$HOME|" arch/org.tahoe.puente.desktop > ~/.local/share/applications/org.tahoe.puente.desktop; kbuildsycoca6 2>/dev/null || true
 cat > ~/.config/systemd/user/tahoe-puente.service <<S
 [Unit]
 Description=Puente: monitores, teclado, ratón y cámara del PC

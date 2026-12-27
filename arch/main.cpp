@@ -35,6 +35,22 @@ template<typename T> static T num(const QByteArray &b, int i) { return i + int(s
 
 static char oct(const QByteArray &b, int i) { return i < b.size() ? b[i] : 0; }
 
+// Ajustes de la cámara, para la aplicación Cámara
+class Ajustes : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.tahoe.Puente.Camara")
+public:
+    explicit Ajustes(Camara *c) : QObject(c), m_c(c) { connect(c, &Camara::cambia, this, [this] { Q_EMIT Cambia(m_c->estado()); }); }
+public Q_SLOTS:
+    Q_SCRIPTABLE QString Estado() { return m_c->estado(); }
+    Q_SCRIPTABLE void Ajustar(const QString &json) { m_c->ajustar(QJsonDocument::fromJson(json.toUtf8()).object()); }
+Q_SIGNALS:
+    Q_SCRIPTABLE void Cambia(const QString &json);
+private:
+    Camara *m_c;
+};
+
 class Puente;
 struct Pantalla {
     Puente *puente = nullptr;
@@ -89,6 +105,9 @@ public:
         const quint16 puerto = qEnvironmentVariableIntValue("TAHOE_PUENTE_PUERTO") ? quint16(qEnvironmentVariableIntValue("TAHOE_PUENTE_PUERTO")) : Puerto;
         if (!m_server.listen(QHostAddress::AnyIPv4, puerto)) { qWarning("puerto %u ocupado", puerto); return false; }
         connect(&m_camara, &Camara::hacefalta, this, [this](bool si) { enviar(m_control, 'c', QByteArray(1, si ? 1 : 0)); });
+        connect(&m_camara, &Camara::poner, this, [this](const QByteArray &j) { enviar(m_control, 'a', j); });
+        QDBusConnection::sessionBus().registerObject("/Camara", new Ajustes(&m_camara), QDBusConnection::ExportScriptableContents);
+        QDBusConnection::sessionBus().registerService("org.tahoe.Puente");
         m_pulso.setInterval(1000);
         connect(&m_pulso, &QTimer::timeout, this, [this] { if (m_oido.elapsed() > 5000) cerrar("el PC ha dejado de responder"); });
         m_colocar.setSingleShot(true);
@@ -141,6 +160,7 @@ private:
             break; }
         case 'K': pulsar(m_teclas, num<quint16>(d, 0), oct(d, 2)); org_kde_kwin_fake_input_keyboard_key(m_mano, num<quint16>(d, 0), oct(d, 2) ? 1 : 0); break;
         case 'C': m_camara.imagen(d); break;
+        case 'I': m_camara.informe(QJsonDocument::fromJson(d).object()); break;
         default: return;
         }
         wl_display_flush(qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()->display());

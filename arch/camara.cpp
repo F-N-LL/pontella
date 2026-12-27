@@ -3,6 +3,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <fcntl.h>
 #include <linux/videodev2.h>
 #include <sys/ioctl.h>
@@ -25,18 +28,78 @@ static void anunciar(const QString &ruta)
     QTimer::singleShot(700, qApp, [decir] { decir("add"); });
 }
 
+static QString archivo() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/tahoe/puente/camara.json"; }
+
 Camara::Camara(QObject *padre) : QObject(padre)
 {
     connect(&m_vigia, &QTimer::timeout, this, &Camara::mirar);
     connect(&m_relleno, &QTimer::timeout, this, &Camara::negro);
+    m_guarda.setSingleShot(true);
+    m_guarda.setInterval(800);
+    connect(&m_guarda, &QTimer::timeout, this, &Camara::guardar);
+    QFile f(archivo());
+    if (f.open(QIODevice::ReadOnly)) {
+        const auto o = QJsonDocument::fromJson(f.readAll()).object(), l = o["local"].toObject();
+        m_pc = o["pc"].toObject();
+        m_fabrica = o["fabrica"].toObject();
+        m_zoom = std::clamp(l["zoom"].toDouble(1), 1., 4.);
+        m_x = std::clamp(l["x"].toDouble(.5), 0., 1.);
+        m_y = std::clamp(l["y"].toDouble(.5), 0., 1.);
+        m_byn = l["byn"].toBool();
+    }
 }
-Camara::~Camara() { conectar(false); }
+Camara::~Camara() { if (m_guarda.isActive()) guardar(); conectar(false); }
+
+void Camara::guardar()
+{
+    QSaveFile f(archivo());
+    if (f.open(QIODevice::WriteOnly)) { f.write(QJsonDocument(QJsonObject{{"pc", m_pc}, {"fabrica", m_fabrica}, {"local", QJsonObject{{"zoom", m_zoom}, {"x", m_x}, {"y", m_y}, {"byn", m_byn}}}}).toJson()); f.commit(); }
+}
+QString Camara::estado() const
+{
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{"conectada", m_fd >= 0}, {"dispositivo", m_ruta}, {"encendida", m_viva}, {"error", m_error}, {"capacidades", m_capaz}, {"valores", m_valores}, {"fabrica", m_fabrica},
+        {"local", QJsonObject{{"zoom", m_zoom}, {"x", m_x}, {"y", m_y}, {"byn", m_byn}}}}).toJson(QJsonDocument::Compact));
+}
+void Camara::ajustar(const QJsonObject &o)
+{
+    bool pc = false;
+    if (o["restablecer"].toBool()) { m_zoom = 1; m_x = m_y = .5; m_byn = false; m_pc = m_fabrica; pc = true; }
+    for (auto i = o.begin(); i != o.end(); ++i) {
+        const auto k = i.key();
+        if (k == "zoom") m_zoom = std::clamp(i->toDouble(1), 1., 4.);
+        else if (k == "x") m_x = std::clamp(i->toDouble(.5), 0., 1.);
+        else if (k == "y") m_y = std::clamp(i->toDouble(.5), 0., 1.);
+        else if (k == "byn") m_byn = i->toBool();
+        else if (m_capaz.contains(k)) { m_pc[k] = m_valores[k] = *i; pc = true; }
+    }
+    if (pc) Q_EMIT poner(QJsonDocument(m_pc).toJson(QJsonDocument::Compact));
+    m_guarda.start();
+    Q_EMIT cambia();
+}
+void Camara::informe(const QJsonObject &o)
+{
+    if (o.contains("error")) {
+        const auto e = o["error"].toString();
+        m_error = e == "NotReadableError" || e == "AbortError" ? "Otro programa de Windows la está usando. Ciérralo y vuelve a abrir Cámara." : e == "NotFoundError" || e == "OverconstrainedError" ? "No está enchufada al PC." : e == "NotAllowedError" ? "Windows no deja usarla: mira Configuración → Privacidad → Cámara." : "Error de la cámara: " + e;
+        Q_EMIT cambia();
+        return;
+    }
+    m_error.clear();
+    m_capaz = o["capacidades"].toObject();
+    m_valores = o["valores"].toObject();
+    if (m_fabrica.isEmpty()) { m_fabrica = m_valores; m_guarda.start(); }
+    // Recién encendida: vuelve a como la dejó el usuario
+    if (o["nueva"].toBool() && !m_pc.isEmpty()) Q_EMIT poner(QJsonDocument(m_pc).toJson(QJsonDocument::Compact));
+    Q_EMIT cambia();
+}
 
 void Camara::conectar(bool si)
 {
     m_vigia.stop();
     m_relleno.stop();
-    m_uso = false;
+    m_uso = m_viva = false;
+    m_error.clear();
+    QMetaObject::invokeMethod(this, &Camara::cambia, Qt::QueuedConnection);
     if (m_fd >= 0) { ::close(m_fd); m_fd = -1; if (!si) anunciar(m_ruta); }
     avcodec_free_context(&m_dec);
     av_frame_free(&m_fot);
@@ -44,7 +107,8 @@ void Camara::conectar(bool si)
     sws_freeContext(m_sws);
     m_sws = nullptr;
     if (!si) return;
-    for (const auto &v : QDir("/sys/devices/virtual/video4linux").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    m_ruta = qEnvironmentVariable("TAHOE_PUENTE_CAMARA");
+    if (m_ruta.isEmpty()) for (const auto &v : QDir("/sys/devices/virtual/video4linux").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         QFile f("/sys/devices/virtual/video4linux/" + v + "/name");
         if (f.open(QIODevice::ReadOnly) && f.readAll().contains("(PC)")) m_ruta = "/dev/" + v;
     }
@@ -87,7 +151,9 @@ void Camara::mirar()
     }
     if (uso == m_uso) return;
     m_uso = uso;
-    if (!uso) m_relleno.start(200);
+    m_error.clear();
+    if (!uso) { m_viva = false; m_relleno.start(200); }
+    Q_EMIT cambia();
     Q_EMIT hacefalta(uso);
 }
 
@@ -99,14 +165,23 @@ void Camara::imagen(const QByteArray &h264)
     if (avcodec_send_packet(m_dec, m_paq) < 0) return;
     while (avcodec_receive_frame(m_dec, m_fot) == 0) {
         m_relleno.stop();
+        if (!m_viva) { m_viva = true; Q_EMIT cambia(); }
+        // Zoom: solo se usa un trozo de la imagen
+        const int fw = int(m_fot->width / m_zoom) & ~1, fh = int(m_fot->height / m_zoom) & ~1;
+        const int ox = int((m_fot->width - fw) * m_x) & ~1, oy = int((m_fot->height - fh) * m_y) & ~1;
+        const bool d = m_fot->format == AV_PIX_FMT_YUV420P || m_fot->format == AV_PIX_FMT_YUVJ420P; // siempre, viniendo de H.264 normal
+        const uint8_t *ent[4] = {m_fot->data[0], m_fot->data[1], m_fot->data[2]};
+        const int ew = d ? fw : m_fot->width, eh = d ? fh : m_fot->height;
+        if (d) { ent[0] += oy * m_fot->linesize[0] + ox; ent[1] += oy / 2 * m_fot->linesize[1] + ox / 2; ent[2] += oy / 2 * m_fot->linesize[2] + ox / 2; }
         // Entera y centrada, con franjas negras si no es 16:9
-        const double e = std::min(double(An) / m_fot->width, double(Al) / m_fot->height);
-        const int w = int(m_fot->width * e) & ~1, h = int(m_fot->height * e) & ~1, x = (An - w) / 2 & ~1, y = (Al - h) / 2;
-        m_sws = sws_getCachedContext(m_sws, m_fot->width, m_fot->height, AVPixelFormat(m_fot->format), w, h, AV_PIX_FMT_YUYV422, SWS_BILINEAR, nullptr, nullptr, nullptr);
+        const double e = std::min(double(An) / ew, double(Al) / eh);
+        const int w = int(ew * e) & ~1, h = int(eh * e) & ~1, x = (An - w) / 2 & ~1, y = (Al - h) / 2;
+        m_sws = sws_getCachedContext(m_sws, ew, eh, AVPixelFormat(m_fot->format), w, h, AV_PIX_FMT_YUYV422, SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (!m_sws) return;
         uint8_t *sal[4] = {reinterpret_cast<uint8_t *>(m_yuyv.data()) + y * An * 2 + x * 2};
         const int paso[4] = {An * 2};
-        sws_scale(m_sws, m_fot->data, m_fot->linesize, 0, m_fot->height, sal, paso);
+        sws_scale(m_sws, ent, m_fot->linesize, 0, eh, sal, paso);
+        if (m_byn) for (qsizetype i = 1; i < m_yuyv.size(); i += 2) m_yuyv[i] = char(128);
         (void)!::write(m_fd, m_yuyv.constData(), m_yuyv.size());
     }
 }

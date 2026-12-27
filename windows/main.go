@@ -132,7 +132,7 @@ func main() {
 	flag.Parse()
 	runtime.LockOSThread()
 	os.MkdirAll(carpeta, 0o700)
-	if f, err := os.Create(filepath.Join(carpeta, "puente.log")); err == nil {
+	if f, err := os.Create(filepath.Join(carpeta, map[bool]string{false: "puente.log", true: "pruebas.log"}[*oculto])); err == nil {
 		log.SetOutput(f)
 	}
 	if !*oculto && yaAbierta() {

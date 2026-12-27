@@ -56,6 +56,15 @@ func servirWeb() {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	m.HandleFunc("POST /informe", func(w http.ResponseWriter, r *http.Request) {
+		d, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+		app.mu.Lock()
+		c := app.con
+		app.mu.Unlock()
+		if err == nil && c != nil {
+			c.Enviar('I', d)
+		}
+	})
 	m.HandleFunc("POST /medida", func(w http.ResponseWriter, r *http.Request) {
 		d, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
 		log.Printf("medida: %s", d)
@@ -145,12 +154,8 @@ func video(w http.ResponseWriter, r *http.Request) {
 					select {
 					case <-fin:
 						return
-					case v := <-c.camara:
-						b := byte(0)
-						if v {
-							b = 1
-						}
-						pasar('c', []byte{b})
+					case m := <-c.orden:
+						pasar(m[0], m[5:])
 					}
 				}
 			}()

@@ -135,7 +135,7 @@ type Conexion struct {
 	dx, dy int // movimiento aún sin mandar: se suma en vez de hacer cola
 	cam    []byte
 	fin    bool
-	camara chan bool
+	orden  chan []byte // para la página que lleva la cámara: encender, apagar y ajustes
 }
 
 func conectar(mons []Monitor) (*Conexion, error) {
@@ -146,7 +146,7 @@ func conectar(mons []Monitor) (*Conexion, error) {
 	ultima.Lock()
 	ultima.dir = t.RemoteAddr().String()
 	ultima.Unlock()
-	c := &Conexion{c: t, r: bufio.NewReader(t), camara: make(chan bool, 4)}
+	c := &Conexion{c: t, r: bufio.NewReader(t), orden: make(chan []byte, 64)}
 	c.hay = sync.NewCond(&c.mu)
 	d, _ := json.Marshal(map[string]any{"pantallas": mons})
 	t.SetDeadline(time.Now().Add(5 * time.Second))
@@ -248,6 +248,13 @@ func (c *Conexion) pulso() {
 	}
 }
 
+func (c *Conexion) ordenar(t byte, d []byte) {
+	select {
+	case c.orden <- mensaje(t, d):
+	default:
+	}
+}
+
 func (c *Conexion) Leer() error {
 	for {
 		c.c.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -262,10 +269,9 @@ func (c *Conexion) Leer() error {
 		case t == 'c' && len(d) == 1:
 			on := d[0] == 1
 			app.cambiar(func(e *Estado) { e.Camara = on })
-			select {
-			case c.camara <- on:
-			default:
-			}
+			c.ordenar(t, d)
+		case t == 'a':
+			c.ordenar(t, d)
 		}
 	}
 }
