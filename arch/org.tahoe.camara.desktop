@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Cámara
+Comment=Ver la cámara del PC
+Exec=/home/edu/.local/bin/tahoe-ver-camara
+Icon=camera-web
+Categories=AudioVideo;
