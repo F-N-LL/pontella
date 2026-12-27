@@ -87,7 +87,7 @@ void Camara::informe(const QJsonObject &o)
     m_error.clear();
     m_capaz = o["capacidades"].toObject();
     m_valores = o["valores"].toObject();
-    if (m_fabrica.isEmpty()) { m_fabrica = m_valores; m_guarda.start(); }
+    if (m_fabrica.isEmpty() && m_pc.isEmpty() && o["asentada"].toBool()) { m_fabrica = m_valores; m_guarda.start(); }
     // Recién encendida: vuelve a como la dejó el usuario
     if (o["nueva"].toBool() && !m_pc.isEmpty()) Q_EMIT poner(QJsonDocument(m_pc).toJson(QJsonDocument::Compact));
     Q_EMIT cambia();

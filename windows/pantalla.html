@@ -72,11 +72,11 @@ let turno = 0, pistaViva = null, quiero = null, ajustando = false
 const tamano = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}}
 const Mandos = ['brightness', 'contrast', 'saturation', 'sharpness', 'exposureMode', 'exposureTime', 'exposureCompensation', 'whiteBalanceMode', 'colorTemperature', 'focusMode', 'focusDistance']
 const elegir = o => Object.fromEntries(Mandos.filter(m => o[m] !== undefined).map(m => [m, o[m]]))
-function informar(nueva) {
+function informar(nueva, asentada) {
   if (!pistaViva) return
   const c = elegir(pistaViva.getCapabilities())
   for (const m in c) if (!Array.isArray(c[m])) c[m] = {min: c[m].min, max: c[m].max, step: c[m].step}
-  llamar('informe', JSON.stringify({nueva, capacidades: c, valores: elegir(pistaViva.getSettings())}))
+  llamar('informe', JSON.stringify({nueva, asentada, capacidades: c, valores: elegir(pistaViva.getSettings())}))
 }
 // De uno en uno y siempre lo último pedido: al arrastrar un mando llegan muchos seguidos
 async function ajustar(o) {
@@ -113,7 +113,7 @@ async function camara(si) {
       output(c) { const d = new Uint8Array(c.byteLength); c.copyTo(d); cadena = cadena.then(() => llamar('camara', d)).then(r => { if (!r.ok) forzar = true }).catch(() => forzar = true) },
       error(e) { llamar('medida', 'cámara: ' + e); turno++ }
     })
-    if (yo === turno) { pistaViva = pista; informar(true) }
+    if (yo === turno) { pistaViva = pista; informar(true); setTimeout(() => { if (yo === turno) informar(false, true) }, 1500) } // al abrirla, el navegador aún no ha leído los valores de verdad
     llamar('medida', `cámara: ${pista.label} ${JSON.stringify(pista.getSettings())}`)
     while (yo === turno) {
       const {value: f, done} = await lector.read()
