@@ -108,6 +108,14 @@ Pantalla::Pantalla(int n, const Monitor &m, bool oculta) : m_n(n), m_mon(m), m_o
     m_hilo = std::thread([this] { trabajar(); });
 }
 
+bool Pantalla::nativeEvent(const QByteArray &tipo, void *mensaje, qintptr *resultado)
+{
+#ifdef Q_OS_WIN
+    if (static_cast<MSG *>(mensaje)->message == WM_SETCURSOR) { SetCursor(nullptr); *resultado = TRUE; return true; }
+#endif
+    return QWindow::nativeEvent(tipo, mensaje, resultado);
+}
+
 Pantalla::~Pantalla()
 {
     { const QMutexLocker c(&m_mu); m_fin = true; }

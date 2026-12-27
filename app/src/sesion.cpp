@@ -1,6 +1,8 @@
 #include "sesion.h"
 #include "pantalla.h"
+#include <QFile>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QtEndian>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -41,8 +43,10 @@ Sesion::~Sesion()
 #endif
     if (m_captura) m_captura->terminar();
     for (auto &c : m_video) delete c;
+    for (auto *c : {&m_son, &m_cam, &m_copias}) delete *c;
     qDeleteAll(m_pantallas);
     if (m_destino) m_destino->cerrar();
+    if (m_piezas.wifiRapido && m_papel == Papel::Usar) wifi(false);
 }
 
 void Sesion::fallar(const QString &porque)
@@ -82,11 +86,26 @@ void Sesion::prestar()
         if (!m_captura->empezar(m_mons[0])) { fallar(tr("Windows no deja usar el teclado y el ratón.")); return; }
         m_captura->cambiar(true);
     });
+    if (m_piezas.altavoces) m_altavoces = m_piezas.altavoces();
+    if (m_piezas.microfono) m_microfono = m_piezas.microfono();
+    if (m_piezas.camara) m_camara = m_piezas.camara();
+    if (m_microfono) connect(m_microfono.get(), &Microfono::trozo, this, [this](const QByteArray &d) { if (m_son && m_micOn && m_son->pendiente() < 40000) m_son->enviar('n', d); });
+    if (m_camara) {
+        connect(m_camara.get(), &Camara::informe, this, [this](const QJsonObject &o) { if (m_cam) m_cam->enviar('j', QJsonDocument(o).toJson(QJsonDocument::Compact)); });
+        connect(m_camara.get(), &Camara::imagen, this, [this](bool completa, const QByteArray &d) {
+            if (!m_cam) return;
+            // Si se acumulan, se corta hasta la siguiente completa
+            if (m_cam->pendiente() > 400000) { m_camSalta = true; return; }
+            if (m_camSalta && !completa) { m_camara->pedirCompleta(); return; }
+            m_camSalta = false;
+            m_cam->enviar('i', d);
+        });
+    }
 #ifdef Q_OS_WIN
     SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
 #endif
     m_enlace->mandar('d', QJsonDocument(Monitor::aJson(m_mons)).toJson(QJsonDocument::Compact));
-    if (!m_enlace->entrante()) for (int i = 0; i < m_mons.size(); ++i) abrirCanal(i);
+    abrirCanales();
     Q_EMIT cambia();
 }
 
@@ -118,7 +137,23 @@ void Sesion::usar(const QList<Monitor> &l)
     QString error;
     if (!m_destino->abrir(l, &error)) { fallar(error); return; }
     m_alla = true;
-    if (!m_enlace->entrante()) for (int i = 0; i < m_mons.size(); ++i) abrirCanal(i);
+    if (m_piezas.wifiRapido) wifi(true);
+    if (m_piezas.sonidoVirtual) m_sonidoVirtual = m_piezas.sonidoVirtual();
+    if (m_piezas.camaraVirtual) m_camaraVirtual = m_piezas.camaraVirtual();
+    if (m_sonidoVirtual) {
+        connect(m_sonidoVirtual.get(), &SonidoVirtual::suena, this, [this](const QByteArray &d) {
+            // Si la red se atasca, mejor perder un trozo que ir con retraso el resto del rato
+            if (m_son && m_son->pendiente() < 40000) m_son->enviar('s', d);
+        });
+        connect(m_sonidoVirtual.get(), &SonidoVirtual::micro, this, [this](bool si) { m_micOn = si; if (m_son) m_son->enviar('m', QByteArray(1, si)); Q_EMIT cambia(); });
+        if (!m_sonidoVirtual->abrir(m_enlace->otro().nombre)) m_sonidoVirtual.reset();
+    }
+    if (m_camaraVirtual) {
+        connect(m_camaraVirtual.get(), &CamaraVirtual::hacefalta, this, [this](bool si) { m_camOn = si; if (m_cam) m_cam->enviar('c', QByteArray(1, si)); Q_EMIT cambia(); });
+        connect(m_camaraVirtual.get(), &CamaraVirtual::poner, this, [this](const QJsonObject &o) { if (m_cam) m_cam->enviar('a', QJsonDocument(o).toJson(QJsonDocument::Compact)); });
+        if (!m_camaraVirtual->abrir()) m_camaraVirtual.reset();
+    }
+    abrirCanales();
     Q_EMIT cambia();
 }
 
@@ -139,33 +174,108 @@ void Sesion::datos(char t, const QByteArray &d)
     }
 }
 
-// --- vídeo: una conexión por monitor
-void Sesion::abrirCanal(int n)
+// --- una conexión por cosa. Las abre quien llamó, y si se cortan las vuelve a abrir.
+void Sesion::abrirCanales()
+{
+    if (m_enlace->entrante()) return;
+    for (int i = 0; i < m_mons.size(); ++i) abrirCanal("video", i);
+    abrirCanal("sonido", 0);
+    abrirCanal("camara", 0);
+    if (m_piezas.portapapeles) abrirCanal("portapapeles", 0);
+}
+
+void Sesion::abrirCanal(const QString &tipo, int n)
 {
     if (!m_enlace || m_fin || m_enlace->fase() != Enlace::Fase::Abierta) return;
-    tomar(m_red->abrirCanal("video", n));
+    tomar(m_red->abrirCanal(tipo, n));
 }
 
 void Sesion::tomar(Canal *c)
 {
+    const QString t = c->tipo();
     const int n = c->numero();
-    if (m_fin || c->tipo() != "video" || n < 0 || n >= m_mons.size()) { c->deleteLater(); return; }
-    if (auto *antes = m_video[n].data()) { antes->disconnect(this); antes->deleteLater(); }
+    QPointer<Canal> *sitio = t == "video" && n >= 0 && n < m_mons.size() ? &m_video[n] : t == "sonido" ? &m_son : t == "camara" ? &m_cam : t == "portapapeles" && m_piezas.portapapeles ? &m_copias : nullptr;
+    if (m_fin || m_mons.isEmpty() || !sitio) { c->deleteLater(); return; }
+    if (auto *antes = sitio->data()) { antes->disconnect(this); antes->deleteLater(); }
     c->setParent(this);
-    m_video[n] = c;
+    *sitio = c;
+    const bool mio = !m_enlace->entrante();
+    connect(c, &Canal::cerrado, this, [this, sitio, t, n, mio, c] {
+        *sitio = nullptr;
+        c->deleteLater();
+        if (t == "video") { if (m_destino) m_destino->parar(n); }
+        else if (t == "sonido" && m_microfono) { m_microfono->abrir(false); m_micOn = false; Q_EMIT cambia(); }
+        else if (t == "camara" && m_camara) { m_camara->encender(false); m_camOn = false; Q_EMIT cambia(); }
+        if (mio) QTimer::singleShot(t == "video" ? 400 : 1500, this, [this, sitio, t, n] { if (!*sitio) abrirCanal(t, n); });
+    });
+    if (t == "video") tomarVideo(c);
+    else if (t == "sonido") tomarSonido(c);
+    else if (t == "camara") tomarCamara(c);
+    else tomarCopias(c);
+}
+
+void Sesion::tomarSonido(Canal *c)
+{
+    connect(c, &Canal::mensaje, this, [this](char t, const QByteArray &d) {
+        if (t == 's' && m_altavoces && d.size() <= 65536) m_altavoces->poner(d);
+        if (t == 'm' && m_microfono && !d.isEmpty()) { m_micOn = d[0]; m_microfono->abrir(m_micOn); Q_EMIT cambia(); }
+        if (t == 'n' && m_sonidoVirtual) m_sonidoVirtual->voz(d);
+    });
+    const auto listo = [this, c] { if (m_sonidoVirtual) c->enviar('m', QByteArray(1, m_sonidoVirtual->microEnUso())); };
+    connect(c, &Canal::listo, this, listo);
+    c->empezar();
+    if (m_enlace->entrante()) listo();
+}
+
+void Sesion::tomarCamara(Canal *c)
+{
+    connect(c, &Canal::mensaje, this, [this](char t, const QByteArray &d) {
+        const auto json = [&d] { return QJsonDocument::fromJson(d).object(); };
+        if (t == 'c' && m_camara && !d.isEmpty()) { m_camOn = d[0]; m_camSalta = false; m_camara->encender(m_camOn); Q_EMIT cambia(); }
+        if (t == 'a' && m_camara) m_camara->ajustar(json());
+        if (t == 'i' && m_camaraVirtual) m_camaraVirtual->imagen(d);
+        if (t == 'j' && m_camaraVirtual) m_camaraVirtual->informe(json());
+    });
+    const auto listo = [this, c] { if (m_camaraVirtual) c->enviar('c', QByteArray(1, m_camaraVirtual->enUso())); };
+    connect(c, &Canal::listo, this, listo);
+    c->empezar();
+    if (m_enlace->entrante()) listo();
+}
+
+void Sesion::tomarCopias(Canal *c)
+{
+    if (!m_portapapeles) {
+        m_portapapeles = std::make_unique<Portapapeles>();
+        connect(m_portapapeles.get(), &Portapapeles::copiado, this, [this](const QByteArray &d) { if (m_copias) m_copias->enviar('p', d); });
+    }
+    connect(c, &Canal::mensaje, this, [this](char t, const QByteArray &d) { if (t == 'p') m_portapapeles->recibir(d); });
+    // Al conectar vale lo que ya estuviera copiado en quien presta
+    const auto listo = [this] { if (m_papel == Papel::Prestar) m_portapapeles->reenviar(); };
+    connect(c, &Canal::listo, this, listo);
+    c->empezar();
+    if (m_enlace->entrante()) listo();
+}
+
+// El ahorro del wifi añade hasta 100 ms de retardo. Lo cambia un programita con permiso solo para eso (../instalar-sistema.sh).
+void Sesion::wifi(bool rapido)
+{
+#ifdef Q_OS_LINUX
+    for (const char *p : {"/usr/local/bin/puente-wifi", "/usr/local/bin/tahoe-wifi"})
+        if (QFile::exists(p)) { QProcess::startDetached(p, {rapido ? "rapido" : "normal"}); return; }
+#else
+    Q_UNUSED(rapido);
+#endif
+}
+
+void Sesion::tomarVideo(Canal *c)
+{
+    const int n = c->numero();
     m_pausa[n] = false;
     const auto marcha = [this, n] { if (m_destino) m_destino->ver(n); };
     connect(c, &Canal::listo, this, marcha);
     connect(c, &Canal::mensaje, this, [this, n, marcha](char t, const QByteArray &d) {
         if (t == 'v' && n < m_pantallas.size() && d.size() > 1) m_pantallas[n]->imagen(d[0], d.mid(1));
         if (t == 'r') marcha();
-    });
-    connect(c, &Canal::cerrado, this, [this, n, c] {
-        m_video[n] = nullptr;
-        c->deleteLater();
-        if (m_destino) m_destino->parar(n);
-        // Lo vuelve a abrir quien lo abrió
-        if (m_enlace && !m_enlace->entrante()) QTimer::singleShot(400, this, [this, n] { if (!m_video[n]) abrirCanal(n); });
     });
     const bool entrante = m_enlace && m_enlace->entrante();
     c->empezar();

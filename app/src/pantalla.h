@@ -39,6 +39,8 @@ public:
 Q_SIGNALS:
     void primera();      // ya hay algo que enseñar
     void pideCompleta(); // no se entiende lo que llega: hace falta una imagen completa
+protected:
+    bool nativeEvent(const QByteArray &tipo, void *mensaje, qintptr *resultado) override;
 private:
     void trabajar();
     struct Trozo { bool completa; QByteArray datos; };

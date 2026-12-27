@@ -88,7 +88,7 @@ bool Identidad::crear(QString *error)
 bool Identidad::preparar(QString *error)
 {
     // El mismo cifrado en todos los sistemas; el de Windows trata de otra forma las claves y los certificados
-    if (!QSslSocket::setActiveBackend("openssl") && QSslSocket::activeBackend() != "openssl") { *error = tr("Falta OpenSSL. Vuelve a instalar Puente."); return false; }
+    if (QSslSocket::activeBackend() != "openssl" && !QSslSocket::setActiveBackend("openssl")) { *error = tr("Falta OpenSSL. Vuelve a instalar Puente."); return false; }
     if (!QDir().mkpath(m_carpeta)) { *error = tr("No se puede crear %1.").arg(QDir::toNativeSeparators(m_carpeta)); return false; }
     QFile f(m_carpeta + "/identidad.pem");
     if (!f.exists() && !crear(error)) return false;
@@ -99,6 +99,8 @@ bool Identidad::preparar(QString *error)
     if (m_cert.isNull() || m_clave.isNull()) { *error = tr("No se puede leer %1.").arg(QDir::toNativeSeparators(f.fileName())); return false; }
     m_huella = m_cert.digest(QCryptographicHash::Sha256);
 
+    QFile a(m_carpeta + "/ajustes.json");
+    if (a.open(QIODevice::ReadOnly)) m_camara = QJsonDocument::fromJson(a.readAll()).object()["camara"].toString();
     QFile l(m_carpeta + "/equipos.json");
     if (l.open(QIODevice::ReadOnly)) {
         for (const auto &v : QJsonDocument::fromJson(l.readAll()).array()) {
@@ -108,6 +110,12 @@ bool Identidad::preparar(QString *error)
         }
     }
     return true;
+}
+
+void Identidad::elegirCamara(const QString &id)
+{
+    m_camara = id;
+    if (!escribir("ajustes.json", QJsonDocument(QJsonObject{{"camara", id}}).toJson())) qWarning("no se ha podido guardar la cámara");
 }
 
 const Equipo *Identidad::equipo(const QByteArray &huella) const

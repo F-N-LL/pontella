@@ -5,8 +5,6 @@
 #include <QJsonObject>
 #include <QSslConfiguration>
 
-static constexpr quint32 Tope = 8 << 20;
-
 Canal::Canal(QSslSocket *s, const QString &tipo, int n, QObject *padre) : QObject(padre), m_s(s), m_listo(true), m_tipo(tipo), m_n(n)
 {
     s->setParent(this);
@@ -32,6 +30,7 @@ Canal::~Canal() { if (m_s) mensajes::soltar(m_s, this); }
 void Canal::preparar()
 {
     connect(m_s, &QSslSocket::readyRead, this, &Canal::leer);
+    connect(m_s, &QSslSocket::encryptedBytesWritten, this, &Canal::seguir, Qt::QueuedConnection);
     connect(m_s, &QSslSocket::disconnected, this, &Canal::cerrar);
     connect(m_s, &QSslSocket::errorOccurred, this, [this] { if (!m_listo) cerrar(); });
     m_plazo.setSingleShot(true);
@@ -46,14 +45,33 @@ void Canal::empezar()
     m_s->connectToHostEncrypted(m_direccion, m_puerto);
 }
 
-void Canal::enviar(char t, const QByteArray &d) { if (m_s && m_listo) mensajes::enviar(m_s, t, d); }
+void Canal::enviar(char t, const QByteArray &d)
+{
+    if (!m_s || !m_listo) return;
+    if (m_cola.isEmpty() && d.size() < (1 << 20)) { mensajes::enviar(m_s, t, d); return; }
+    if (m_cola.size() - m_ido > 256 * 1024 * 1024) { cerrar(); return; } // no lee
+    char c[5] = {t};
+    qToLittleEndian(quint32(d.size()), c + 1);
+    m_cola.append(c, 5).append(d);
+    seguir();
+}
+
+void Canal::seguir()
+{
+    if (!m_s || m_cola.isEmpty() || m_s->bytesToWrite() + m_s->encryptedBytesToWrite() > 512 * 1024) return;
+    const auto n = std::min<qsizetype>(256 * 1024, m_cola.size() - m_ido);
+    m_s->write(m_cola.constData() + m_ido, n);
+    m_ido += n;
+    if (m_ido == m_cola.size()) { m_cola = {}; m_ido = 0; }
+    m_s->flush();
+}
 
 void Canal::leer()
 {
     char t;
     QByteArray d;
     while (m_s) {
-        const auto h = mensajes::leer(m_s, m_listo ? Tope : 1024, &t, &d);
+        const auto h = mensajes::leer(m_s, tope(), &t, &d);
         if (h == mensajes::Hay::Nada) return;
         if (h == mensajes::Hay::Enorme) { cerrar(); return; }
         if (m_listo) { Q_EMIT mensaje(t, d); continue; }

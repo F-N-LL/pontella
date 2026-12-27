@@ -14,7 +14,7 @@ Comment=Usa los monitores, el teclado y el ratón de otro equipo
 Exec=$HOME/.local/bin/puente
 Icon=video-display
 Categories=Utility;Network;
-X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input,ext_data_control_manager_v1
 A
 # El menú y KWin releen la lista con la caché de la sesión
 touch "$D"; systemd-run -q --user --wait --collect kbuildsycoca6 2>/dev/null || true

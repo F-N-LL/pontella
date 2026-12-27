@@ -1,12 +1,13 @@
 #include "ventana.h"
 #include <QApplication>
+#include <cstdio>
+#include <cstdlib>
 #include <QCommandLineParser>
 #include <QMessageBox>
 #include <QTextStream>
 
-int main(int c, char **v)
+static int puente(QApplication &a)
 {
-    QApplication a(c, v);
     QApplication::setApplicationName("Puente");
     QGuiApplication::setDesktopFileName("org.puente.Puente");
     QApplication::setApplicationVersion(PUENTE_VERSION);
@@ -40,8 +41,28 @@ int main(int c, char **v)
     Sesion::Piezas piezas;
     piezas.destino = [&yo] { return Destino::crear(yo.carpeta()); };
     piezas.oculta = p.isSet(oculto);
+    if (!piezas.oculta) {
+        piezas.altavoces = &Altavoces::crear;
+        piezas.microfono = &Microfono::crear;
+        piezas.camara = [&yo] { return Camara::crear(yo.camara()); };
+        piezas.sonidoVirtual = [&yo] { return SonidoVirtual::crear(yo.carpeta()); };
+        piezas.camaraVirtual = [&yo] { return CamaraVirtual::crear(yo.carpeta()); };
+        piezas.portapapeles = piezas.wifiRapido = true;
+    }
     if (piezas.oculta) piezas.captura = [] { return std::make_unique<CapturaNula>(); };
     Ventana w(&yo, &red, piezas);
     w.show();
     return a.exec();
+}
+
+int main(int c, char **v)
+{
+    QApplication a(c, v);
+    const int r = puente(a);
+#ifdef PUENTE_KDE
+    // Todo lo nuestro ya está cerrado. KGuiAddons (6.33) se queda colgado al destruir su portapapeles: no se le deja
+    fflush(nullptr);
+    _Exit(r);
+#endif
+    return r;
 }

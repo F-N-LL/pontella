@@ -27,4 +27,19 @@ Es independiente del Puente actual (puerto 47800): esta usa el **47810**, TCP pa
 **Sesión.** Solo entre emparejados. Quien llama comprueba la huella antes de decir nada; el llamado pregunta al usuario, salvo que haya elegido no volver a preguntar. Solo hay una conexión a la vez.
 Si se corta sin querer, quien llamó lo intenta durante 30 s y el llamado no vuelve a preguntar durante un minuto.
 
-**Canales.** El vídeo de cada monitor va por su propia conexión, para que no frene a las demás. La abre quien llamó, con `H {version, quiere: "canal", tipo: "video", n}`; solo se acepta del equipo con el que hay sesión, y se contesta `R`. Luego: `v` (1 byte: imagen completa, y H.264 Annex B; hasta 8 MB) y `r` (quien presta pide una imagen completa). Si se corta, lo reabre quien lo abrió. El color, si el vídeo no lo dice, es BT.601 de rango limitado.
+**Canales.** Lo que pesa va por conexiones aparte, para que nada frene a lo demás. Las abre quien llamó, con `H {version, quiere: "canal", tipo, n}`; solo se aceptan del equipo con el que hay sesión, y se contesta `R`. Si una se corta, la reabre quien la abrió; si el otro no comparte eso, la cierra. Mensajes de hasta 8 MB (110 en `portapapeles`).
+
+| Canal | Tipo | Sentido | Contenido |
+|---|---|---|---|
+| `video`, `n` = monitor | `v` | usa → presta | 1 byte (¿imagen completa?) y H.264 Annex B; el color, si no lo dice, es BT.601 de rango limitado |
+| | `r` | presta → usa | pide una imagen completa |
+| `sonido` | `s` | usa → presta | lo que suena: PCM de 16 bits, 48 kHz, estéreo |
+| | `m` | usa → presta | 1 byte: abrir (1) o cerrar (0) el micrófono |
+| | `n` | presta → usa | micrófono: PCM de 16 bits, 48 kHz, un canal |
+| `camara` | `c` | usa → presta | 1 byte: encender o apagar |
+| | `a` | usa → presta | ajustes en JSON |
+| | `i` | presta → usa | H.264 Annex B |
+| | `j` | presta → usa | JSON: `{error}`, o `{nueva, capacidades, valores, fabrica}` |
+| `portapapeles` | `p` | los dos | 4 bytes con lo que mide el JSON, el JSON `{secreto, partes: [{tipo, nombre, largo}]}` y los datos seguidos; tipos `texto`, `html`, `png` y `archivo` |
+
+Los nombres de los ajustes de la cámara son los de los navegadores (`brightness`, `exposureMode`…). Al conectar vale el portapapeles de quien presta. `secreto` avisa de que es una contraseña, para que no quede en el historial.

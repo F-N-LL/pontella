@@ -1,5 +1,6 @@
 #include "ventana.h"
 #include <QCheckBox>
+#include <QComboBox>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHostAddress>
@@ -28,6 +29,9 @@ QPushButton#fuerte:hover { background: #fff; }
 QPushButton#fuerte:focus { border-color: #6aa8ff; }
 QPushButton#plano { background: transparent; color: #adadad; padding: 6px 8px; font-weight: 400; }
 QPushButton#plano:hover { color: #fff; text-decoration: underline; }
+QComboBox { background: #242424; border: 2px solid #3a3a3a; border-radius: 10px; padding: 7px 10px; }
+QComboBox:focus { border-color: #fff; }
+QComboBox QAbstractItemView { background: #242424; selection-background-color: #404040; }
 QLineEdit { background: #242424; border: 2px solid #3a3a3a; border-radius: 10px; padding: 7px 10px; }
 QLineEdit:focus { border-color: #fff; }
 QScrollBar:vertical { background: transparent; width: 8px; }
@@ -96,6 +100,15 @@ Ventana::Ventana(Identidad *yo, Red *red, const Sesion::Piezas &piezas) : m_yo(y
     auto *ir = boton(tr("Emparejar"));
     f->addWidget(ir);
     v->addLayout(f);
+    if (const auto l = red->puede(Papel::Prestar) && piezas.camara ? Camara::lista() : QList<Camara::Una>(); l.size() > 1) {
+        v->addWidget(letrero(tr("Cámara que se presta"), "seccion"));
+        auto *c = new QComboBox;
+        c->setAccessibleName(tr("Cámara que se presta"));
+        for (const auto &u : l) c->addItem(u.nombre, u.id);
+        c->setCurrentIndex(qMax(0, c->findData(yo->camara())));
+        connect(c, &QComboBox::activated, this, [this, c] { m_yo->elegirCamara(c->currentData().toString()); });
+        v->addWidget(c);
+    }
     v->addStretch();
     connect(ir, &QPushButton::clicked, this, &Ventana::aMano);
     connect(m_direccion, &QLineEdit::returnPressed, this, &Ventana::aMano);
@@ -283,8 +296,10 @@ void Ventana::abierta()
     connect(m_sesion.get(), &Sesion::fallo, this, [this](const QString &t) { m_fallo = t; });
     connect(m_sesion.get(), &Sesion::cambia, this, [this] {
         conectados();
+        if (std::exchange(m_estabaAlla, m_sesion->alla()) == m_sesion->alla()) return; // la cámara o el micrófono
         if (m_sesion->papel() == Papel::Prestar && !m_sesion->alla() && !m_piezas.oculta) { raise(); activateWindow(); }
     });
+    m_estabaAlla = false;
     conectados();
 }
 
@@ -293,6 +308,8 @@ void Ventana::conectados()
     const bool presto = m_sesion->papel() == Papel::Prestar, alla = m_sesion->alla();
     const int n = m_sesion->cuantos();
     QString t = !n ? tr("Preparando los monitores…") : presto ? tr("Este equipo presta %n monitor(es).", nullptr, n) : tr("Este equipo usa %n monitor(es) del otro.", nullptr, n);
+    if (m_sesion->camaraEncendida()) t += "\n" + tr("Cámara encendida.");
+    if (m_sesion->microAbierto()) t += "\n" + tr("Micrófono abierto.");
     if (n && presto) t += "\n" + tr("Pulsa a la vez Ctrl izquierdo y Ctrl derecho para cambiar de equipo.");
     mostrar(tr("Conectado a «%1»").arg(m_llamando), t, n && presto && !alla ? tr("Pasar a «%1»").arg(m_llamando) : QString(), tr("Desconectar"));
     m_alSi = [this] { if (m_sesion) m_sesion->cambiar(true); };

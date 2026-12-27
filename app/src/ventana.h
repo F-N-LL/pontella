@@ -4,6 +4,7 @@
 #include <QWidget>
 #include <functional>
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -49,6 +50,7 @@ private:
     QByteArray m_ultimo;
     Papel m_ultimoPapel = Papel::Usar;
     QElapsedTimer m_corte;
+    bool m_estabaAlla = false;
     QTimer m_otraVez;
     friend class Pruebas;
 };

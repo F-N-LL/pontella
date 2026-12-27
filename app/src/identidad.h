@@ -22,6 +22,8 @@ public:
     const QSslKey &clave() const { return m_clave; }
     QByteArray huella() const { return m_huella; }
     QString carpeta() const { return m_carpeta; }
+    QString camara() const { return m_camara; } // la elegida para prestar; vacío, la primera
+    void elegirCamara(const QString &id);
     QString nombre() const { return m_nombre; }
     static QString sistema(); // windows, linux
     static QString limpio(const QString &nombre); // nombre ajeno, apto para enseñarlo
@@ -37,7 +39,7 @@ private:
     bool crear(QString *error);
     bool escribir(const QString &nombre, const QByteArray &datos) const;
     void guardarLista();
-    QString m_carpeta, m_nombre;
+    QString m_carpeta, m_nombre, m_camara;
     QSslCertificate m_cert;
     QSslKey m_clave;
     QByteArray m_huella;
