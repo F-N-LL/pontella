@@ -1,0 +1,123 @@
+#include "red.h"
+#include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkDatagram>
+#include <QNetworkInterface>
+
+static constexpr int MaxPorSaludar = 8, MaxVistos = 64;
+
+Red::Red(Identidad *yo, QObject *padre) : QObject(padre), m_yo(yo)
+{
+    connect(&m_server, &QSslServer::pendingConnectionAvailable, this, &Red::llega);
+    connect(&m_udp, &QUdpSocket::readyRead, this, &Red::oir);
+    m_anuncio.setInterval(2000);
+    connect(&m_anuncio, &QTimer::timeout, this, &Red::anunciar);
+}
+
+Red::~Red() { if (m_enlace) { m_enlace->disconnect(this); m_enlace->terminar(); } }
+
+bool Red::escuchar(quint16 puerto, bool soloAqui)
+{
+    m_server.setSslConfiguration(Enlace::cifrado(*m_yo));
+    m_server.setHandshakeTimeout(4000);
+    return m_server.listen(soloAqui ? QHostAddress(QHostAddress::LocalHost) : QHostAddress(QHostAddress::AnyIPv4), puerto);
+}
+
+void Red::llega()
+{
+    while (auto *s = qobject_cast<QSslSocket *>(m_server.nextPendingConnection())) {
+        if (m_porSaludar >= MaxPorSaludar) { s->abort(); s->deleteLater(); continue; }
+        auto *e = new Enlace(m_yo, s, puerto(), this);
+        ++m_porSaludar;
+        auto *cuenta = new QObject(e);
+        connect(cuenta, &QObject::destroyed, this, [this] { --m_porSaludar; });
+        connect(e, &Enlace::cerrada, e, &QObject::deleteLater);
+        connect(e, &Enlace::presentado, this, [this, e, cuenta] {
+            delete cuenta;
+            if (m_enlace) e->terminar(Enlace::Fin::Ocupado);
+            else adoptar(e);
+        });
+        e->empezar();
+    }
+}
+
+void Red::adoptar(Enlace *e)
+{
+    m_enlace = e;
+    connect(e, &Enlace::codigo, this, &Red::codigo);
+    connect(e, &Enlace::peticion, this, &Red::peticion);
+    connect(e, &Enlace::abierta, this, &Red::abierta);
+    connect(e, &Enlace::retardo, this, &Red::retardo);
+    connect(e, &Enlace::emparejado, this, [this, e] { m_enlace = nullptr; e->deleteLater(); Q_EMIT emparejado(e->otro().nombre); });
+    connect(e, &Enlace::cerrada, this, [this, e](Enlace::Fin f) { m_enlace = nullptr; e->deleteLater(); Q_EMIT cerrada(f); });
+}
+
+void Red::llamar(Enlace *e)
+{
+    adoptar(e);
+    e->empezar();
+}
+
+void Red::emparejar(const QString &direccion, quint16 puerto)
+{
+    if (!m_enlace) llamar(new Enlace(m_yo, direccion, puerto, {}, Papel::Usar, this->puerto(), this));
+}
+
+void Red::conectar(const QByteArray &huella, Papel papel)
+{
+    const auto *q = m_yo->equipo(huella);
+    if (m_enlace || !q) return;
+    const auto *v = visto(huella);
+    llamar(new Enlace(m_yo, v ? v->direccion : q->direccion, v ? v->puerto : q->puerto, huella, papel, puerto(), this));
+}
+
+void Red::terminar() { if (m_enlace) m_enlace->terminar(); }
+
+const Visto *Red::visto(const QByteArray &huella) const
+{
+    const auto i = m_vistos.constFind(idDe(huella));
+    return i == m_vistos.cend() ? nullptr : &*i;
+}
+
+// --- anuncios: cada dos segundos, un paquete a la red local con el nombre y el puerto
+void Red::anunciarse(bool si)
+{
+    if (!si) { m_anuncio.stop(); m_udp.close(); m_vistos.clear(); Q_EMIT cambianVistos(); return; }
+    if (m_anuncio.isActive()) return;
+    if (!m_udp.bind(QHostAddress::AnyIPv4, Puerto, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) qWarning("no se pueden oír los anuncios de la red: %s", qPrintable(m_udp.errorString()));
+    m_anuncio.start();
+    anunciar();
+}
+
+void Red::anunciar()
+{
+    const QByteArray d = QJsonDocument(QJsonObject{{"puente", Enlace::Version}, {"id", idDe(m_yo->huella())}, {"nombre", m_yo->nombre()}, {"sistema", Identidad::sistema()}, {"puerto", puerto()}}).toJson(QJsonDocument::Compact);
+    for (const auto &i : QNetworkInterface::allInterfaces()) {
+        if (!(i.flags() & QNetworkInterface::IsUp) || !(i.flags() & QNetworkInterface::CanBroadcast) || (i.flags() & QNetworkInterface::IsLoopBack)) continue;
+        for (const auto &a : i.addressEntries()) if (!a.broadcast().isNull()) m_udp.writeDatagram(d, a.broadcast(), Puerto);
+    }
+    const qint64 ya = QDateTime::currentMSecsSinceEpoch();
+    if (m_vistos.removeIf([ya](QHash<QString, Visto>::iterator i) { return ya - i->hora > 7000; })) Q_EMIT cambianVistos();
+}
+
+void Red::oir()
+{
+    while (m_udp.hasPendingDatagrams()) {
+        const auto d = m_udp.receiveDatagram(2048);
+        anotar(d.data(), d.senderAddress());
+    }
+}
+
+void Red::anotar(const QByteArray &d, const QHostAddress &de)
+{
+    const auto o = QJsonDocument::fromJson(d).object();
+    const int p = o["puerto"].toInt();
+    Visto v{o["id"].toString(), Identidad::limpio(o["nombre"].toString()), o["sistema"].toString() == "windows" ? "windows" : "linux", QHostAddress(de.toIPv4Address()).toString(), quint16(p), QDateTime::currentMSecsSinceEpoch()};
+    if (o["puente"].toInt() < 1 || p < 1 || p > 65535 || v.id.size() != 16 || v.nombre.isEmpty() || v.id == idDe(m_yo->huella())) return;
+    const auto i = m_vistos.constFind(v.id);
+    if (i == m_vistos.cend() && m_vistos.size() >= MaxVistos) return;
+    const bool nuevo = i == m_vistos.cend() || i->nombre != v.nombre || i->direccion != v.direccion || i->puerto != v.puerto;
+    m_vistos.insert(v.id, v);
+    if (nuevo) Q_EMIT cambianVistos();
+}

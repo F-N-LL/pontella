@@ -1,0 +1,43 @@
+#pragma once
+#include "red.h"
+#include <QWidget>
+#include <functional>
+class QCheckBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QStackedWidget;
+class QVBoxLayout;
+
+class Ventana : public QWidget
+{
+    Q_OBJECT
+public:
+    Ventana(Identidad *yo, Red *red);
+
+
+private:
+    void rehacerListas();
+    void inicio(const QString &aviso = {});
+    void esperar(const QString &titulo, const QString &texto);
+    void preguntarCodigo(const QString &n);
+    void preguntarPeticion();
+    void conectados();
+    void aMano();
+    static QString porque(Enlace::Fin f, const QString &nombre);
+    QString nombreOtro() const;
+    // Una página de mensaje: título, texto, código si lo hay y dos botones
+    void mostrar(const QString &titulo, const QString &texto, const QString &si, const QString &no, const QString &codigo = {});
+
+    Identidad *m_yo;
+    Red *m_red;
+    QStackedWidget *m_hojas;
+    QLabel *m_aviso, *m_titulo, *m_texto, *m_codigo;
+    QVBoxLayout *m_mios, *m_otros;
+    QLineEdit *m_direccion;
+    QCheckBox *m_siempre;
+    QPushButton *m_si, *m_no;
+    std::function<void()> m_alSi;
+    QString m_llamando;
+    friend class Pruebas;
+};
