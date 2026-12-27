@@ -5,4 +5,4 @@ Comment=Usa los monitores, el teclado, el ratón y la cámara de otro PC
 Exec=/home/edu/.local/bin/tahoe-puente
 Icon=video-display
 NoDisplay=true
-X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input,ext_data_control_manager_v1

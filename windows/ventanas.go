@@ -156,6 +156,9 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 			hacerTareas()
 		}
 		return 0
+	case 0x031D: // WM_CLIPBOARDUPDATE
+		alCopiar()
+		return 0
 	case 0x0005: // WM_SIZE
 		if v != nil && v.web != nil && w != 1 {
 			v.web.Resize()
@@ -176,6 +179,9 @@ func crear(clase, titulo string, ex, estilo uint32, x, y, w, h int, url string) 
 	if hw == 0 {
 		log.Print("ventana: ", e)
 		return nil
+	}
+	if *copias {
+		return &ventana{hwnd: hw}
 	}
 	v := &ventana{hwnd: hw, web: edge.NewChromium()}
 	porHwnd[hw] = v
@@ -266,7 +272,7 @@ func ventanas() {
 	}
 	d, _, _ := pDpi.Call()
 	w, h := 440*int(d)/96, 560*int(d)/96
-	m := monitores()[0]
+	m := append(monitores(), Monitor{W: 1920, H: 1080})[0]
 	x := m.X + (m.W-w)/2
 	if *oculto {
 		x -= 30000
@@ -283,6 +289,7 @@ func ventanas() {
 		pShow.Call(control.hwnd, 1)
 		pForeground.Call(control.hwnd)
 	}
+	pOirClip.Call(control.hwnd)
 	yaVa = true
 	hacerTareas()
 	var g msg

@@ -21,6 +21,7 @@ var (
 	carpeta  = filepath.Join(os.Getenv("LOCALAPPDATA"), "Puente")
 	servidor = flag.String("servidor", "", "dirección:puerto del portátil (si no, se busca)")
 	oculto   = flag.Bool("oculto", false, "pruebas: ventanas fuera de la vista, sin tocar teclado ni ratón y con una cámara falsa")
+	copias   = flag.Bool("copias", false, "pruebas: con -oculto, solo el portapapeles, sin ventanas a la vista")
 	segundos = flag.Int("segundos", 0, "pruebas: conectar al abrir y salir pasado este tiempo")
 )
 
@@ -88,6 +89,9 @@ func (a *App) mantener() {
 	for a.sigue() {
 		a.cambiar(func(e *Estado) { *e = Estado{Fase: "conectando", Aviso: aviso} })
 		mons := monitores()
+		if *copias {
+			mons = mons[:0]
+		}
 		c, err := conectar(mons)
 		if err == nil {
 			a.mu.Lock()
@@ -97,6 +101,9 @@ func (a *App) mantener() {
 			if seguir {
 				enUI(func() { abrirPantallas(mons) })
 				a.cambiar(func(e *Estado) { *e = Estado{Fase: "dentro", Pant: len(mons)} })
+				if !*oculto || *copias {
+					go compartirPortapapeles(c)
+				}
 				if !*oculto {
 					a.mando.Empezar(c, mons)
 				}
@@ -140,7 +147,9 @@ func main() {
 	}
 	a := app
 	a.mando = nuevoMando()
-	servirWeb()
+	if !*copias {
+		servirWeb()
+	}
 	if *segundos > 0 {
 		a.Conectar()
 		time.AfterFunc(time.Duration(*segundos)*time.Second, func() {

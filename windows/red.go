@@ -117,7 +117,7 @@ func leerMensaje(r io.Reader) (byte, []byte, error) {
 		return 0, nil, err
 	}
 	n := binary.LittleEndian.Uint32(c[1:])
-	if n > 32<<20 {
+	if n > 110<<20 {
 		return 0, nil, errors.New("mensaje enorme")
 	}
 	d := make([]byte, n)
@@ -135,6 +135,7 @@ type Conexion struct {
 	dx, dy int // movimiento aún sin mandar: se suma en vez de hacer cola
 	cam    []byte
 	fin    bool
+	fuera  chan struct{} // se cierra al terminar
 	orden  chan []byte // para la página que lleva la cámara: encender, apagar y ajustes
 }
 
@@ -146,7 +147,7 @@ func conectar(mons []Monitor) (*Conexion, error) {
 	ultima.Lock()
 	ultima.dir = t.RemoteAddr().String()
 	ultima.Unlock()
-	c := &Conexion{c: t, r: bufio.NewReader(t), orden: make(chan []byte, 64)}
+	c := &Conexion{c: t, r: bufio.NewReader(t), orden: make(chan []byte, 64), fuera: make(chan struct{})}
 	c.hay = sync.NewCond(&c.mu)
 	d, _ := json.Marshal(map[string]any{"pantallas": mons})
 	t.SetDeadline(time.Now().Add(5 * time.Second))
@@ -166,11 +167,16 @@ func conectar(mons []Monitor) (*Conexion, error) {
 
 func (c *Conexion) Cerrar() {
 	c.mu.Lock()
-	c.fin = true
+	if !c.fin {
+		c.fin = true
+		close(c.fuera)
+	}
 	c.mu.Unlock()
 	c.hay.Broadcast()
 	c.c.Close()
 }
+
+func (c *Conexion) cerrada() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.fin }
 
 func (c *Conexion) volcar() {
 	if c.dx != 0 || c.dy != 0 {
