@@ -61,6 +61,12 @@ async function escuchar(ruta, alAbrir, mensaje) {
   }
 }
 escuchar(`video?n=${n}`, abrir, mensaje)
+// La flecha de Windows está en el monitor principal: se insiste hasta que la página la nota, que es cuando desaparece
+if (n === '0') {
+  const pedir = setInterval(() => llamar('accion?a=flecha'), 200)
+  addEventListener('mousemove', () => clearInterval(pedir), {once: true})
+  setTimeout(() => clearInterval(pedir), 10000)
+}
 setInterval(() => {
   if (!vistas) return
   tiempos.sort((a, b) => a - b)

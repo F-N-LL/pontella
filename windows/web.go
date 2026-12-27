@@ -87,6 +87,8 @@ func servirWeb() {
 			app.Desconectar()
 		case "arch":
 			app.mando.Cambiar(true)
+		case "flecha":
+			app.mando.esconder()
 		}
 	})
 	// Cualquier web abierta en el navegador podría llamar a esta dirección: sin la clave no se contesta

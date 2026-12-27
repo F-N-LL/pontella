@@ -187,6 +187,22 @@ func (m *Mando) cambiar(aArch bool) {
 	go app.cambiar(func(e *Estado) { e.EnArch = aArch })
 }
 
+// esconder mueve un píxel la flecha de Windows: la página solo la quita cuando el ratón se mueve sobre ella, y al conectar aún no había página.
+func (m *Mando) esconder() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.activo {
+		return
+	}
+	var p punto
+	pGetCursor.Call(uintptr(unsafe.Pointer(&p)))
+	x := m.centro.X
+	if p.X == x {
+		x++
+	}
+	pSetCursor.Call(uintptr(x), uintptr(m.centro.Y))
+}
+
 func pulsa(c uint16, si bool) []byte {
 	return append(binary.LittleEndian.AppendUint16(nil, c), octeto(si)...)
 }
