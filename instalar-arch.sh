@@ -5,7 +5,9 @@ set -e; cd "$(dirname "$0")"
 cmake -S arch -B ~/.cache/tahoe-puente -G Ninja >/dev/null; ninja -C ~/.cache/tahoe-puente >/dev/null
 install -Dm755 ~/.cache/tahoe-puente/tahoe-puente ~/.local/bin/tahoe-puente.n; mv -f ~/.local/bin/tahoe-puente{.n,}
 # KWin solo deja crear pantallas y mover el ratón a los programas que lo declaran aquí
-sed "s|/home/edu|$HOME|" arch/org.tahoe.puente.desktop > ~/.local/share/applications/org.tahoe.puente.desktop; kbuildsycoca6 2>/dev/null || true
+sed "s|/home/edu|$HOME|" arch/org.tahoe.puente.desktop > ~/.local/share/applications/org.tahoe.puente.desktop
+# El menú solo relee las aplicaciones si cambia la carpeta (no basta con reescribir un archivo) y hay una caché por entorno: se rehace la de la sesión
+touch ~/.local/share/applications; systemd-run -q --user --wait --collect kbuildsycoca6 2>/dev/null || true
 cat > ~/.config/systemd/user/tahoe-puente.service <<S
 [Unit]
 Description=Puente: monitores, teclado, ratón y cámara del PC
