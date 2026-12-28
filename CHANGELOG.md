@@ -4,6 +4,10 @@ Notable changes to Pontella, following [Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+It still connects to 0.2.x.
+
 ### Added
 
 - Pontella updates itself. It tells you when there is a new version, and one click downloads it, checks its signature, installs it and opens Pontella again. Never during a session, and you can turn it off with "Look for new versions". Computers on 0.2.1 or earlier need to install this version by hand.
@@ -53,7 +57,8 @@ First version of the app for any mix of Windows, Ubuntu and KDE.
 - Whoever is at the controlled computer comes first, and can turn off the other's mouse or keyboard.
 - Installers for Windows, Ubuntu and Arch. English and Spanish.
 
-[Unreleased]: https://github.com/paell0/pontella/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/paell0/pontella/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/paell0/pontella/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/paell0/pontella/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/paell0/pontella/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/paell0/pontella/releases/tag/v0.1.0
