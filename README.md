@@ -100,9 +100,10 @@ The app follows your system's light or dark theme, and is available in English a
 | Virtual camera | ✅ | ✅ ² | ✅ ² |
 | Clipboard | ✅ | ✅ | ✅ |
 
-Developed on Arch Linux with Plasma 6, Ubuntu 24.04 and 26.04 with GNOME, and Windows 11. On Linux it needs Wayland. Windows 10 (1809 or later) should work, except for the virtual camera, but has not been tested.
+¹ **Microphone on Windows:** needs [VB-CABLE](https://vb-audio.com/Cable/), a free driver you install separately.<br>
+² **Camera on Linux:** needs the `v4l2loopback` module. On Ubuntu, the `.deb` package recommends it, so `apt` normally installs it too. On Arch it is optional: install `v4l2loopback-dkms`.
 
-<sub>¹ Needs [VB-CABLE](https://vb-audio.com/Cable/), installed separately. ² Needs `v4l2loopback`. The `.deb` recommends it; on Arch it is optional.</sub>
+Developed on Arch Linux with Plasma 6, Ubuntu 24.04 and 26.04 with GNOME, and Windows 11. On Linux it needs Wayland. Windows 10 (1809 or later) should work, except for the virtual camera, but has not been tested.
 
 ## Install
 
