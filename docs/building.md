@@ -129,3 +129,9 @@ Pontella uses the first language in your system's list that it knows, or English
 - **Virtual monitors on Windows** come from [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) and exist only during a session. Mirroring doesn't need them. Uninstalling removes the service but leaves the driver in the Windows driver store, in case another program uses it.
 - **Sound on Windows.** While using another computer's monitors, sound plays there and is muted here. The microphone needs VB-CABLE: choose *CABLE Output* in your apps, and don't use VB-CABLE as the Windows output.
 - **Wayland.** No program can grab the keyboard from outside, so the windows covering the monitors do it. GNOME asks the first time. If those windows lose focus, for example when the session locks, control returns on its own.
+
+## Versions
+
+The version lives in `app/CMakeLists.txt`, and the packages take it from there. `main` always works; each change is made on its own branch (`feature/…`, `fix/…`) and noted under *Unreleased* in the [changelog](../CHANGELOG.md).
+
+To release: move those notes to the new version, update `app/CMakeLists.txt` and `pkgver` in the `PKGBUILD`, commit, and tag that commit with `git tag -a v0.2.0`. A change that breaks the protocol also raises `Enlace::Version`.

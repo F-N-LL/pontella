@@ -1,6 +1,6 @@
 # Arch, como usuario normal: BUILDDIR=/tmp/pontella makepkg -s. Compila lo que hay en esta copia del proyecto; no descarga nada.
 pkgname=pontella
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Usa los monitores, el teclado y el ratón de otro equipo'
 arch=(x86_64)
