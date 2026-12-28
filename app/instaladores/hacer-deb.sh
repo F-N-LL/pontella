@@ -9,7 +9,8 @@ A=$(dpkg --print-architecture)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 R=$T/pontella; mkdir -p "$R/DEBIAN" "$T/debian"
 
-cmake -S .. -B "$T/c" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPONTELLA_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON >/dev/null
+K=OFF; dpkg --compare-versions "$VERSION_ID" ge 26.04 && K=ON # la 24.04 no tiene Plasma 6
+cmake -S .. -B "$T/c" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPONTELLA_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON -DPONTELLA_EXIGE_KDE=$K >/dev/null
 ninja -C "$T/c" pontella
 CFLAGS="-O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong" LDFLAGS="-Wl,-z,relro,-z,now" ./montar.sh "$T/c" "$R"
 install -d "$R/usr/share/doc/pontella"
@@ -34,7 +35,7 @@ printf 'Source: pontella\n\nPackage: pontella\nArchitecture: any\n' > "$T/debian
 D=$(cd "$T" && dpkg-shlibdeps -O pontella/usr/bin/pontella pontella/usr/lib/pontella/pontella-{wifi,dosctrl,camara} | sed -n 's/^shlibs:Depends=//p')
 [ -n "$D" ] || { echo "No se han podido averiguar las dependencias."; exit 1; }
 N=v4l2loopback-dkms
-if [[ $D = *kpipewire* ]]; then N+=", libkscreen-bin"; else echo "Aviso: sin las piezas de KDE; en Plasma podrá prestar, pero no usar."; fi
+if [ $K = ON ]; then N+=", libkscreen-bin"; else echo "Aviso: sin las piezas de KDE; en Plasma podrá prestar, pero no usar."; fi
 cat > "$R/DEBIAN/control" <<A
 Package: pontella
 Version: $V

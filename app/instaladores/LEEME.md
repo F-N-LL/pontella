@@ -12,7 +12,7 @@
 
 ## Hacerlos
 - **Windows:** `.\hacer-instalador.cmd <Qt> <OpenSSL> <FFmpeg> <compilado> <salida>`, después de `..\compilar.cmd`. El instalador no va firmado: SmartScreen avisará.
-- **Ubuntu:** `./hacer-deb.sh [salida]`, una vez en cada versión (el paquete de 24.04 no vale en 26.04). Hace falta lo que dice `../LEEME.md` para compilar. En 26.04, para que Plasma pueda usar, también `extra-cmake-modules libkpipewire-dev libkf6guiaddons-dev plasma-wayland-protocols`. Se instala con `sudo apt install ./pontella_*.deb`.
+- **Ubuntu:** `./hacer-deb.sh [salida]`, una vez en cada versión (el paquete de 24.04 no vale en 26.04). Hace falta lo que dice `../LEEME.md` para compilar. En 26.04, para que Plasma pueda usar, también `extra-cmake-modules libkf6guiaddons-dev plasma-wayland-protocols`. Se instala con `sudo apt install ./pontella_*.deb`.
 - **Arch:** `BUILDDIR=/tmp/pontella makepkg -s`, y `sudo pacman -U pontella-*.pkg.tar.zst`. La cámara virtual es opcional: `v4l2loopback-dkms` y las cabeceras del núcleo.
 
 Quien ya usara `../instalar.sh` debe borrar antes `~/.local/bin/pontella` y `~/.local/share/applications/io.github.paell0.Pontella.desktop`: tapan a los del paquete, y KWin no le daría permiso. Si lo instaló cuando la aplicación se llamaba Puente, los que sobran son `~/.local/bin/puente` y `org.puente.Puente.desktop`, y hay que volver a emparejar los equipos.

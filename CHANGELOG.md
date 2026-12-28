@@ -4,6 +4,10 @@ Notable changes to Pontella, following [Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+### Fixed
+
+- The Ubuntu 26.04 package can use another computer's monitors on KDE Plasma. In 0.2.0 it could only lend.
+
 ## [0.2.0] - 2026-12-28
 
 Protocol 2: it does not connect to 0.1.0.

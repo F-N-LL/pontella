@@ -15,7 +15,7 @@ _app=$startdir/..
 
 pkgver() { sed -n 's/^project(pontella VERSION \([0-9.]*\).*/\1/p' "$_app/CMakeLists.txt"; }
 build() {
-  cmake -S "$_app" -B "$srcdir/compilado" -G Ninja -DCMAKE_BUILD_TYPE=None -DPONTELLA_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON
+  cmake -S "$_app" -B "$srcdir/compilado" -G Ninja -DCMAKE_BUILD_TYPE=None -DPONTELLA_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON -DPONTELLA_EXIGE_KDE=ON
   ninja -C "$srcdir/compilado" pontella
 }
 package() { bash "$_app/instaladores/montar.sh" "$srcdir/compilado" "$pkgdir"; }

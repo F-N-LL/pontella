@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - { name: Ubuntu 24.04, os: ubuntu-24.04, kde: '' }
-          - { name: Ubuntu 26.04 with KDE, os: ubuntu-26.04, kde: extra-cmake-modules libkpipewire-dev libkf6guiaddons-dev plasma-wayland-protocols }
+          - { name: Ubuntu 26.04 with KDE, os: ubuntu-26.04, kde: extra-cmake-modules libkf6guiaddons-dev plasma-wayland-protocols }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +39,7 @@ jobs:
             libpipewire-0.3-dev libwayland-dev wayland-protocols fonts-dejavu-core ${{ matrix.kde }}
       - name: Compile
         run: |
-          cmake -S app -B build -G Ninja
+          cmake -S app -B build -G Ninja -DPONTELLA_EXIGE_KDE=${{ matrix.kde && 'ON' || 'OFF' }}
           ninja -C build
       - name: Test
         run: bash app/pruebas/todas.sh build/pruebas 3

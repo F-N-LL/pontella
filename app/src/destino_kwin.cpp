@@ -4,7 +4,13 @@
 #include "destino_linux.h"
 #include "wayland-fake-input-client-protocol.h"
 #include "wayland-screencast-client-protocol.h"
+#ifdef PONTELLA_KPIPEWIRE
 #include <PipeWireEncodedStream>
+using Video = PipeWireEncodedStream;
+#else // antes de Plasma 6.8, KPipeWire no sabe pausar: se comprime como en GNOME
+#include "video_linux.h"
+using Video = VideoPw;
+#endif
 #include <QGuiApplication>
 #include <QProcess>
 #include <QScreen>
@@ -14,14 +20,19 @@
 #include <map>
 
 namespace {
+#ifdef PONTELLA_KPIPEWIRE
+constexpr uint32_t VersionCast = 6; // la que da el número de serie
+#else
+constexpr uint32_t VersionCast = 5; // con otra más nueva llegarían avisos que aquí no se atienden
+#endif
 class DestinoKwin;
 struct Virtual {
     DestinoKwin *dueno = nullptr;
     int n = 0;
     Monitor m;
     zkde_screencast_stream_unstable_v1 *flujo = nullptr;
-    quint64 serie = 0;
-    PipeWireEncodedStream *video = nullptr;
+    quint64 serie = 0; // sin KPipeWire, el nodo
+    Video *video = nullptr;
     bool pedida = false;
     bool replica() const { return !m.nombre.isEmpty(); }
     QString nombre() const { return replica() ? m.nombre : QStringLiteral("Pontella-%1").arg(n + 1); }
@@ -49,9 +60,13 @@ public:
         if (!permisos()) { *error = tr("KDE no da permiso a Pontella para crear pantallas. Hay que instalarlo, no solo abrirlo."); return false; }
         static zkde_screencast_stream_unstable_v1_listener oye{};
         oye.closed = [](void *d, auto *) { auto *y = static_cast<Virtual *>(d)->dueno; QMetaObject::invokeMethod(y, [y] { if (!y->m_l.empty()) Q_EMIT y->perdido(tr("KDE ha quitado la pantalla.")); }, Qt::QueuedConnection); };
+#ifdef PONTELLA_KPIPEWIRE
         oye.created = [](void *, auto *, uint32_t) {};
         oye.failed = [](void *d, auto *, const char *e) { auto *y = static_cast<Virtual *>(d)->dueno; const auto t = QString::fromUtf8(e); QMetaObject::invokeMethod(y, [y, t] { if (!y->m_l.empty()) Q_EMIT y->perdido(tr("KDE no ha podido crear la pantalla: %1").arg(t)); }, Qt::QueuedConnection); };
         oye.serial = [](void *d, auto *, uint32_t a, uint32_t b) { auto *p = static_cast<Virtual *>(d); p->serie = quint64(a) << 32 | b; p->dueno->comprimir(*p); };
+#else
+        oye.created = [](void *d, auto *, uint32_t nodo) { auto *p = static_cast<Virtual *>(d); p->serie = nodo; p->dueno->comprimir(*p); };
+#endif
         for (int i = 0; i < l.size(); ++i) {
             auto &p = m_l.emplace_back(new Virtual{.dueno = this, .n = i, .m = l[i]});
             if (p->replica()) {
@@ -85,7 +100,13 @@ public:
     }
     void ver(int n) override { if (auto *p = de(n)) { p->pedida = true; comprimir(*p); } }
     void parar(int n) override { if (auto *p = de(n)) { p->pedida = false; quitarVideo(*p); } }
-    void pausar(int n, bool si) override { if (auto *p = de(n); p && p->video) p->video->setEncoderPaused(si); }
+    void pausar(int n, bool si) override { if (auto *p = de(n); p && p->video) {
+#ifdef PONTELLA_KPIPEWIRE
+        p->video->setEncoderPaused(si);
+#else
+        p->video->pausar(si);
+#endif
+    } }
 
     void mover(int dx, int dy) override
     {
@@ -168,7 +189,7 @@ private:
         if (!d) return false;
         static const wl_registry_listener rl = {[](void *yo, wl_registry *r, uint32_t id, const char *i, uint32_t v) {
             auto *p = static_cast<DestinoKwin *>(yo);
-            if (!p->m_cast && !std::strcmp(i, zkde_screencast_unstable_v1_interface.name)) p->m_cast = static_cast<zkde_screencast_unstable_v1 *>(wl_registry_bind(r, id, &zkde_screencast_unstable_v1_interface, std::min<uint32_t>(v, zkde_screencast_unstable_v1_interface.version)));
+            if (!p->m_cast && !std::strcmp(i, zkde_screencast_unstable_v1_interface.name)) p->m_cast = static_cast<zkde_screencast_unstable_v1 *>(wl_registry_bind(r, id, &zkde_screencast_unstable_v1_interface, std::min<uint32_t>(v, VersionCast)));
             if (!p->m_mano && !std::strcmp(i, org_kde_kwin_fake_input_interface.name)) p->m_mano = static_cast<org_kde_kwin_fake_input *>(wl_registry_bind(r, id, &org_kde_kwin_fake_input_interface, std::min<uint32_t>(v, 4)));
         }, [](void *, wl_registry *, uint32_t) {}};
         auto *r = wl_display_get_registry(d);
@@ -183,7 +204,11 @@ private:
     {
         if (!p.video) return;
         p.video->disconnect(this);
+#ifdef PONTELLA_KPIPEWIRE
         p.video->stop();
+#else
+        p.video->ver(false);
+#endif
         p.video->deleteLater();
         p.video = nullptr;
     }
@@ -191,7 +216,8 @@ private:
     {
         if (!p.serie || !p.pedida) return;
         quitarVideo(p);
-        auto *v = p.video = new PipeWireEncodedStream(this);
+#ifdef PONTELLA_KPIPEWIRE
+        auto *v = p.video = new Video(this);
         v->setObjectSerial(p.serie);
         v->setEncoder(PipeWireBaseEncodedStream::H264Main);
         v->setEncodingPreference(PipeWireBaseEncodedStream::Speed);
@@ -203,6 +229,12 @@ private:
         v->start();
         // KPipeWire solo hace caso al límite si cambia en marcha; con el suyo (60 justos) tira una imagen de cada tres por el redondeo
         v->setMaxFramerate(120);
+#else
+        auto *v = p.video = new Video(quint32(p.serie), {p.m.w, p.m.h}, true, this);
+        connect(v, &Video::paquete, this, [this, n = p.n](bool completa, const QByteArray &d) { Q_EMIT paquete(n, completa, d); });
+        connect(v, &Video::fallo, this, [n = p.n](const QString &e) { qWarning("pantalla %d: %s", n, qPrintable(e)); });
+        v->ver(true);
+#endif
     }
 
     // --- colocación: como están en la mesa; las propias, a la izquierda. Si se recolocan en Ajustes, se recuerda.

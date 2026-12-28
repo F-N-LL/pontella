@@ -30,10 +30,10 @@ sudo apt install build-essential cmake ninja-build pkg-config qt6-base-dev \
   libswscale-dev libpipewire-0.3-dev libwayland-dev wayland-protocols
 ```
 
-To let KDE Plasma *use* another computer's monitors you also need KPipeWire, KGuiAddons and plasma-wayland-protocols. On Ubuntu 26.04:
+To let KDE Plasma *use* another computer's monitors you also need Extra CMake Modules, KGuiAddons, plasma-wayland-protocols and, from Plasma 6.8 on, KPipeWire. On Ubuntu 26.04:
 
 ```bash
-sudo apt install extra-cmake-modules libkpipewire-dev libkf6guiaddons-dev plasma-wayland-protocols
+sudo apt install extra-cmake-modules libkf6guiaddons-dev plasma-wayland-protocols
 ```
 
 ## Compile
