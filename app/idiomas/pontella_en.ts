@@ -453,10 +453,6 @@
         <translation>Check that it is still on, awake and on the same network.</translation>
     </message>
     <message>
-        <source>No volver a preguntar para este equipo</source>
-        <translation>Don&apos;t ask again for this computer</translation>
-    </message>
-    <message>
         <source>En uso ahora</source>
         <translation>In use now</translation>
     </message>
@@ -531,6 +527,26 @@
     <message>
         <source>Ponerlo para pegar</source>
         <translation>Put on clipboard</translation>
+    </message>
+    <message>
+        <source>Entra sin preguntar</source>
+        <translation>Connects without asking</translation>
+    </message>
+    <message>
+        <source>Controla este equipo sin preguntar</source>
+        <translation>Controls this computer without asking</translation>
+    </message>
+    <message>
+        <source>Usa tus monitores sin preguntar</source>
+        <translation>Uses your monitors without asking</translation>
+    </message>
+    <message>
+        <source>Volver a preguntar</source>
+        <translation>Ask again</translation>
+    </message>
+    <message>
+        <source>Volver a preguntar cuando llame «%1»</source>
+        <translation>Ask again when “%1” calls</translation>
     </message>
     <message>
         <source>Olvidar «%1»</source>
@@ -671,6 +687,14 @@
     <message>
         <source>Rechazar</source>
         <translation>Decline</translation>
+    </message>
+    <message>
+        <source>Dejarle usar mis monitores sin volver a preguntar</source>
+        <translation>Let it use my monitors without asking again</translation>
+    </message>
+    <message>
+        <source>Dejarle controlar este equipo sin volver a preguntar</source>
+        <translation>Let it control this computer without asking again</translation>
     </message>
     <message>
         <source>Trabajas en %1 desde aquí, con tu teclado y tu ratón. </source>

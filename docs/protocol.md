@@ -49,11 +49,13 @@ sequenceDiagram
     Note over A,B: Only now is anything saved
 ```
 
-The code is six digits taken from SHA-256("pontella-codigo" + caller's fingerprint + called computer's fingerprint + its number + the other number). If someone gets in between, the fingerprints change and the codes don't match. Because the commitment comes before the other number is known, an attacker has a single one-in-a-million chance per attempt.
+The code is six digits taken from SHA-256("pontella-codigo" + caller's fingerprint + called computer's fingerprint + its number + the other number). If someone gets in between, the fingerprints change and the codes don't match. Because the commitment comes before the other number is known, an attacker has a single one-in-a-million chance per attempt. After each failed incoming attempt, further ones are refused for 5 s, 10 s, 20 s… up to 5 min, and a session from a paired computer goes ahead of an unfinished pairing.
+
+Only private (RFC 1918), link-local and shared (RFC 6598) addresses, or those on the computer's own networks, are served.
 
 ## Session
 
-Only between paired computers, one at a time. The caller checks the fingerprint before saying anything. The called computer asks its user, unless they chose not to be asked again. If the connection drops, the caller retries for 30 s, and the called computer doesn't ask again for one minute.
+Only between paired computers, one at a time. The caller checks the fingerprint before saying anything. The called computer asks its user, unless they chose not to be asked again by that computer for that role (lending and borrowing are allowed separately). If the connection drops, the caller retries for 30 s, and the called computer doesn't ask again for one minute.
 
 ## Modes
 

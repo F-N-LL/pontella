@@ -2,6 +2,7 @@
 // Encuentra otros equipos en la red local y lleva la conexión con uno de ellos.
 #include "canal.h"
 #include "enlace.h"
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QSslServer>
@@ -11,6 +12,13 @@ struct Visto { // anunciado por la red: sin comprobar, solo sirve para saber a d
     QString id, nombre, sistema, direccion;
     quint16 puerto = 0;
     qint64 hora = 0;
+};
+
+// Lo de fuera de la red local se cuelga antes de empezar a hablar
+class Servidor : public QSslServer
+{
+protected:
+    void incomingConnection(qintptr s) override;
 };
 
 class Red : public QObject
@@ -25,6 +33,7 @@ public:
     void anunciarse(bool si);
     QList<Visto> vistos() const { return m_vistos.values(); }
     const Visto *visto(const QByteArray &huella) const;
+    static bool cercana(const QHostAddress &a); // de una red privada o de las de este equipo
     static QString idDe(const QByteArray &huella) { return QString::fromLatin1(huella.left(8).toHex()); }
 
     void emparejar(const QString &direccion, quint16 puerto);
@@ -56,7 +65,7 @@ private:
     QByteArray tarjeta(bool respuesta) const;
 
     Identidad *m_yo;
-    QSslServer m_server;
+    Servidor m_server;
     QUdpSocket m_udp;
     QTimer m_anuncio;
     QHash<QString, Visto> m_vistos;
@@ -67,5 +76,8 @@ private:
     QByteArray m_cortada;
     Papel m_papelCortado = Papel::Usar;
     QElapsedTimer m_desdeCorte;
+    // Cualquiera de la red puede pedir emparejarse: a cada intento fallido se espera más antes de volver a molestar
+    int m_fallidos = 0;
+    QDeadlineTimer m_sinEmparejar;
     friend class Pruebas;
 };

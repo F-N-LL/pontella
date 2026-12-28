@@ -13,6 +13,7 @@ void avisarSistema(const QString &titulo, const QString &texto)
 #else
 #include <QApplication>
 #include <QFileIconProvider>
+#include <QFileInfo>
 #include <QSystemTrayIcon>
 #include <QTimer>
 void avisarSistema(const QString &titulo, const QString &texto)

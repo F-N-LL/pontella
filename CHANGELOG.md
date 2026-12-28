@@ -4,6 +4,17 @@ Notable changes to Pontella, following [Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+### Security
+
+- "Don't ask again" now covers only what you accepted. Before, letting a computer use your monitors without asking also let it control yours without asking. Permissions given in earlier versions no longer count: you will be asked once more.
+- My computers shows who can connect without asking, and lets you take it back.
+- Someone on your network who keeps asking to pair has to wait longer each time, and no longer keeps out the computers you already paired.
+- Connection requests can't be accepted in the first instant after they appear, in case you were about to click there.
+- Only computers on private networks, or on your own, can reach Pontella.
+- A paired computer can no longer fill up the memory by sending files faster than they can be saved.
+- Windows: OpenSSL 3.5.10 and Qt 6.12.1, instead of versions that no longer get security fixes. Control Flow Guard and shadow stacks are on.
+- Windows: it always installs in Program Files, where only administrators can change it.
+
 ## [0.2.1] - 2026-12-28
 
 ### Fixed

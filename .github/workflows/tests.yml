@@ -49,6 +49,10 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     env:
+      QT_URL: https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64/qt.qt6.6121.win64_msvc2022_64/6.12.1-0-202611180427qtbase-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z
+      QT_SHA256: 7e96dac9569f350c4e328be9f4a53ed18175ebfeec3e997cdd16832582ceb71e
+      OPENSSL_URL: https://download.firedaemon.com/FireDaemon-OpenSSL/openssl-3.5.10.zip
+      OPENSSL_SHA256: 4526dede16e734b270873920ff5c49b3902bdc00c63dd8fb140e76d225553c98
       FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip
       FFMPEG_SHA256: 6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7
     defaults:
@@ -62,22 +66,24 @@ jobs:
         id: libs
         with:
           path: libs
-          key: windows-qt-6.8.3-${{ env.FFMPEG_SHA256 }}
+          key: windows-${{ env.QT_SHA256 }}-${{ env.OPENSSL_SHA256 }}-${{ env.FFMPEG_SHA256 }}
       - name: Qt, OpenSSL and FFmpeg
         if: steps.libs.outputs.cache-hit != 'true'
         run: |
-          python -m pip install -q aqtinstall==3.3.0
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O libs
-          python -m aqt install-tool windows desktop tools_opensslv3_x64 -O libs
-          curl -sSfL --retry 3 -o ffmpeg.zip "$FFMPEG_URL"
-          echo "$FFMPEG_SHA256  ffmpeg.zip" | sha256sum -c
+          get() { curl -sSfL --retry 3 -o "$1" "$2"; echo "$3  $1" | sha256sum -c; }
+          get qt.7z "$QT_URL" "$QT_SHA256"
+          get openssl.zip "$OPENSSL_URL" "$OPENSSL_SHA256"
+          get ffmpeg.zip "$FFMPEG_URL" "$FFMPEG_SHA256"
+          7z x -bso0 -bsp0 -olibs/qt qt.7z
+          7z x -bso0 -bsp0 -oossl openssl.zip
+          mv ossl/x64 libs/openssl
           7z x -bso0 -bsp0 -off ffmpeg.zip
           mv ff/* libs/ffmpeg
       - name: Compile
         shell: cmd
-        run: app\compilar.cmd "%CD%\libs\6.8.3\msvc2022_64" "%CD%\libs\Tools\OpenSSLv3\Win_x64" "%CD%\libs\ffmpeg" "%CD%\build"
+        run: app\compilar.cmd "%CD%\libs\qt" "%CD%\libs\openssl" "%CD%\libs\ffmpeg" "%CD%\build"
       - name: Test
         run: |
-          export PATH="$PWD/libs/6.8.3/msvc2022_64/bin:$PWD/libs/Tools/OpenSSLv3/Win_x64/bin:$PWD/libs/ffmpeg/bin:$PATH"
+          export PATH="$PWD/libs/qt/bin:$PWD/libs/openssl/bin:$PWD/libs/ffmpeg/bin:$PATH"
           export QT_QPA_FONTDIR='C:\Windows\Fonts'
           bash app/pruebas/todas.sh build/pruebas.exe 3

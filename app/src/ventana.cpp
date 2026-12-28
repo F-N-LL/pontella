@@ -417,7 +417,6 @@ static QString esteSistema() { const auto s = QSysInfo::prettyProductName(); ret
 static QString entre(const QString &n) { return Ventana::tr("«%1»").arg(n); }
 static QString monitores(qsizetype n) { return n == 1 ? Ventana::tr("1 monitor") : Ventana::tr("%1 monitores").arg(n); }
 static QString nombreModo(Modo m) { return m == Modo::Extender ? Ventana::tr("Extender") : m == Modo::Replicar ? Ventana::tr("Replicar") : Ventana::tr("Replicar y extender"); }
-static QString aTexto(Papel p) { return p == Papel::Prestar ? QStringLiteral("prestar") : QStringLiteral("usar"); }
 // En un botón, «&» marca la tecla de acceso
 static QString paraBoton(QString s) { return s.replace('&', "&&"); }
 
@@ -679,7 +678,7 @@ void Ventana::hacerMensaje()
     m_barra->setFixedHeight(10);
     m_barra->setAccessibleName(tr("Tiempo que lleva intentando volver a conectar"));
     h->c->addWidget(m_consejo = new Letrero(tr("Comprueba que sigue encendido, sin suspender y en la misma red."), 13, false, &Colores::suave));
-    h->c->addWidget(m_siempre = new Opcion<QCheckBox>(tr("No volver a preguntar para este equipo")));
+    h->c->addWidget(m_siempre = new Opcion<QCheckBox>(QString()));
     f = new QHBoxLayout;
     f->setSpacing(10);
     f->addStretch();
@@ -687,6 +686,9 @@ void Ventana::hacerMensaje()
     f->addWidget(m_si = new Boton({}, Boton::Fuerte));
     h->c->addLayout(f);
     h->c->addStretch();
+    m_calma.setSingleShot(true);
+    m_calma.setInterval(800);
+    connect(&m_calma, &QTimer::timeout, this, [this] { m_si->setEnabled(true); });
     connect(m_si, &QPushButton::clicked, this, [this] { if (const auto f = m_alSi) f(); });
     connect(m_no, &QPushButton::clicked, this, [this] { m_corte.invalidate(); m_otraVez.stop(); if (m_red->enlace()) m_red->terminar(); else inicio(); });
     h->alCambiar = [=, this](bool e) {
@@ -808,8 +810,12 @@ void Ventana::rehacerListas()
     const QString foco = antes ? antes->property("clave").toString() : QString();
     vaciar(m_mios);
     vaciar(m_otros);
-    const auto fila = [](QVBoxLayout *en, Tarjeta *t, const QString &nombre, const QString &detalle, QWidget *estado) {
-        auto *f = caja(t, QBoxLayout::LeftToRight, 6, {14, 11, 12, 11});
+    const auto fila = [](QVBoxLayout *en, Tarjeta *t, const QString &nombre, const QString &detalle, QWidget *estado, QWidget *debajo = nullptr) {
+        auto *todo = caja(t, QBoxLayout::TopToBottom, 4, {14, 11, 12, 11});
+        auto *f = new QHBoxLayout;
+        f->setSpacing(6);
+        todo->addLayout(f);
+        if (debajo) todo->addWidget(debajo);
         auto *v = new QVBoxLayout;
         v->setSpacing(3);
         v->addWidget(new Letrero(nombre, 15, true));
@@ -832,9 +838,18 @@ void Ventana::rehacerListas()
     const bool algo = m_red->puede(Papel::Usar) || m_red->puede(Papel::Prestar);
     for (const auto &e : m_yo->equipos()) {
         const bool esta = m_red->visto(e.huella);
-        auto *f = fila(m_mios, new Tarjeta(esta ? &Colores::tarjeta : &Colores::lado, &Colores::borde, esta ? &Colores::enRed : &Colores::sinRed), e.nombre, delSistema(e.sistema),
-            new Pildora(esta ? tr("En la red") : tr("No se ve ahora"), esta ? &Colores::enRedTexto : &Colores::suave, esta ? &Colores::enRedSuave : &Colores::sinRedSuave, true));
         const QString id = QString::fromLatin1(e.huella.toHex());
+        QWidget *permiso = nullptr;
+        if (const bool presta = e.automatico[int(Papel::Prestar)], usa = e.automatico[int(Papel::Usar)]; presta || usa) {
+            permiso = new QWidget;
+            auto *l = caja(permiso, QBoxLayout::LeftToRight, 4);
+            l->addWidget(new Letrero(presta && usa ? tr("Entra sin preguntar") : usa ? tr("Controla este equipo sin preguntar") : tr("Usa tus monitores sin preguntar"), 13, false, &Colores::avisoTexto), 1);
+            auto *b = new Boton(tr("Volver a preguntar"), Boton::Plano);
+            connect(b, &QPushButton::clicked, this, [this, h = e.huella] { if (const auto *q = m_yo->equipo(h)) { auto c = *q; c.automatico = {}; m_yo->guardar(c); } });
+            poner(l, b, "preguntar" + id, tr("Volver a preguntar cuando llame «%1»").arg(e.nombre));
+        }
+        auto *f = fila(m_mios, new Tarjeta(esta ? &Colores::tarjeta : &Colores::lado, &Colores::borde, esta ? &Colores::enRed : &Colores::sinRed), e.nombre, delSistema(e.sistema),
+            new Pildora(esta ? tr("En la red") : tr("No se ve ahora"), esta ? &Colores::enRedTexto : &Colores::suave, esta ? &Colores::enRedSuave : &Colores::sinRedSuave, true), permiso);
         auto *o = new Boton(tr("Olvidar"), Boton::Plano);
         connect(o, &QPushButton::clicked, this, [this, e] {
             m_llamando = e.nombre;
@@ -945,7 +960,10 @@ void Ventana::mostrar(Cara cara, const QString &titulo, const QString &texto, co
     m_siempre->hide();
     m_si->setText(si);
     m_si->setVisible(!si.isEmpty());
-    m_si->setEnabled(true);
+    // Lo que abre otro equipo puede salir justo donde se iba a hacer clic: hasta que dé tiempo a verlo, no se puede aceptar
+    const bool deFuera = cara == Cara::Codigo || cara == Cara::Peticion;
+    m_si->setEnabled(!deFuera);
+    if (deFuera) m_calma.start(); else m_calma.stop();
     m_no->setText(no);
     if (m_hojas->currentIndex() != Mensaje) m_hoja[Mensaje]->subir();
     m_hojas->setCurrentIndex(Mensaje);
@@ -985,11 +1003,12 @@ void Ventana::preguntarPeticion()
     }
     mostrar(Cara::Peticion, titulo.arg(m_llamando), texto, tr("Aceptar"), tr("Rechazar"), sistemaOtro());
     m_siempre->setChecked(false);
+    m_siempre->setText(presto ? tr("Dejarle usar mis monitores sin volver a preguntar") : tr("Dejarle controlar este equipo sin volver a preguntar"));
     m_siempre->show();
     m_alSi = [this] {
         auto *e = m_red->enlace();
         if (!e) return;
-        if (const auto *q = m_yo->equipo(e->otro().huella); q && m_siempre->isChecked()) { auto c = *q; c.automatico = true; m_yo->guardar(c); }
+        if (const auto *q = m_yo->equipo(e->otro().huella); q && m_siempre->isChecked()) { auto c = *q; c.automatico[int(e->papel())] = true; m_yo->guardar(c); }
         e->responder(true);
     };
     raise();

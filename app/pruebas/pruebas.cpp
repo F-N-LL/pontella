@@ -443,13 +443,66 @@ private Q_SLOTS:
         Lado a, b;
         casar(a, b);
         auto e = b.yo.equipos()[0];
-        QVERIFY(!e.automatico);
-        e.automatico = true;
+        QVERIFY(!e.automatico[0] && !e.automatico[1]);
+        e.automatico[int(Papel::Prestar)] = true; // que use mis monitores
         b.yo.guardar(e);
         a.red.conectar(b.yo.huella(), Papel::Usar);
         QTRY_VERIFY(a.abierta && b.abierta);
         QVERIFY(!b.peticion);
-        QVERIFY(b.yo.equipos()[0].automatico);
+        QVERIFY(b.yo.automatico(a.yo.huella(), Papel::Prestar) && !b.yo.automatico(a.yo.huella(), Papel::Usar));
+        a.red.terminar();
+        QTRY_VERIFY(!b.red.enlace());
+        // Controlar este equipo es otra cosa: eso se sigue preguntando
+        b.abierta = false;
+        a.red.conectar(b.yo.huella(), Papel::Prestar);
+        QTRY_VERIFY(b.peticion);
+        QVERIFY(!b.abierta);
+        // Se guarda por separado, y el permiso para todo de las versiones anteriores no vale
+        { Identidad otra(b.carpeta.path()); QString x; QVERIFY(otra.preparar(&x)); QVERIFY(otra.automatico(a.yo.huella(), Papel::Prestar) && !otra.automatico(a.yo.huella(), Papel::Usar)); }
+        const QString lista = b.carpeta.path() + "/equipos.json";
+        auto j = QJsonDocument::fromJson(leerlo(lista)).array();
+        auto o = j[0].toObject();
+        o["automatico"] = true;
+        j[0] = o;
+        QVERIFY(escribir(lista, QJsonDocument(j).toJson()));
+        { Identidad otra(b.carpeta.path()); QString x; QVERIFY(otra.preparar(&x)); QCOMPARE(otra.equipos().size(), 1); QVERIFY(!otra.equipos()[0].automatico[0] && !otra.equipos()[0].automatico[1]); }
+    }
+    // Un desconocido de la red no puede estar molestando ni dejar fuera a los equipos de siempre
+    void emparejarSinPermiso()
+    {
+        Lado a, b, c;
+        casar(a, b);
+        b.codigo.clear();
+        c.red.emparejar("127.0.0.1", b.red.puerto());
+        QTRY_VERIFY(!b.codigo.isEmpty() && !c.codigo.isEmpty());
+        a.red.conectar(b.yo.huella(), Papel::Usar); // pasa delante
+        QTRY_COMPARE(c.fines, QList{Enlace::Fin::Ocupado});
+        QTRY_VERIFY(b.peticion);
+        QCOMPARE(b.red.enlace()->otro().huella, a.yo.huella());
+        a.red.terminar();
+        QTRY_VERIFY(!b.red.enlace());
+        b.codigo.clear();
+        c.red.emparejar("127.0.0.1", b.red.puerto()); // y tiene que esperar para volver a intentarlo
+        QTRY_COMPARE(c.fines.size(), 2);
+        QCOMPARE(c.fines[1], Enlace::Fin::Ocupado);
+        QVERIFY(b.codigo.isEmpty());
+        const auto falta = b.red.m_sinEmparejar.remainingTime();
+        QVERIFY(falta > 0 && falta <= 5000);
+        b.red.m_sinEmparejar.setRemainingTime(0);
+        c.red.emparejar("127.0.0.1", b.red.puerto());
+        QTRY_VERIFY(!b.codigo.isEmpty());
+        c.red.terminar();
+        QTRY_VERIFY(!b.red.enlace());
+        QVERIFY(b.red.m_sinEmparejar.remainingTime() > 5000); // cada vez más
+        // Llamando desde aquí se puede siempre
+        b.codigo.clear();
+        b.red.emparejar("127.0.0.1", c.red.puerto());
+        QTRY_VERIFY(!b.codigo.isEmpty());
+    }
+    void soloDeCerca()
+    {
+        for (const char *d : {"127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.1", "192.168.0.7", "169.254.3.4", "100.64.0.1", "100.127.9.9", "::ffff:192.168.1.2"}) QVERIFY2(Red::cercana(QHostAddress(d)), d);
+        for (const char *d : {"8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.0.1", "100.128.0.1", "100.63.0.1", "2001:db8::1", "0.0.0.0", ""}) QVERIFY2(!Red::cercana(QHostAddress(d)), d);
     }
     void olvidadoNoEntra()
     {
@@ -576,7 +629,7 @@ private Q_SLOTS:
         Lado a, b;
         casar(a, b);
         auto e = b.yo.equipos()[0];
-        e.automatico = true;
+        e.automatico = {true, true};
         b.yo.guardar(e);
         a.red.conectar(b.yo.huella(), Papel::Usar);
         QTRY_VERIFY(a.abierta && b.abierta);
@@ -733,13 +786,28 @@ private Q_SLOTS:
         QCOMPARE(dentro(base), 1);
         QCOMPARE(dentro(t.path()), 1);
     }
+    // Quien manda sin esperar a que se escriba no puede llenar la memoria
+    void archivosSinFreno()
+    {
+        QTemporaryDir t;
+        Archivos y(t.path() + "/r");
+        const auto n = Archivos::numero(7);
+        y.mensaje('o', n + R"({"n":1,"nombre":"a","bytes":99999999})");
+        QVERIFY(y.llega().hay);
+        y.mensaje('b', n + QByteArray(1000, 'x'));
+        QVERIFY(y.llega().hay);
+        y.m_disco->cola = Archivos::MaxCola;
+        y.mensaje('b', n + QByteArray(1000, 'x'));
+        QVERIFY(!y.llega().hay);
+        QCOMPARE(y.aviso(), Archivos::Aviso::NoEscribe);
+    }
     // De un equipo a otro, por la red
     void archivosVan()
     {
         Lado a, b;
         casar(a, b);
         auto e = b.yo.equipos()[0];
-        e.automatico = true;
+        e.automatico = {true, true};
         b.yo.guardar(e);
         a.red.conectar(b.yo.huella(), Papel::Usar);
         QTRY_VERIFY(a.abierta && b.abierta);
@@ -1151,7 +1219,7 @@ private Q_SLOTS:
             ReleaseDC(nullptr, p);
             QCOMPARE(ve.size(), QSize(w, h));
             const auto lejos = [&](const QImage &q) { const auto s = bien.convertToFormat(QImage::Format_Grayscale8).scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation), t = q.scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation); int l = 0; for (int i = 0; i < 1024; ++i) l += qAbs(qGray(s.pixel(i % 32, i / 32)) * 219 / 255 + 16 - qGray(t.pixel(i % 32, i / 32))); return l / 1024.; };
-            const double si = lejos(ve), no = lejos(ve.mirrored(true, true));
+            const double si = lejos(ve), no = lejos(ve.transformed(QTransform().rotate(180)));
             qInfo("giro %lu: %dx%d, diferencia %.1f; del revés, %.1f", g, w, h, si, no);
             QVERIFY(si < 12 && no > si * 3);
         }
@@ -1469,7 +1537,7 @@ private Q_SLOTS:
         a.red.conectar(b.yo.huella(), Papel::Usar);
         QTRY_VERIFY(a.abierta && b.abierta);
         QVERIFY(!b.peticion);
-        QVERIFY(!b.yo.equipos()[0].automatico);
+        QVERIFY(!b.yo.equipos()[0].automatico[0]);
         // Si se desconecta a propósito, la próxima vez sí pregunta
         b.red.terminar();
         QTRY_VERIFY(!a.red.enlace());
@@ -1974,7 +2042,7 @@ private Q_SLOTS:
         ver(a, b.yo.huella(), deB, b.red.puerto());
         QVERIFY(!va.m_vacio->isVisible() && va.m_cajaOtros->isVisible());
         // Los botones de cada fila dicen de quién son
-        const auto pulsar = [](Ventana &v, const QString &t, const QString &voz = {}) { for (auto *q : v.findChildren<QPushButton *>()) if (q->isVisible() && q->text() == t && (voz.isEmpty() || q->accessibleName() == voz)) { q->click(); return true; } return false; };
+        const auto pulsar = [](Ventana &v, const QString &t, const QString &voz = {}) { for (auto *q : v.findChildren<QPushButton *>()) if (q->isVisible() && q->text() == t && (voz.isEmpty() || q->accessibleName() == voz)) { if (!QTest::qWaitFor([q] { return q->isEnabled(); }, 2000)) return false; q->click(); return true; } return false; };
         // La dirección a mano solo empareja, y si está mal lo dice sin moverse de ahí
         va.m_direccion->setText("esto no es");
         QVERIFY(pulsar(va, t("Emparejar"), t("Emparejar con esa dirección IP")));
@@ -2060,12 +2128,13 @@ private Q_SLOTS:
         QTRY_VERIFY(b.peticion);
         QCOMPARE(b.red.enlace()->modo(), Modo::Mixto);
         QCOMPARE(b.red.enlace()->papel(), Papel::Prestar);
-        QVERIFY(vb.focusWidget() == vb.m_no);
+        QVERIFY(vb.focusWidget() == vb.m_no && !vb.m_si->isEnabled()); // recién salida no se puede aceptar
+        QTRY_VERIFY(vb.m_si->isEnabled());
         retratar(vb, con + "4-peticion");
         vb.m_siempre->setChecked(true);
         QVERIFY(pulsar(vb, t("Aceptar")));
         QTRY_VERIFY(a.abierta && b.abierta);
-        QVERIFY(b.yo.equipos()[0].automatico);
+        QVERIFY(b.yo.automatico(a.yo.huella(), Papel::Prestar) && !b.yo.automatico(a.yo.huella(), Papel::Usar));
         // Lo elegido se recuerda, también después de conectar y de volver a abrir la aplicación
         { Identidad otra(a.carpeta.path()); QString e; QVERIFY(otra.preparar(&e)); QCOMPARE(otra.equipos()[0].modo, Modo::Mixto); QCOMPARE(otra.equipos()[0].papel, QString("usar")); }
         QTRY_VERIFY(hecho.contains("ver 0") && hecho.contains("ver 1"));
@@ -2159,6 +2228,12 @@ private Q_SLOTS:
         QVERIFY(pulsar(vb, t("Desconectar")));
         QTRY_VERIFY(!a.red.enlace());
         QTRY_COMPARE(va.m_hojas->currentIndex(), 0);
+        // El permiso se ve y se puede quitar
+        QTRY_COMPARE(vb.m_hojas->currentIndex(), 0);
+        retratar(vb, con + "8-permiso");
+        QVERIFY(pulsar(vb, t("Volver a preguntar")));
+        QVERIFY(!b.yo.automatico(a.yo.huella(), Papel::Prestar));
+        QVERIFY(!pulsar(vb, t("Volver a preguntar")));
         QVERIFY(conectar());
         QVERIFY(va.m_modo[2]->isChecked() && va.m_dir[0]->isChecked() && va.m_ultima->isVisible());
         // Las que dependen de que falle la red, a mano

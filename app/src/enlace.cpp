@@ -189,7 +189,7 @@ void Enlace::saludo(const QJsonObject &o)
     }
     if (m_sesion) {
         if (!m_entrante) return;
-        if (m_otro.automatico) abrir();
+        if (m_sinPreguntar || m_otro.automatico[int(m_papel)]) abrir();
         else Q_EMIT peticion();
         return;
     }
@@ -239,7 +239,7 @@ void Enlace::abrir()
     // Se vuelve a mirar: han podido olvidarlo mientras se preguntaba
     const Equipo *conocido = m_yo->equipo(m_otro.huella);
     if (!conocido) { terminar(Fin::NoEmparejado); return; }
-    m_otro.automatico = conocido->automatico; // lo de sinPreguntar() vale solo para esta vez
+    m_otro.automatico = conocido->automatico;
     m_otro.modo = conocido->modo; // y lo último elegido, que no se pierda
     m_otro.papel = conocido->papel;
     m_yo->guardar(m_otro); // recuerda el nombre y la última dirección

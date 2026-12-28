@@ -4,8 +4,51 @@
 #include <QJsonObject>
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 static constexpr int MaxPorSaludar = 8, MaxVistos = 64;
+
+bool Red::cercana(const QHostAddress &a)
+{
+    bool v4 = false;
+    const QHostAddress d(a.toIPv4Address(&v4));
+    if (!v4) return false;
+    // Privadas, la propia máquina, enlace local y las compartidas (RFC 6598), que usan VPN como Tailscale
+    static const auto privadas = [] { QList<QPair<QHostAddress, int>> l; for (const char *r : {"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10"}) l << QHostAddress::parseSubnet(r); return l; }();
+    for (const auto &r : privadas) if (d.isInSubnet(r)) return true;
+    // Hay redes locales con direcciones públicas
+    static QList<QPair<QHostAddress, int>> propias;
+    static QDeadlineTimer hasta(0);
+    if (hasta.hasExpired()) {
+        propias.clear();
+        for (const auto &i : QNetworkInterface::allInterfaces()) for (const auto &e : i.addressEntries()) if (e.ip().protocol() == QAbstractSocket::IPv4Protocol && e.prefixLength() > 0) propias << qMakePair(e.ip(), e.prefixLength());
+        hasta.setRemainingTime(10000);
+    }
+    for (const auto &r : propias) if (d.isInSubnet(r)) return true;
+    return false;
+}
+
+void Servidor::incomingConnection(qintptr s)
+{
+    sockaddr_in de{};
+    socklen_t n = sizeof de;
+    if (!getpeername(s, reinterpret_cast<sockaddr *>(&de), &n) && de.sin_family == AF_INET && Red::cercana(QHostAddress(ntohl(de.sin_addr.s_addr)))) { QSslServer::incomingConnection(s); return; }
+#ifdef Q_OS_WIN
+    closesocket(s);
+#else
+    ::close(int(s));
+#endif
+}
 
 Red::Red(Identidad *yo, QObject *padre) : QObject(padre), m_yo(yo)
 {
@@ -35,7 +78,9 @@ void Red::llega()
         connect(e, &Enlace::cerrada, e, &QObject::deleteLater);
         connect(e, &Enlace::presentado, this, [this, e, cuenta] {
             delete cuenta;
-            if (m_enlace) { e->terminar(Enlace::Fin::Ocupado); return; }
+            // Quien ya está emparejado pasa delante de un desconocido que solo ha pedido emparejarse
+            if (m_enlace && e->sesion() && m_enlace->entrante() && !m_enlace->sesion() && !m_enlace->confirmado()) m_enlace->terminar(Enlace::Fin::Ocupado);
+            if (m_enlace || (!e->sesion() && !m_sinEmparejar.hasExpired())) { e->terminar(Enlace::Fin::Ocupado); return; }
             if (e->sesion() && !puede(e->papel())) { e->terminar(Enlace::Fin::NoPuede); return; }
             if (e->sesion() && e->otro().huella == m_cortada && e->papel() == m_papelCortado && m_desdeCorte.elapsed() < 60000) e->sinPreguntar();
             adoptar(e);
@@ -64,8 +109,9 @@ void Red::adoptar(Enlace *e)
     connect(e, &Enlace::peticion, this, &Red::peticion);
     connect(e, &Enlace::abierta, this, &Red::abierta);
     connect(e, &Enlace::retardo, this, &Red::retardo);
-    connect(e, &Enlace::emparejado, this, [this, e] { m_enlace = nullptr; e->deleteLater(); Q_EMIT emparejado(e->otro().nombre); });
+    connect(e, &Enlace::emparejado, this, [this, e] { m_fallidos = 0; m_enlace = nullptr; e->deleteLater(); Q_EMIT emparejado(e->otro().nombre); });
     connect(e, &Enlace::cerrada, this, [this, e](Enlace::Fin f) {
+        if (e->entrante() && !e->sesion()) m_sinEmparejar.setRemainingTime(std::min(5000 << std::min(m_fallidos++, 6), 300000));
         m_cortada = f == Enlace::Fin::Cortado && e->abiertaAlgunaVez() ? e->otro().huella : QByteArray();
         m_papelCortado = e->papel();
         m_desdeCorte.start();
@@ -132,7 +178,7 @@ void Red::oir()
     while (m_udp.hasPendingDatagrams()) {
         const auto d = m_udp.receiveDatagram(2048);
         // Se contesta solo a quien se anuncia: un cortafuegos que no deja entrar anuncios sí suele dejar entrar la respuesta al propio
-        if (anotar(d.data(), d.senderAddress())) m_udp.writeDatagram(tarjeta(true), d.senderAddress(), quint16(d.senderPort()));
+        if (cercana(d.senderAddress()) && anotar(d.data(), d.senderAddress())) m_udp.writeDatagram(tarjeta(true), d.senderAddress(), quint16(d.senderPort()));
     }
 }
 

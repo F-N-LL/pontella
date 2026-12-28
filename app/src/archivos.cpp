@@ -17,7 +17,7 @@ QString Archivos::carpeta() { return QStandardPaths::writableLocation(QStandardP
 
 void Archivos::limpiar(const QString &base)
 {
-    for (const auto &v : QDir(base).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) if (v.lastModified().secsTo(QDateTime::currentDateTime()) > 86400) QDir(v.filePath()).removeRecursively();
+    for (const auto &v : QDir(base).entryInfoList(QDir::Dirs | QDir::NoSymLinks | QDir::NoDotAndDotDot)) if (v.lastModified().secsTo(QDateTime::currentDateTime()) > 86400) QDir(v.filePath()).removeRecursively();
 }
 
 // Sirve para los dos sistemas: nada que salga de la carpeta ni que Windows no admita
@@ -124,6 +124,7 @@ void Disco::recibir(quint32 id, qint64 bytes)
 
 void Disco::entra(quint32 id, const QByteArray &d)
 {
+    cola -= d.size();
     if (id != m_idLlega) return;
     m_b += d;
     if (!procesar()) {
@@ -455,7 +456,12 @@ void Archivos::mensaje(char t, const QByteArray &m)
         alDisco([k = m_disco, id, bytes] { k->recibir(id, bytes); });
         Q_EMIT cambia();
     } else if (id && id == m_idLlega) {
-        if (t == 'b') alDisco([k = m_disco, id, d] { k->entra(id, d); });
+        if (t == 'b' && m_disco->cola + d.size() > MaxCola) { // manda sin esperar a que se escriba: llenaría la memoria
+            const Que q = m_llega;
+            mandar('n', id, QByteArray(1, PorDisco));
+            dejar();
+            avisar(Aviso::NoEscribe, q);
+        } else if (t == 'b') { m_disco->cola += d.size(); alDisco([k = m_disco, id, d] { k->entra(id, d); }); }
         else if (t == 'z') alDisco([k = m_disco, id] { k->acaba(id); });
         else if (t == 'x') { const Que q = m_llega; dejar(); avisar(Aviso::Cancelado, q); }
     } else if (id && id == m_idSale) {

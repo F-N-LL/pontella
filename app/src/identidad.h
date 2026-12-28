@@ -5,12 +5,18 @@
 #include <QObject>
 #include <QSslCertificate>
 #include <QSslKey>
+#include <array>
+
+enum class Papel { Prestar, Usar }; // lo que hace este equipo: prestar sus monitores y teclado, o usar los del otro
+inline Papel contrario(Papel p) { return p == Papel::Prestar ? Papel::Usar : Papel::Prestar; }
+inline QString aTexto(Papel p) { return p == Papel::Prestar ? QStringLiteral("prestar") : QStringLiteral("usar"); }
 
 struct Equipo {
     QByteArray huella; // SHA-256 de su certificado: es lo que lo identifica, no el nombre
     QString nombre, sistema, direccion;
     quint16 puerto = 0;
-    bool automatico = false; // puede conectarse sin preguntar
+    // Puede conectarse sin preguntar, según lo que vaya a hacer este equipo: dejarle los monitores no es dejarse controlar
+    std::array<bool, 2> automatico = {};
     Modo modo = Modo::Extender; // lo último que se eligió al llamarlo
     QString papel = {}; // y qué hacía este equipo: prestar, usar; vacío, aún no se ha elegido
 };
@@ -28,6 +34,7 @@ public:
     QString camara() const { return m_camara; } // la elegida para prestar; vacío, la primera
     void elegirCamara(const QString &id);
     QString nombre() const { return m_nombre; }
+    bool automatico(const QByteArray &huella, Papel p) const { const auto *e = equipo(huella); return e && e->automatico[int(p)]; }
     static QString sistema(); // windows, linux
     static QString limpio(const QString &nombre); // nombre ajeno, apto para enseñarlo
 

@@ -13,10 +13,12 @@ AppPublisher=Pontella
 VersionInfoVersion={#Version}
 DefaultDirName={autopf}\Pontella
 DisableProgramGroupPage=yes
+; Siempre en Archivos de programa: el servicio corre como SYSTEM y nadie sin permisos debe poder cambiar su programa
+DisableDirPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Windows 10 1809, lo mínimo de Qt 6.8
+; Windows 10 1809, lo mínimo de Qt 6.12
 MinVersion=10.0.17763
 OutputBaseFilename=Pontella-{#Version}-instalador
 SetupIconFile=..\pontella.ico

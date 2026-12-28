@@ -18,7 +18,7 @@ class Archivos : public QObject
     Q_OBJECT
 public:
     static constexpr qint64 Auto = 100 << 20;   // hasta aquí se manda solo; lo que pase de esto espera a que se pida
-    static constexpr int AutoCuantos = 1000, MaxCuantos = 1000000, Trozo = 128 << 10, Delante = 4;
+    static constexpr int AutoCuantos = 1000, MaxCuantos = 1000000, Trozo = 128 << 10, Delante = 4, MaxCola = 8 << 20;
     struct Entrada { QString ruta, origen; qint64 largo = 0, fecha = 0; bool carpeta = false; };
     struct Que { int n = 0; QString nombre; qint64 bytes = 0; }; // cuántos se copiaron, y cómo se llama el primero
     struct Lista : Que { QList<Entrada> l; int omitidos = 0; bool demasiados = false; };
@@ -92,6 +92,7 @@ class Disco : public QObject
 public:
     explicit Disco(const QString &base) : m_base(base) {}
     ~Disco() override { dejar(0); }
+    std::atomic<qint64> cola = 0; // lo recibido que aún no se ha empezado a escribir
     void coger(quint32 id, std::shared_ptr<Archivos::Lista> l);
     void leer(quint32 id);
     void recibir(quint32 id, qint64 bytes);

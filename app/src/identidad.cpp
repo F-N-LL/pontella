@@ -105,7 +105,9 @@ bool Identidad::preparar(QString *error)
     if (l.open(QIODevice::ReadOnly)) {
         for (const auto &v : QJsonDocument::fromJson(l.readAll()).array()) {
             const auto o = v.toObject();
-            Equipo e{QByteArray::fromHex(o["huella"].toString().toLatin1()), limpio(o["nombre"].toString()), o["sistema"].toString(), o["direccion"].toString(), quint16(o["puerto"].toInt()), o["automatico"].toBool(), Monitor::aModo(o["modo"].toString()), o["papel"].toString()};
+            // Hasta la 0.2.1 era un sí o no para todo: no se sabe para qué se dio, así que se vuelve a preguntar
+            const auto solo = o["automatico"].toArray();
+            Equipo e{QByteArray::fromHex(o["huella"].toString().toLatin1()), limpio(o["nombre"].toString()), o["sistema"].toString(), o["direccion"].toString(), quint16(o["puerto"].toInt()), {solo.contains("prestar"), solo.contains("usar")}, Monitor::aModo(o["modo"].toString()), o["papel"].toString()};
             if (e.huella.size() == 32) m_equipos << e;
         }
     }
@@ -143,8 +145,11 @@ void Identidad::olvidar(const QByteArray &huella)
 void Identidad::guardarLista()
 {
     QJsonArray a;
-    for (const auto &e : m_equipos)
-        a << QJsonObject{{"huella", QString::fromLatin1(e.huella.toHex())}, {"nombre", e.nombre}, {"sistema", e.sistema}, {"direccion", e.direccion}, {"puerto", e.puerto}, {"automatico", e.automatico}, {"modo", Monitor::aTexto(e.modo)}, {"papel", e.papel}};
+    for (const auto &e : m_equipos) {
+        QJsonArray solo;
+        for (const auto p : {Papel::Prestar, Papel::Usar}) if (e.automatico[int(p)]) solo << aTexto(p);
+        a << QJsonObject{{"huella", QString::fromLatin1(e.huella.toHex())}, {"nombre", e.nombre}, {"sistema", e.sistema}, {"direccion", e.direccion}, {"puerto", e.puerto}, {"automatico", solo}, {"modo", Monitor::aTexto(e.modo)}, {"papel", e.papel}};
+    }
     if (!escribir("equipos.json", QJsonDocument(a).toJson())) qWarning("no se ha podido guardar la lista de equipos");
     Q_EMIT cambia();
 }

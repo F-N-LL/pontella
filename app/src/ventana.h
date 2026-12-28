@@ -111,6 +111,6 @@ private:
     Modo m_ultimoModo = Modo::Extender;
     QElapsedTimer m_corte;
     bool m_estabaAlla = false, m_paraSesion = false; // paraSesion: la última llamada no era para emparejar
-    QTimer m_otraVez;
+    QTimer m_otraVez, m_calma;
     friend class Pruebas;
 };

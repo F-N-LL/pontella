@@ -148,9 +148,9 @@ private:
             POINT p{x, y};
             GetCursorPos(&p);
             int cual;
-            const auto q = Corral::dentro(m_corral, QPointF(p.x, p.y), QPointF(x, y), &cual);
-            x = LONG(q.x());
-            y = LONG(q.y());
+            const auto r = Corral::dentro(m_corral, QPointF(p.x, p.y), QPointF(x, y), &cual);
+            x = LONG(r.x());
+            y = LONG(r.y());
         }
         INPUT e{};
         e.type = INPUT_MOUSE;

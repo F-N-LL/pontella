@@ -24,9 +24,11 @@ Es independiente del Pontella actual (puerto 47800): esta usa el **47810**, TCP 
 | `P`, `Q` | los dos | pulso cada segundo y su respuesta; 5 s sin nada y se corta |
 | `X` | los dos | fin, con el motivo |
 
-**Emparejar.** Llama `H E`, responde `H N`, y quien llamó enseña su `N`. El código son seis cifras de SHA-256("pontella-codigo" + huella de quien llama + huella del llamado + su número + el otro). Si alguien se pone en medio, las huellas cambian y el código no coincide; como el compromiso va antes de conocer el otro número, solo tiene una posibilidad entre un millón por intento. No se guarda nada hasta que los **dos** usuarios confirman.
+**Emparejar.** Llama `H E`, responde `H N`, y quien llamó enseña su `N`. El código son seis cifras de SHA-256("pontella-codigo" + huella de quien llama + huella del llamado + su número + el otro). Si alguien se pone en medio, las huellas cambian y el código no coincide; como el compromiso va antes de conocer el otro número, solo tiene una posibilidad entre un millón por intento. No se guarda nada hasta que los **dos** usuarios confirman. Tras cada intento entrante fallido se rechazan los siguientes durante 5 s, 10 s, 20 s… hasta 5 min, y una sesión de un equipo emparejado pasa delante de uno a medias.
 
-**Sesión.** Solo entre emparejados. Quien llama comprueba la huella antes de decir nada; el llamado pregunta al usuario, salvo que haya elegido no volver a preguntar. Solo hay una conexión a la vez.
+**De dónde.** Solo se atiende a direcciones privadas (RFC 1918), de enlace local, compartidas (RFC 6598) o de las redes propias del equipo.
+
+**Sesión.** Solo entre emparejados. Quien llama comprueba la huella antes de decir nada; el llamado pregunta al usuario, salvo que haya elegido no volver a preguntar a ese equipo para ese papel (prestar y usar se permiten por separado). Solo hay una conexión a la vez.
 Si se corta sin querer, quien llamó lo intenta durante 30 s y el llamado no vuelve a preguntar durante un minuto.
 
 **Modos.** En `extender`, quien usa crea una pantalla por cada monitor de `d`. En `replicar` enseña las que ya tiene, la principal primero, sin pasar de los monitores que hay en `d`. En `mixto` enseña su principal en el primero y crea pantallas para los demás. Salvo en `extender`, quien presta espera a `e` para saber cuántos monitores ocupar; los que sobren no los toca. El tamaño de la imagen puede cambiar a mitad (manda el H.264) y se encaja sin deformarla. Los movimientos del ratón van en píxeles de la imagen.

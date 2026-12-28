@@ -17,8 +17,8 @@ The application lives in [`app/`](../app). `arch/` and `windows/` hold the origi
 | | Linux | Windows |
 |---|---|---|
 | Compiler | GCC or Clang with C++20 | Visual Studio 2022 with C++ |
-| Qt | 6.4 or later | 6.8, `msvc2022_64` |
-| OpenSSL | 3 | 3 |
+| Qt | 6.4 or later | 6.12, `msvc2022_64` |
+| OpenSSL | 3 | 3.5 LTS |
 | FFmpeg | libavcodec, libavutil, libswscale | shared LGPL build |
 | Also | PipeWire, wayland-protocols, CMake, Ninja | CMake, Ninja (both come with Visual Studio) |
 

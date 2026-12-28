@@ -7,9 +7,6 @@
 #include <QSslSocket>
 #include <QTimer>
 
-enum class Papel { Prestar, Usar }; // lo que hace este equipo: prestar sus monitores y teclado, o usar los del otro
-inline Papel contrario(Papel p) { return p == Papel::Prestar ? Papel::Usar : Papel::Prestar; }
-
 class Enlace : public QObject
 {
     Q_OBJECT
@@ -28,13 +25,14 @@ public:
     void empezar();
     void codigoIgual();          // el usuario confirma que los dos equipos enseñan el mismo número
     void responder(bool si);     // a una petición de sesión
-    void sinPreguntar() { m_otro.automatico = true; } // vuelve tras un corte
+    void sinPreguntar() { m_sinPreguntar = true; } // vuelve tras un corte
     void terminar(Fin f = Fin::Usuario);
     void mandar(char t, const QByteArray &d) { if (m_fase == Fase::Abierta) enviar(t, d); } // minúsculas: lo de la sesión
     QSslSocket *ceder(); // esta conexión pasa a ser un canal
     Fase fase() const { return m_fase; }
     bool entrante() const { return m_entrante; }
     bool sesion() const { return m_sesion; }
+    bool confirmado() const { return m_yoSi; } // el usuario de aquí ya ha dado por bueno el código
     bool abiertaAlgunaVez() const { return m_oido.isValid(); }
     Papel papel() const { return m_papel; }
     Modo modo() const { return m_modo; } // lo elige quien llama
@@ -68,7 +66,7 @@ private:
 
     Identidad *m_yo;
     QPointer<QSslSocket> m_s;
-    bool m_entrante, m_sesion = false, m_yoSi = false, m_elSi = false;
+    bool m_entrante, m_sesion = false, m_yoSi = false, m_elSi = false, m_sinPreguntar = false;
     Fase m_fase = Fase::Abriendo;
     Papel m_papel = Papel::Usar;
     Modo m_modo = Modo::Extender;
