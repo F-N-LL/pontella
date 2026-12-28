@@ -208,6 +208,9 @@ No. On Linux it relies on Wayland, and there is no macOS version.
 |---|---|
 | [Building](docs/building.md) | Compile, package, test and find your way around the code |
 | [Protocol](docs/protocol.md) | Pairing, sessions, modes and channels |
+| [Contributing](CONTRIBUTING.md) | Report a problem or propose a change |
+| [Security](SECURITY.md) | Report a vulnerability in private |
+| [Changelog](CHANGELOG.md) | What each version brings |
 
 The code and its comments are in Spanish. Everything you need to use or build Pontella is also in English. To improve a translation, edit [`app/idiomas/pontella_en.ts`](app/idiomas/pontella_en.ts).
 

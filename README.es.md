@@ -209,6 +209,9 @@ No. En Linux depende de Wayland, y no hay versión para macOS.
 | [Aplicación](app/LEEME.md) | Compilar, probar y situarse en el código |
 | [Instaladores](app/instaladores/LEEME.md) | Hacer los paquetes de cada sistema |
 | [Protocolo](app/PROTOCOLO.md) | Emparejado, sesiones, modos y canales |
+| [Colaborar](CONTRIBUTING.md) | Avisar de un problema o proponer un cambio (en inglés) |
+| [Seguridad](SECURITY.md) | Avisar de una vulnerabilidad en privado (en inglés) |
+| [Cambios](CHANGELOG.md) | Qué trae cada versión (en inglés) |
 | [Versión original](LEEME.md) | La anterior, a la que sustituye esta |
 
 Los textos de la aplicación están en español en el código, y su traducción al inglés, en [`app/idiomas/pontella_en.ts`](app/idiomas/pontella_en.ts).
