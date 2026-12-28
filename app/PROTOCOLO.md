@@ -1,4 +1,4 @@
-# Protocolo de la aplicación común, versión 1
+# Protocolo de la aplicación común, versión 2
 
 Es independiente del Pontella actual (puerto 47800): esta usa el **47810**, TCP para las conexiones y UDP para los anuncios.
 
@@ -44,6 +44,26 @@ Si se corta sin querer, quien llamó lo intenta durante 30 s y el llamado no vue
 | | `a` | usa → presta | ajustes en JSON |
 | | `i` | presta → usa | H.264 Annex B |
 | | `j` | presta → usa | JSON: `{error}`, o `{nueva, capacidades, valores, fabrica}` |
-| `portapapeles` | `p` | los dos | 4 bytes con lo que mide el JSON, el JSON `{secreto, partes: [{tipo, nombre, largo}]}` y los datos seguidos; tipos `texto`, `html`, `png` y `archivo` |
+| `portapapeles` | `p` | los dos | 4 bytes con lo que mide el JSON, el JSON `{secreto, partes: [{tipo, largo}]}` y los datos seguidos; tipos `texto`, `html` y `png` |
+| `portapapeles` | `t` | los dos | 1 byte: si comparte el portapapeles. Si no, ni manda ni acepta nada, tampoco archivos |
+| `archivos` | | los dos | ver [Archivos](#archivos) |
 
 Los nombres de los ajustes de la cámara son los de los navegadores (`brightness`, `exposureMode`…). Al conectar vale el portapapeles de quien presta. `secreto` avisa de que es una contraseña, para que no quede en el historial.
+
+### Archivos
+
+Archivos y carpetas copiados, por el canal `archivos`. Todos los mensajes empiezan por un número de envío de 4 bytes que pone quien envía.
+
+| Mensaje | Quién | Contenido |
+|---|---|---|
+| `o` | envía | JSON `{n, nombre, bytes}`: cuántos se copiaron, cómo se llama el primero y cuánto ocupa todo |
+| `b` | envía | un trozo de unos 128 KB |
+| `y` | recibe | 8 bytes: lo escrito en su disco. Uno por trozo; quien envía nunca lleva más de 4 trozos por delante |
+| `z` | envía | no hay más |
+| `l` | recibe | todo está en su sitio |
+| `x` | envía | lo cancela |
+| `n` | recibe | no lo quiere; 1 byte: 1 cancelado, 2 no cabe, 3 no se ha podido guardar, 4 no comparte el portapapeles |
+
+Los trozos juntos son una lista de fichas seguidas: 4 bytes con lo que mide el JSON, el JSON y, si es un archivo, su contenido. El JSON es `{ruta, largo, fecha}` (milisegundos desde 1970) o `{ruta, carpeta: true}`. Las rutas llevan `/`, y una carpeta va siempre antes que lo de dentro. No se siguen enlaces.
+
+Quien recibe no se fía: arregla los nombres, no sale de su carpeta, no acepta más de lo anunciado y, si algo falla o se corta, borra lo que hubiera. Hasta 100 MB y 1000 elementos se envían al copiar; lo demás, cuando lo pide el usuario.

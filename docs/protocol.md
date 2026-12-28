@@ -1,4 +1,4 @@
-# Protocol, version 1
+# Protocol, version 2
 
 [← Back to the README](../README.md) · Spanish: [app/PROTOCOLO.md](../app/PROTOCOLO.md)
 
@@ -78,6 +78,26 @@ Heavy data uses separate connections, so nothing holds up the rest. The original
 | | `a` | borrower → lender | Settings in JSON |
 | | `i` | lender → borrower | H.264 Annex B |
 | | `j` | lender → borrower | JSON: `{error}`, or `{nueva, capacidades, valores, fabrica}` |
-| `portapapeles` (clipboard) | `p` | both | 4 bytes with the size of the JSON, the JSON `{secreto, partes: [{tipo, nombre, largo}]}` and the data in sequence. Types: `texto`, `html`, `png` and `archivo` (file) |
+| `portapapeles` (clipboard) | `p` | both | 4 bytes with the size of the JSON, the JSON `{secreto, partes: [{tipo, largo}]}` and the data in sequence. Types: `texto`, `html` and `png` |
+| `portapapeles` | `t` | both | 1 byte: whether it shares the clipboard. If not, it neither sends nor accepts anything, files included |
+| `archivos` (files) | | both | see [Files](#files) |
 
 Camera settings use the same names as web browsers (`brightness`, `exposureMode`…). On connecting, the lender's clipboard wins. `secreto` marks a password, so that it stays out of clipboard history.
+
+### Files
+
+Copied files and folders use the `archivos` channel. Every message starts with a 4-byte transfer number chosen by the sender.
+
+| Message | From | Content |
+|---|---|---|
+| `o` | sender | JSON `{n, nombre, bytes}`: how many items were copied, the name of the first one and the total size |
+| `b` | sender | A chunk of about 128 KB |
+| `y` | receiver | 8 bytes: how much is written to its disk. One per chunk; the sender never gets more than 4 chunks ahead |
+| `z` | sender | That was all |
+| `l` | receiver | Everything is in place |
+| `x` | sender | Cancelled |
+| `n` | receiver | Refused; 1 byte: 1 cancelled, 2 not enough space, 3 could not be saved, 4 not sharing the clipboard |
+
+Together, the chunks are a list of entries: 4 bytes with the size of the JSON, the JSON and, for a file, its content. The JSON is `{ruta, largo, fecha}` (path, size, milliseconds since 1970) or `{ruta, carpeta: true}` (a folder). Paths use `/`, and a folder always comes before what is inside it. Links are not followed.
+
+The receiver trusts nothing: it cleans up names, never leaves its own folder, accepts no more than announced and, if anything fails or drops, deletes what it had. Up to 100 MB and 1000 items are sent as soon as they are copied; anything else, when the user asks.

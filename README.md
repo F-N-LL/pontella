@@ -45,7 +45,7 @@ It works both ways, and any supported system can play either part.
 - 🖥️ **Real extra displays.** The other computer's monitors become displays of yours, each with its own video stream. Or [mirror the ones you have](#display-modes).
 - ⌨️ **Keyboard and mouse.** They travel with the picture. Keys go by physical position, so your own layout applies.
 - 🎙️ **Camera, microphone and speakers.** They show up as devices any app can use, and they only turn on while an app is using them.
-- 📋 **One clipboard.** Text, images and files up to 100 MB. Copy on one side, paste on the other.
+- 📋 **One clipboard.** Text, images, files and whole folders of any size. Copy on one side, paste on the other. Anything over 100 MB waits until you say so, and you can turn the clipboard off at any time.
 - 🔒 **Private by design.** Everything goes straight from one computer to the other, encrypted. Nothing leaves your network.
 - 🤝 **Pair once.** Compare a six-digit code on both screens, and that's it.
 - ⚡ **Hardware video when available.** H.264 on the graphics card, with a fallback to the processor.
@@ -164,6 +164,7 @@ Each heavy stream has its own TLS connection, so a large file doesn't hold up th
 - **Only paired computers can connect**, and you are asked each time unless you say otherwise.
 - **The computer being controlled comes first.** As soon as you touch its own mouse or keyboard, the other one can't move anything until 3 seconds have passed. You can also turn off its mouse or its keyboard with one click and keep the monitors.
 - **Camera and microphone stay off** until an app uses them, and the window shows it in red.
+- **Nothing huge leaves by accident.** Over 100 MB or 1000 files are only sent when you press "Send", and one click turns the clipboard off in both directions.
 - **Passwords stay out of clipboard history** when your password manager marks them as secret.
 - **No servers, no accounts, no telemetry.**
 

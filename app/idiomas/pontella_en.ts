@@ -521,6 +521,18 @@
         <translation>Cancel</translation>
     </message>
     <message>
+        <source>Portapapeles</source>
+        <translation>Clipboard</translation>
+    </message>
+    <message>
+        <source>Enviar</source>
+        <translation>Send</translation>
+    </message>
+    <message>
+        <source>Ponerlo para pegar</source>
+        <translation>Put on clipboard</translation>
+    </message>
+    <message>
         <source>Olvidar «%1»</source>
         <translation>Forget “%1”</translation>
     </message>
@@ -705,6 +717,114 @@
         <translation>If it asks, accept on the other computer.</translation>
     </message>
     <message>
+        <source>lo que has copiado</source>
+        <translation>what you copied</translation>
+    </message>
+    <message>
+        <source>%1 y 1 más</source>
+        <translation>%1 and 1 more</translation>
+    </message>
+    <message>
+        <source>%1 y %2 más</source>
+        <translation>%1 and %2 more</translation>
+    </message>
+    <message>
+        <source>%1 de %2 · %3 por segundo</source>
+        <translation>%1 of %2 · %3 per second</translation>
+    </message>
+    <message>
+        <source>%1 de %2</source>
+        <translation>%1 of %2</translation>
+    </message>
+    <message>
+        <source>Recibiendo %1</source>
+        <translation>Receiving %1</translation>
+    </message>
+    <message>
+        <source>Enviando %1</source>
+        <translation>Sending %1</translation>
+    </message>
+    <message>
+        <source>¿Enviar %1?</source>
+        <translation>Send %1?</translation>
+    </message>
+    <message>
+        <source>Mirando lo que has copiado…</source>
+        <translation>Looking at what you copied…</translation>
+    </message>
+    <message>
+        <source>Ocupa %1. Lo que pasa de 100 MB no se envía hasta que lo digas.</source>
+        <translation>Size: %1. Anything over 100 MB is only sent when you say so.</translation>
+    </message>
+    <message>
+        <source>Ocupa %1. No se envía hasta que lo digas.</source>
+        <translation>Size: %1. It&apos;s only sent when you say so.</translation>
+    </message>
+    <message>
+        <source>1 no se ha enviado: es un enlace, un acceso directo o no se puede leer.</source>
+        <translation>1 item wasn&apos;t sent: it&apos;s a link or shortcut, or it can&apos;t be read.</translation>
+    </message>
+    <message>
+        <source>%1 no se han enviado: son enlaces, accesos directos o no se pueden leer.</source>
+        <translation>%1 items weren&apos;t sent: they&apos;re links or shortcuts, or they can&apos;t be read.</translation>
+    </message>
+    <message>
+        <source>Enviado: %1. Ya se puede pegar en %2.</source>
+        <translation>Sent: %1. You can paste it on %2 now.</translation>
+    </message>
+    <message>
+        <source>Ya puedes pegar %1.</source>
+        <translation>You can paste %1 now.</translation>
+    </message>
+    <message>
+        <source>Ha llegado %1, pero mientras tanto se ha copiado otra cosa.</source>
+        <translation>%1 has arrived, but something else was copied in the meantime.</translation>
+    </message>
+    <message>
+        <source>Se ha cancelado el envío de %1.</source>
+        <translation>The transfer of %1 was cancelled.</translation>
+    </message>
+    <message>
+        <source>No cabe %1 en el disco de %2.</source>
+        <translation>%1 doesn&apos;t fit on %2&apos;s disk.</translation>
+    </message>
+    <message>
+        <source>No cabe %1 en el disco de este equipo.</source>
+        <translation>%1 doesn&apos;t fit on this computer&apos;s disk.</translation>
+    </message>
+    <message>
+        <source>%2 no ha podido guardar %1.</source>
+        <translation>%2 couldn&apos;t save %1.</translation>
+    </message>
+    <message>
+        <source>No se ha podido guardar %1.</source>
+        <translation>Couldn&apos;t save %1.</translation>
+    </message>
+    <message>
+        <source>No se ha podido leer %1. Puede que haya cambiado: cópialo otra vez.</source>
+        <translation>Couldn&apos;t read %1. It may have changed: copy it again.</translation>
+    </message>
+    <message>
+        <source>Se ha cortado el envío de %1.</source>
+        <translation>The transfer of %1 was interrupted.</translation>
+    </message>
+    <message>
+        <source>%1 no comparte el portapapeles ahora mismo.</source>
+        <translation>%1 isn&apos;t sharing the clipboard right now.</translation>
+    </message>
+    <message>
+        <source>Hay más de un millón de archivos en %1: no se puede enviar de una vez.</source>
+        <translation>There are more than a million files in %1: it can&apos;t be sent in one go.</translation>
+    </message>
+    <message>
+        <source>Listo para pegar</source>
+        <translation>Ready to paste</translation>
+    </message>
+    <message>
+        <source>Han llegado los archivos</source>
+        <translation>Your files have arrived</translation>
+    </message>
+    <message>
         <source>Conectado</source>
         <translation>Connected</translation>
     </message>
@@ -819,6 +939,14 @@
     <message>
         <source>Qué puede manejar aquí %1</source>
         <translation>What %1 can control here</translation>
+    </message>
+    <message>
+        <source>Nada de lo que copies ahora se enviará, ni siquiera cuando vuelvas a ponerlo.</source>
+        <translation>Nothing you copy now will be sent, not even when you turn it back on.</translation>
+    </message>
+    <message>
+        <source>Ahora mismo %1 no comparte el portapapeles.</source>
+        <translation>Right now %1 isn&apos;t sharing the clipboard.</translation>
     </message>
     <message>
         <source>Ahora mismo %1 no deja que uses tu ratón ni tu teclado allí.</source>

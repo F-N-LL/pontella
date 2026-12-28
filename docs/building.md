@@ -117,7 +117,9 @@ Pontella uses the first language in your system's list that it knows, or English
 | `src/servicio_win.*`, `src/virtuales_win.*` | `pontella-pantallas`, the Windows service that creates virtual monitors |
 | `src/aparatos*`, `src/sonido_win.*` | Sound and camera, both real and virtual |
 | `src/camara_dll.cpp` | The Windows 11 virtual camera |
-| `src/portapapeles.*` | Clipboard |
+| `src/portapapeles.*` | Clipboard text and images |
+| `src/archivos.*` | Copied files and folders: walking, sending in chunks and saving them |
+| `src/aviso.*` | System notifications |
 | `src/dosctrl.c`, `src/wifi.c` | Small Linux helpers: both Ctrl keys and whether the local mouse or keyboard is in use, and Wi-Fi power saving |
 | `src/ventana.*`, `src/mesa.*` | Interface and the desk drawing |
 

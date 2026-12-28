@@ -41,6 +41,9 @@ private:
     void preguntarPeticion();
     void abierta();
     void conectados();
+    void verArchivos();
+    void avisarArchivos();
+    QString queHaPasado() const; // con los archivos
     void cerrada(Enlace::Fin f);
     void elegir(const QByteArray &huella); // dirección y modo
     void verMesa();
@@ -92,7 +95,13 @@ private:
     QWidget *m_enUso, *m_usoCamara, *m_usoMicro, *m_reparto, *m_atajo, *m_teclas, *m_control;
     Ficha m_queModo, m_pantallas;
     QLabel *m_conQuien, *m_marcha, *m_textoCamara, *m_textoMicro, *m_cualCamara, *m_resumen, *m_mando, *m_comoCambiar, *m_queControl, *m_notaControl;
-    QCheckBox *m_raton, *m_teclado;
+    QCheckBox *m_raton, *m_teclado, *m_copias;
+    QLabel *m_notaCopias;
+    struct Fila { QWidget *caja; QLabel *texto, *detalle; QProgressBar *barra; QPushButton *boton; };
+    QWidget *m_cajaArchivos;
+    Fila m_espera, m_sale, m_llega, m_noticia;
+    // Lo que se quitó sigue quitado si se corta sin querer y se vuelve
+    struct { QByteArray con; bool raton, teclado, copias; } m_quitado{};
     Mesa *m_activos;
     QPushButton *m_pasar, *m_cortar;
     // Si se corta sin querer, quien llamó lo intenta de nuevo durante medio minuto

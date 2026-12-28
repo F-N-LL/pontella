@@ -39,4 +39,5 @@ private:
     int m_n;
     quint16 m_puerto = 0;
     QTimer m_plazo;
+    friend class Pruebas;
 };

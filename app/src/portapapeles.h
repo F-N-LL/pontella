@@ -1,5 +1,6 @@
 #pragma once
-// Un solo portapapeles para los dos equipos: texto, imágenes y archivos. El formato está en ../PROTOCOLO.md
+// Un solo portapapeles para los dos equipos: texto e imágenes. Los archivos van por su cuenta (archivos.h). El formato está en ../PROTOCOLO.md
+#include <QElapsedTimer>
 #include <QMimeData>
 #include <QObject>
 #include <QTimer>
@@ -25,25 +26,32 @@ class Portapapeles : public QObject
 public:
     explicit Portapapeles(SistemaCopias *sistema = nullptr, QObject *padre = nullptr);
     void leer(); // manda lo que haya copiado ahora
-    void reenviar() { m_ultimo.clear(); leer(); } // conexión nueva: lo mandado por la anterior pudo no llegar
+    void reenviar(); // conexión nueva: lo mandado por la anterior pudo no llegar
+    void callar(bool si) { m_callado = si; } // lo que se copie mientras tanto no saldrá nunca, tampoco después
     void recibir(const QByteArray &d); // lo copiado en el otro equipo
+    void ponerArchivos(const QStringList &rutas);
+    int cambios() const { return m_cambios; } // cuántas veces se ha copiado algo distinto, aquí o allí
     static constexpr qint64 Tope = 100 << 20;
 
-    struct Parte { QString tipo, nombre; QByteArray datos; };
+    struct Parte { QString tipo; QByteArray datos; };
     struct Copia { bool secreto = false; QList<Parte> partes; };
     static QByteArray juntar(const Copia &c);
     static bool separar(const QByteArray &d, Copia *c);
-    static QString nombreValido(const QString &n);
-    // Crea los archivos en «carpeta» y devuelve sus rutas
-    static QStringList dejarArchivos(const Copia &c, const QString &carpeta);
-    static std::unique_ptr<QMimeData> aMime(const Copia &c, const QStringList &rutas);
+    static std::unique_ptr<QMimeData> aMime(const Copia &c, const QStringList &rutas = {});
 Q_SIGNALS:
     void copiado(const QByteArray &d);
+    void archivos(const QStringList &rutas); // archivos y carpetas
+    void otraCosa(); // lo copiado no son archivos
 private:
     void mandar(const QMimeData *m);
+    bool nuevo(const QByteArray &huella);
+    void pon(std::unique_ptr<QMimeData> m);
     const bool m_aparte;
     QPointer<SistemaCopias> m_sistema;
     QTimer m_espera;
     QByteArray m_ultimo; // huella de lo último que ha pasado, para que no rebote
-    int m_vez = 0;
+    QByteArray m_archivos, m_secreta; // la de los últimos archivos, y la de lo copiado estando callado
+    QElapsedTimer m_desde;
+    int m_vez = 0, m_cambios = 0;
+    bool m_callado = false, m_deNuevo = false;
 };

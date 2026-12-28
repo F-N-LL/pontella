@@ -45,7 +45,7 @@ Funciona en los dos sentidos, y cualquier sistema compatible puede hacer cualqui
 - 🖥️ **Pantallas de verdad.** Los monitores del otro equipo pasan a ser pantallas del tuyo, cada una con su propio vídeo. O [replica las que ya tienes](#modos-de-pantalla).
 - ⌨️ **Teclado y ratón.** Van con la imagen. Las teclas viajan por posición física, así que vale tu propia distribución.
 - 🎙️ **Cámara, micrófono y altavoces.** Aparecen como dispositivos para cualquier programa, y solo se encienden mientras alguno los usa.
-- 📋 **Un solo portapapeles.** Texto, imágenes y archivos de hasta 100 MB. Copia en un lado y pega en el otro.
+- 📋 **Un solo portapapeles.** Texto, imágenes, archivos y carpetas enteras de cualquier tamaño. Copia en un lado y pega en el otro. Lo que pasa de 100 MB espera a que lo confirmes, y puedes cortar el portapapeles cuando quieras.
 - 🔒 **Privado.** Todo va cifrado y directo de un equipo al otro. Nada sale de tu red.
 - 🤝 **Se empareja una vez.** Compara un código de seis cifras en las dos pantallas y ya está.
 - ⚡ **Vídeo por la gráfica, si se puede.** H.264 en la tarjeta gráfica y, si no, en el procesador.
@@ -164,6 +164,7 @@ Lo que pesa va por conexiones TLS separadas, así que un archivo grande no frena
 - **Solo conectan los equipos emparejados**, y se te pregunta cada vez salvo que digas lo contrario.
 - **Manda quien está delante.** En cuanto tocas el ratón o el teclado del equipo que se está manejando, el otro no puede mover nada hasta que pasan 3 segundos. También puedes quitarle el ratón o el teclado con un clic y seguir usando los monitores.
 - **La cámara y el micrófono están apagados** hasta que un programa los usa, y la ventana lo avisa en rojo.
+- **Nada enorme sale sin querer.** Más de 100 MB o de 1000 archivos solo se envían si pulsas «Enviar», y con un clic cortas el portapapeles en los dos sentidos.
 - **Las contraseñas no quedan en el historial del portapapeles** si tu gestor las marca como secretas.
 - **Sin servidores, sin cuentas y sin telemetría.**
 

@@ -14,7 +14,7 @@ class Enlace : public QObject
 {
     Q_OBJECT
 public:
-    static constexpr int Version = 1;
+    static constexpr int Version = 2;
     enum class Fin { Usuario, Rechazado, Ocupado, NoEmparejado, OtroEquipo, YoMismo, Version, Caducado, Cortado, Protocolo, NoPuede };
     Q_ENUM(Fin)
     enum class Fase { Abriendo, Saludo, Numeros, Codigo, Peticion, Abierta, Cerrada };

@@ -1,3 +1,4 @@
+#include "aviso.h"
 #include "idioma.h"
 #include "ventana.h"
 #ifdef Q_OS_WIN
@@ -67,6 +68,7 @@ static int pontella(QApplication &a)
         piezas.camaraVirtual = [&yo] { return CamaraVirtual::crear(yo.carpeta()); };
         piezas.manoPropia = &ManoPropia::crear;
         piezas.portapapeles = piezas.wifiRapido = true;
+        piezas.avisar = &avisarSistema;
     }
     if (piezas.oculta) piezas.captura = [] { return std::make_unique<CapturaNula>(); };
     Ventana w(&yo, &red, piezas);

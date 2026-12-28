@@ -4,6 +4,7 @@
 #include <wayland-client.h>
 #endif
 #include "pantalla.h"
+#include "aviso.h"
 #include "idioma.h"
 #include "ventana.h"
 #include "mesa.h"
@@ -77,10 +78,38 @@ struct Lado {
 
 struct ManoFalsa : ManoPropia {};
 
+// Un portapapeles para cada lado, aunque sean el mismo programa
+struct CopiasFalsas : SistemaCopias {
+    std::unique_ptr<QMimeData> hay;
+    void poner(std::unique_ptr<QMimeData> m) override { hay = std::move(m); Q_EMIT cambia(); }
+    void leer(std::function<void(const QMimeData *)> listo) override { listo(hay.get()); }
+    void texto(const QString &t) { auto m = std::make_unique<QMimeData>(); m->setText(t); poner(std::move(m)); }
+    void archivos(const QStringList &l) { QList<QUrl> u; for (const auto &r : l) u << QUrl::fromLocalFile(r); auto m = std::make_unique<QMimeData>(); m->setUrls(u); poner(std::move(m)); }
+    QStringList rutas() const { QStringList l; if (hay) for (const auto &u : hay->urls()) l << u.toLocalFile(); return l; }
+};
+struct CapturaCopias : CapturaNula { SistemaCopias *c; explicit CapturaCopias(SistemaCopias *q) : c(q) {} SistemaCopias *copias() override { return c; } };
+static bool escribir(const QString &ruta, const QByteArray &d) { QDir().mkpath(QFileInfo(ruta).path()); QFile f(ruta); return f.open(QIODevice::WriteOnly) && f.write(d) == d.size(); }
+static QByteArray leerlo(const QString &ruta) { QFile f(ruta); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("no está"); }
+// QTRY duerme entre vuelta y vuelta; esto, no: para medir como en la aplicación
+template<class F> static bool hasta(F f, int ms)
+{
+    QEventLoop l;
+    QTimer t;
+    QElapsedTimer q;
+    q.start();
+    QObject::connect(&t, &QTimer::timeout, [&] { if (f() || q.elapsed() > ms) l.quit(); });
+    t.start(30);
+    l.exec();
+    return f();
+}
+static int dentro(const QString &carpeta) { return int(QDir(carpeta).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size()); }
+
 // Sistema de mentira: apunta lo que le piden
 struct DestinoFalso : Destino {
     QStringList *hecho;
     const bool seguido; // la misma imagen cien veces por segundo
+    SistemaCopias *suyas = nullptr;
+    SistemaCopias *copias() override { return suyas; }
     explicit DestinoFalso(QStringList *h, bool s = false) : hecho(h), seguido(s) {}
     bool permiso() override { return true; }
     bool abrir(const QList<Monitor> &l, QString *e) override { *hecho << QString("abrir %1").arg(l.size()); for (const auto &m : l) *hecho << QString("%1 %2x%3 en %4").arg(m.nombre.isEmpty() ? "crear" : m.nombre).arg(m.w).arg(m.h).arg(m.x); *e = "no quiero"; return l[0].w != 666; }
@@ -174,7 +203,7 @@ class Pruebas : public QObject
         }
         QByteArray todo() { resto += s.readAll(); return resto; }
     };
-    static QByteArray hola(const char *quiere) { return QJsonDocument(QJsonObject{{"version", 1}, {"nombre", "malo"}, {"sistema", "linux"}, {"puerto", 1}, {"quiere", quiere}, {"papel", "prestar"}}).toJson(); }
+    static QByteArray hola(const char *quiere) { return QJsonDocument(QJsonObject{{"version", Enlace::Version}, {"nombre", "malo"}, {"sistema", "linux"}, {"puerto", 1}, {"quiere", quiere}, {"papel", "prestar"}}).toJson(); }
 
 #ifdef Q_OS_WIN
     static void pulsarDos(bool ordenado)
@@ -577,24 +606,21 @@ private Q_SLOTS:
     void copias()
     {
         using P = Portapapeles;
-        P::Copia c{true, {{"texto", {}, "ñ\n2"}, {"html", {}, "<b>ñ</b>"}, {"archivo", "../a:b.txt", "1"}, {"archivo", "../a:b.txt", "2"}, {"archivo", "nul.txt", "3"}}}, s;
+        P::Copia c{true, {{"texto", "ñ\n2"}, {"html", "<b>ñ</b>"}}}, s;
         const auto d = P::juntar(c);
         QVERIFY(P::separar(d, &s));
         QVERIFY(s.secreto);
-        QCOMPARE(s.partes.size(), 5);
-        QCOMPARE(s.partes[4].datos, QByteArray("3"));
+        QCOMPARE(s.partes.size(), 2);
+        QCOMPARE(s.partes[1].datos, QByteArray("<b>ñ</b>"));
         for (qsizetype i = 0; i < d.size(); i += 7) { P::Copia x; P::separar(d.left(i), &x); }
         QByteArray malo = d;
-        malo.replace("\"largo\":1", "\"largo\":-");
+        malo.replace("\"largo\":4", "\"largo\":-");
         P::Copia x;
         QVERIFY(!P::separar(malo, &x));
-        QTemporaryDir t;
-        const auto r = P::dejarArchivos(s, t.path() + "/copias");
-        QCOMPARE(r.size(), 3);
-        for (const auto &f : r) QCOMPARE(QFileInfo(f).absolutePath(), QFileInfo(t.path() + "/copias").absoluteFilePath());
-        QCOMPARE(QFileInfo(r[0]).fileName(), QString(".._a_b.txt"));
-        QCOMPARE(QFileInfo(r[2]).fileName(), QString("_nul.txt"));
-        const auto m = P::aMime(s, r);
+        QCOMPARE(Archivos::nombreValido("../a:b.txt"), QString(".._a_b.txt"));
+        QCOMPARE(Archivos::nombreValido("nul.txt"), QString("_nul.txt"));
+        for (const char *n : {"..", ".", "", "  ", "/"}) QCOMPARE(Archivos::nombreValido(n), QString("_"));
+        const auto m = P::aMime(s, {"/a", "/b", "/c"});
         QCOMPARE(m->text(), QString::fromUtf8("ñ\n2"));
         QCOMPARE(m->urls().size(), 3);
         QVERIFY(m->formats().join(' ').contains(QRegularExpression("passwordManagerHint|ExcludeClipboard")));
@@ -615,7 +641,7 @@ private Q_SLOTS:
         QTRY_COMPARE(sale.size(), 2);
         sale.clear();
         sale << QVariantList{};
-        p.recibir(Portapapeles::juntar({false, {{"texto", {}, "dos"}}}));
+        p.recibir(Portapapeles::juntar({false, {{"texto", "dos"}}}));
         QTRY_COMPARE(cb->text(), QString("dos"));
         QTest::qWait(300);
         QCOMPARE(sale.size(), 1); // lo que llega no rebota
@@ -627,6 +653,309 @@ private Q_SLOTS:
         QVERIFY(Portapapeles::separar(sale.last()[0].toByteArray(), &c));
         QCOMPARE(c.partes[0].tipo, QString("png"));
         QCOMPARE(QImage::fromData(c.partes[0].datos).pixelColor(5, 5), QColor(Qt::red));
+    }
+    // Lo que se copia, y lo que se deja fuera
+    void archivosQueHay()
+    {
+        QTemporaryDir t;
+        const QString d = t.path() + "/mía";
+        for (const char *f : {"/a.txt", "/dentro/b.txt", "/dentro/más/.oculto"}) QVERIFY(escribir(d + f, "12345"));
+        QDir().mkpath(d + "/vacía");
+        QVERIFY(escribir(t.path() + "/fuera/no.txt", "secreto"));
+        QVERIFY(escribir(t.path() + "/otra/mía", "x")); // se llaman igual
+        int omitidos = 0;
+#ifdef Q_OS_LINUX
+        QVERIFY(QFile::link(t.path() + "/fuera", d + "/enlace") && QFile::link(d, d + "/dentro/vueltas"));
+        omitidos = 2;
+#endif
+        std::atomic<bool> parar{false};
+        const auto l = Archivos::recorrer({d, t.path() + "/otra/mía", t.path() + "/no existe"}, parar);
+        QStringList r;
+        for (const auto &e : l.l) r << e.ruta + (e.carpeta ? "/" : "");
+        r.sort();
+        QStringList esperado{"mía/", "mía/a.txt", "mía/dentro/", "mía/dentro/b.txt", "mía/dentro/más/", "mía/dentro/más/.oculto", "mía/vacía/", "2 mía"};
+        esperado.sort();
+        QCOMPARE(r, esperado);
+        QCOMPARE(l.n, 2);
+        QCOMPARE(l.bytes, 16);
+        QCOMPARE(l.nombre, QString("mía"));
+        QCOMPARE(l.omitidos, omitidos + 1);
+    }
+    // El otro equipo se porta mal: nada fuera de la carpeta, ni más de lo anunciado, ni restos
+    void archivosMalos()
+    {
+        QTemporaryDir t;
+        const QString base = t.path() + "/recibidos";
+        Disco d(base);
+        QSignalSpy bien(&d, &Disco::llegado), mal(&d, &Disco::noEscribe);
+        const auto uno = [](const QJsonObject &o, const QByteArray &datos = {}) {
+            const auto j = QJsonDocument(o).toJson(QJsonDocument::Compact);
+            QByteArray n(4, 0);
+            qToLittleEndian(quint32(j.size()), n.data());
+            return n + j + datos;
+        };
+        const auto fichero = [&](const QString &ruta, const QByteArray &datos, qint64 largo = -1) { return uno({{"ruta", ruta}, {"largo", largo < 0 ? datos.size() : largo}}, datos); };
+        const auto carpeta = [&](const QString &ruta) { return uno({{"ruta", ruta}, {"carpeta", true}}); };
+        quint32 id = 0;
+        const auto prueba = [&](const QByteArray &que, qint64 bytes, int trozo = 7) {
+            bien.clear();
+            mal.clear();
+            d.recibir(++id, bytes);
+            for (qsizetype i = 0; i < que.size(); i += trozo) d.entra(id, que.mid(i, trozo));
+            d.acaba(id);
+            return bien.size() == 1 && mal.isEmpty();
+        };
+        // Bien, a trozos que parten las fichas; los nombres raros se arreglan y los repetidos no se pisan
+        QVERIFY(prueba(carpeta("..") + fichero("../a", "123") + fichero("../A", "45") + fichero("a:b", "6") + fichero("nul", ""), 6));
+        const auto r = bien[0][1].toStringList();
+        QCOMPARE(r.size(), 3);
+        QCOMPARE(QFileInfo(r[0]).fileName(), QString("_"));
+        QCOMPARE(leerlo(r[0] + "/a"), QByteArray("123"));
+        QCOMPARE(dentro(r[0]), 2);
+        QCOMPARE(QFileInfo(r[2]).fileName(), QString("_nul"));
+        QCOMPARE(dentro(base), 1);
+        QCOMPARE(dentro(t.path()), 1);
+        for (const auto &[que, bytes] : QList<std::pair<QByteArray, qint64>>{
+            {fichero("a/b", "1"), 1},                      // sin su carpeta
+            {fichero("/etc/x", "1"), 1}, {fichero("C:/x", "1"), 1}, {fichero("../x", "1"), 1},
+            {fichero("a", "12"), 1},                       // más de lo anunciado
+            {fichero("a", "1") + fichero("b", "2"), 1},
+            {fichero("a", "1"), 5},                        // menos
+            {fichero("a", "12", 5), 5},                    // se queda a medias
+            {fichero("a", "", -1).replace("\"largo\":0", "\"largo\":-"), 0},
+            {carpeta("a") + carpeta("a"), 0},
+            {uno({}), 0}, {QByteArray("\xff\xff\xff\xff"), 0}, {QByteArray(4, 0), 0}, {QByteArray("basura cualquiera"), 0}, {QByteArray(), 0}}) {
+            QVERIFY2(!prueba(que, bytes) && mal.size() == 1, que.left(80).constData());
+            QCOMPARE(dentro(base), 1); // no queda nada
+        }
+        // Sin sitio, se dice antes de empezar
+        QVERIFY(!prueba({}, qint64(1) << 60) && mal[0][1].toBool());
+        QCOMPARE(dentro(base), 1);
+        QCOMPARE(dentro(t.path()), 1);
+    }
+    // De un equipo a otro, por la red
+    void archivosVan()
+    {
+        Lado a, b;
+        casar(a, b);
+        auto e = b.yo.equipos()[0];
+        e.automatico = true;
+        b.yo.guardar(e);
+        a.red.conectar(b.yo.huella(), Papel::Usar);
+        QTRY_VERIFY(a.abierta && b.abierta);
+        QTemporaryDir t;
+        const QString ra = t.path() + "/ra", rb = t.path() + "/rb";
+        Archivos x(ra), y(rb);
+        int copiado = 0;
+        y.vez = [&] { return copiado; };
+        connect(&b.red, &Red::canal, this, [&](Canal *c) { y.canal(c, true); connect(c, &Canal::cerrado, this, [&, c] { y.canal(nullptr); c->deleteLater(); }); c->empezar(); });
+        Canal *c = nullptr;
+        const auto abrir = [&] { c = a.red.abrirCanal("archivos", 0); x.canal(c); connect(c, &Canal::cerrado, this, [&, q = c] { x.canal(nullptr); q->deleteLater(); }); c->empezar(); };
+        QSignalSpy listos(&y, &Archivos::listos);
+        using Av = Archivos::Aviso;
+        // Una carpeta pequeña, copiada antes de que el canal esté abierto: sale sola en cuanto puede
+        const QString d = t.path() + "/mía";
+        QVERIFY(escribir(d + "/a.txt", "hola") && escribir(d + "/dentro/más/ñ €.bin", QByteArray(700000, 'z')) && escribir(d + "/vacío", ""));
+        QDir().mkpath(d + "/nada");
+        { QFile f(d + "/a.txt"); QVERIFY(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::fromSecsSinceEpoch(1500000000), QFile::FileModificationTime)); }
+        x.ofrecer({d, d + "/a.txt"});
+        QTest::qWait(200);
+        QVERIFY(listos.isEmpty());
+        abrir();
+        QTRY_COMPARE(listos.size(), 1);
+        QStringList r = listos[0][0].toStringList();
+        QCOMPARE(r.size(), 2);
+        QCOMPARE(leerlo(r[0] + "/a.txt"), QByteArray("hola"));
+        QCOMPARE(QFileInfo(r[0] + "/a.txt").lastModified().toSecsSinceEpoch(), 1500000000);
+        QCOMPARE(leerlo(r[0] + "/dentro/más/ñ €.bin"), QByteArray(700000, 'z'));
+        QCOMPARE(QFileInfo(r[0] + "/vacío").size(), 0);
+        QVERIFY(QFileInfo(r[0] + "/nada").isDir());
+        QCOMPARE(leerlo(r[1]), QByteArray("hola"));
+        QTRY_VERIFY(x.aviso() == Av::Enviado && y.aviso() == Av::Listo && !y.largo());
+#ifdef Q_OS_LINUX
+        QCOMPARE(int(QFile::permissions(QFileInfo(r[0]).path()) & (QFile::ReadGroup | QFile::ReadOther | QFile::ExeOther)), 0);
+#endif
+        // Muchos: esperan a que se diga
+        for (int i = 0; i < 1200; ++i) QVERIFY(escribir(t.path() + QString("/muchos/%1/%2.txt").arg(i % 40).arg(i), QByteArray::number(i)));
+        x.ofrecer({t.path() + "/muchos"});
+        QTRY_VERIFY(x.espera());
+        QTest::qWait(200);
+        QVERIFY(listos.size() == 1 && !x.sale().hay && !y.llega().hay);
+        x.enviar();
+        QTRY_COMPARE_WITH_TIMEOUT(listos.size(), 2, 20000);
+        for (int i = 0; i < 1200; i += 97) QCOMPARE(leerlo(listos[1][0].toStringList()[0] + QString("/%1/%2.txt").arg(i % 40).arg(i)), QByteArray::number(i));
+        QTRY_VERIFY(x.aviso() == Av::Enviado);
+        // Uno grande: espera, se ve cómo va, y mientras nada se para
+        const QString g = t.path() + "/grande.bin";
+        const qint64 largo = Archivos::Auto + 60000001;
+        { QFile f(g); QVERIFY(f.open(QIODevice::WriteOnly)); QByteArray m(1 << 20, 0); for (qsizetype i = 0; i < m.size(); ++i) m[i] = char(i * 31 >> 3); for (qint64 q = largo; q > 0; q -= m.size()) f.write(m.constData(), qMin<qint64>(q, m.size())); }
+        x.ofrecer({g});
+        QTRY_VERIFY(x.espera());
+        QCOMPARE(x.pendiente().bytes, largo);
+        qint64 antes = 0, peor = 0;
+        int veces = 0;
+        bool atras = false;
+        connect(&y, &Archivos::cambia, &x, [&] { if (y.llega().hay) { atras = atras || (y.llega().bytes == largo && y.llega().hecho < antes); antes = y.llega().hecho; ++veces; } });
+        QElapsedTimer pulso, total;
+        QTimer late;
+        connect(&late, &QTimer::timeout, this, [&] { peor = qMax(peor, pulso.restart()); });
+        pulso.start();
+        total.start();
+        late.start(1);
+        // Se cancela desde un lado y desde el otro: no queda nada, y se puede volver a mandar
+        const int habia = dentro(rb);
+        for (const bool quienManda : {true, false}) {
+            x.enviar();
+            QTRY_VERIFY(y.llega().hecho > 5 << 20);
+            if (quienManda) x.cancelarEnvio(); else y.cancelarLlegada();
+            QTRY_VERIFY(!x.sale().hay && !y.llega().hay && x.aviso() == Av::Cancelado && y.aviso() == Av::Cancelado);
+            QTRY_COMPARE(dentro(rb), habia);
+            QVERIFY(x.espera());
+            antes = 0;
+        }
+        // Se corta la red: vuelve a esperar
+        x.enviar();
+        QTRY_VERIFY(y.llega().hecho > 5 << 20);
+        c->m_s->abort();
+        QTRY_VERIFY(x.aviso() == Av::Cortado && y.aviso() == Av::Cortado && x.espera());
+        QTRY_COMPARE(dentro(rb), habia);
+        abrir();
+        QTest::qWait(400);
+        QVERIFY(!x.sale().hay);
+        antes = veces = 0;
+        total.restart();
+        x.enviar();
+        QTRY_VERIFY(y.llega().hecho > 5 << 20);
+        x.ofrecer({d}); // copiar otra cosa no quita lo que se ha pedido: va después
+        QVERIFY(listos.wait(40000)); // con un bucle de verdad: QTRY duerme entre vuelta y vuelta y no deja medir
+        const auto tardo = total.elapsed();
+        QCOMPARE(listos.size(), 3);
+        qInfo("%lld MB en %lld ms, %d avisos, la espera más larga %lld ms", (long long)(largo >> 20), (long long)tardo, veces, (long long)peor);
+        QVERIFY(!atras && veces && peor < 200);
+        {
+            QFile f1(g), f2(listos[2][0].toStringList()[0]);
+            QVERIFY(f1.open(QIODevice::ReadOnly) && f2.open(QIODevice::ReadOnly) && f1.size() == f2.size());
+            while (!f1.atEnd()) QVERIFY(f1.read(4 << 20) == f2.read(4 << 20));
+        }
+        QTRY_COMPARE(listos.size(), 4);
+        QCOMPARE(leerlo(listos[3][0].toStringList()[0] + "/a.txt"), QByteArray("hola"));
+        QTRY_VERIFY(x.aviso() == Av::Enviado);
+        // Si entretanto en el otro se ha copiado algo, no se pisa
+        x.ofrecer({g});
+        QTRY_VERIFY(x.espera());
+        x.enviar();
+        QTRY_VERIFY(y.llega().hecho > 5 << 20);
+        ++copiado;
+        QTRY_VERIFY_WITH_TIMEOUT(y.aviso() == Av::ListoAparte, 30000);
+        QCOMPARE(listos.size(), 4);
+        y.ponerAparte();
+        QCOMPARE(listos.size(), 5);
+        // Lo que cambia por el camino, y lo que no se puede leer
+        x.ofrecer({g});
+        QTRY_VERIFY(x.espera());
+        QVERIFY(QFile::resize(g, 1000));
+        x.enviar();
+        QTRY_VERIFY(x.aviso() == Av::NoLee && y.aviso() == Av::Cancelado && !x.espera());
+        x.ofrecer({t.path() + "/no existe"});
+        QTRY_VERIFY(!x.contando() && x.aviso() == Av::NoLee);
+        // Con el portapapeles quitado allí, no entra
+        y.abrir(false);
+        const int quedan = dentro(rb);
+        x.ofrecer({d});
+        QTRY_VERIFY(x.aviso() == Av::NoQuiere);
+        QCOMPARE(dentro(rb), quedan);
+        y.abrir(true);
+        // Y en el otro sentido
+        QSignalSpy vuelta(&x, &Archivos::listos);
+        y.ofrecer({d});
+        QTRY_COMPARE(vuelta.size(), 1);
+        QCOMPARE(leerlo(vuelta[0][0].toStringList()[0] + "/a.txt"), QByteArray("hola"));
+        // Lo que lleva allí más de un día se borra
+        QVERIFY(QDir(ra).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() == 1);
+        Archivos::limpiar(ra);
+        QCOMPARE(dentro(ra), 1);
+        a.red.disconnect(this);
+        b.red.disconnect(this);
+        x.canal(nullptr);
+        y.canal(nullptr);
+    }
+    void avisoDelSistema()
+    {
+        if (!qEnvironmentVariableIsSet("PONTELLA_AVISO")) QSKIP("solo a propósito: enseña un aviso");
+        avisarSistema(Ventana::tr("Listo para pegar"), Ventana::tr("Ya puedes pegar %1.").arg(QString::fromUtf8("«Vídeo & <b>fotos</b>»")));
+        QTest::qWait(9000);
+    }
+    // Una sesión entera, con un portapapeles distinto en cada lado
+    void copiasEntreSesiones()
+    {
+        Lado presta, usa;
+        casar(presta, usa);
+        QStringList hecho;
+        QTemporaryDir t;
+        CopiasFalsas cp, cu;
+        std::unique_ptr<Sesion> sp, su;
+        Sesion::Piezas pp, pu;
+        pp.monitores = [] { return QList<Monitor>{{0, 0, 640, 480}}; };
+        pp.captura = [&] { return std::make_unique<CapturaCopias>(&cp); };
+        pp.oculta = pp.portapapeles = pu.portapapeles = true;
+        pp.recibidos = t.path() + "/rp";
+        pu.recibidos = t.path() + "/ru";
+        pu.destino = [&] { auto d = std::make_unique<DestinoFalso>(&hecho); d->suyas = &cu; return d; };
+        connect(&presta.red, &Red::abierta, this, [&] { sp = std::make_unique<Sesion>(&presta.red, pp); });
+        connect(&usa.red, &Red::abierta, this, [&] { su = std::make_unique<Sesion>(&usa.red, pu); });
+        cp.texto("de antes");
+        presta.red.conectar(usa.yo.huella(), Papel::Prestar);
+        QTRY_VERIFY(usa.peticion);
+        usa.red.enlace()->responder(true);
+        const auto dice = [](CopiasFalsas &c) { return c.hay ? c.hay->text() : QString(); };
+        QTRY_COMPARE(dice(cu), QString("de antes"));
+        cu.texto("de vuelta");
+        QTRY_COMPARE(dice(cp), QString("de vuelta"));
+        const QString d = t.path() + "/carpeta";
+        QVERIFY(escribir(d + "/x/y.txt", "uno"));
+        for (int i = 0; i < 2; ++i) { // la segunda, con otra cosa dentro: copiarla otra vez la vuelve a mandar
+            const auto antes = cu.rutas();
+            cp.archivos({d});
+            QTRY_VERIFY(cu.rutas().size() == 1 && cu.rutas() != antes);
+            QCOMPARE(leerlo(cu.rutas()[0] + "/x/y.txt"), QByteArray(i ? "dos" : "uno"));
+            QVERIFY(escribir(d + "/x/y.txt", "dos"));
+            QTest::qWait(2100);
+        }
+        // Quitado en quien usa: ni sale ni entra, y el otro lo sabe
+        su->compartir(false);
+        QTRY_VERIFY(!sp->copiasAlli());
+        cu.texto("mi secreto");
+        cp.texto("de quien presta");
+        QTest::qWait(500);
+        QCOMPARE(dice(cu), QString("mi secreto"));
+        QCOMPARE(dice(cp), QString("de quien presta"));
+        cp.archivos({d});
+        QTest::qWait(400);
+        QCOMPARE(dice(cu), QString("mi secreto"));
+        // Al volver a ponerlo no sale lo que se copió mientras tanto, ni aunque se abra otra vez el canal
+        su->compartir(true);
+        QTRY_VERIFY(sp->copiasAlli());
+        Q_EMIT cu.cambia();
+        QTest::qWait(400);
+        QCOMPARE(cp.rutas(), QStringList{d});
+        cu.texto("esto sí");
+        QTRY_COMPARE(dice(cp), QString("esto sí"));
+        // Lo mismo en quien presta, que al abrirse el canal manda lo que tenga
+        sp->compartir(false);
+        cp.texto("otro secreto");
+        QTest::qWait(400);
+        sp->compartir(true);
+        su->m_copias->m_s->abort();
+        QTRY_VERIFY(!sp->m_copias);
+        QTRY_VERIFY(sp->m_copias && su->m_copias);
+        QTest::qWait(700);
+        QCOMPARE(dice(cu), QString("esto sí"));
+        cu.texto("fin");
+        QTRY_COMPARE(dice(cp), QString("fin"));
+        presta.red.terminar();
+        QTRY_VERIFY(!usa.red.enlace());
+        sp.reset();
+        su.reset();
     }
     void colchon()
     {
@@ -1239,7 +1568,7 @@ private Q_SLOTS:
                 if (const int ya = (s.ratonAlli() ? 1 : 0) + (s.tecladoAlli() ? 2 : 0); std::exchange(antes, ya) != ya) qInfo("el otro deja: ratón %d, teclado %d", ya & 1, ya >> 1);
             });
             connect(&s, &Sesion::fallo, this, [&](const QString &t) { fallo = t; });
-            if (sirve) { QTRY_VERIFY_WITH_TIMEOUT(!a.fines.isEmpty() || !fallo.isEmpty(), real * 1000 + 20000); QCOMPARE(fallo, QString()); }
+            if (sirve) { QVERIFY(hasta([&] { return !a.fines.isEmpty() || !fallo.isEmpty(); }, real * 1000 + 45000)); QCOMPARE(fallo, QString()); }
             else if (qEnvironmentVariableIsSet("PONTELLA_QUIETO")) { // con la captura de verdad, pero con el mando aquí: para probar desde fuera los aparatos y el portapapeles
                 QTRY_VERIFY_WITH_TIMEOUT(s.alla(), 15000);
                 s.cambiar(false);
@@ -1260,14 +1589,21 @@ private Q_SLOTS:
                     qInfo("cámara encendida: %d, micrófono abierto: %d", s.camaraEncendida(), s.microAbierto()); // ya deberían estar apagados
                     QTRY_COMPARE_WITH_TIMEOUT(cb->text(), QString::fromUtf8("desde el portátil: ñ €"), 5000);
                     QTemporaryDir t;
-                    QFile f(t.path() + "/copia de prueba.bin");
-                    QVERIFY(f.open(QIODevice::WriteOnly));
-                    f.write(QByteArray(3000000, 'x'));
-                    f.close();
+                    QDir().mkpath(t.path() + "/carpeta de prueba/vacía");
+                    QVERIFY(escribir(t.path() + "/carpeta de prueba/más adentro/copia de prueba.bin", QByteArray(120 << 20, 'x')));
                     auto *m = new QMimeData;
-                    m->setUrls({QUrl::fromLocalFile(f.fileName())});
+                    m->setUrls({QUrl::fromLocalFile(t.path() + "/carpeta de prueba")});
                     cb->setMimeData(m);
-                    QTest::qWait(3000);
+                    QTRY_VERIFY_WITH_TIMEOUT(s.archivos()->espera(), 5000); // pasa de lo que sale solo
+                    QElapsedTimer tarda;
+                    tarda.start();
+                    s.archivos()->enviar();
+                    QVERIFY(hasta([&] { return s.archivos()->aviso() == Archivos::Aviso::Enviado; }, 30000));
+                    qInfo("carpeta de 120 MB enviada en %lld ms", (long long)tarda.elapsed());
+                    // Y otra de vuelta, si allí la copia alguien
+                    const auto vuelta = [&] { const auto u = cb->mimeData() ? cb->mimeData()->urls() : QList<QUrl>(); return u.isEmpty() ? QString() : u[0].toLocalFile(); };
+                    for (int i = 0; i < 100 && !vuelta().endsWith("de vuelta"); ++i) QTest::qWait(100);
+                    qInfo("de vuelta: %s, «%s»", qPrintable(QFileInfo(vuelta()).fileName()), leerlo(vuelta() + "/dentro/ñ.txt").constData());
                 }
                 Q_EMIT teclado->boton(272, true);
                 Q_EMIT teclado->boton(272, false);
@@ -1529,6 +1865,12 @@ private Q_SLOTS:
         p.captura = [] { return std::make_unique<CapturaNula>(); };
         p.destino = [&] { return std::make_unique<DestinoFalso>(&hecho); };
         p.oculta = true;
+        QTemporaryDir t;
+        p.recibidos = t.path();
+        p.portapapeles = true;
+        CopiasFalsas ca, cb;
+        p.captura = [&] { return std::make_unique<CapturaCopias>(&ca); };
+        p.destino = [&] { auto d = std::make_unique<DestinoFalso>(&hecho); d->suyas = &cb; return d; };
         Ventana va(&a.yo, &a.red, p), vb(&b.yo, &b.red, p);
         va.show();
         va.llamar(b.yo.huella(), Papel::Prestar, Modo::Replicar);
@@ -1536,6 +1878,8 @@ private Q_SLOTS:
         b.red.enlace()->responder(true);
         QTRY_VERIFY(va.m_sesion && va.m_sesion->alla());
         QCOMPARE(va.m_hojas->currentIndex(), int(Ventana::Conectado));
+        va.m_teclado->click(); // lo quitado sigue quitado al volver
+        vb.m_copias->click();
         hecho.clear();
         b.peticion = false;
         a.red.enlace()->m_s->abort();
@@ -1544,6 +1888,8 @@ private Q_SLOTS:
         QTRY_VERIFY(hecho.contains("cerrar") && hecho.contains("abrir 1") && hecho.contains("suyo 640x480 en 0"));
         QTRY_VERIFY(va.m_sesion && va.m_sesion->alla());
         QVERIFY(!b.peticion && !va.m_corte.isValid());
+        QVERIFY(!va.m_teclado->isChecked() && va.m_raton->isChecked() && va.m_copias->isChecked() && !vb.m_copias->isChecked() && !vb.m_sesion->copias());
+        QTRY_VERIFY(!va.m_sesion->copiasAlli());
         QCOMPARE(va.m_hojas->currentIndex(), int(Ventana::Conectado));
         // Con el otro equipo cerrado, se puede dejar de intentar
         b.red.m_server.close();
@@ -1604,7 +1950,14 @@ private Q_SLOTS:
         piezas.destino = [&] { return std::make_unique<DestinoFalso>(&hecho); };
         piezas.camaraVirtual = [&] { auto c = std::make_unique<CamaraVFalsa>(); camara = c.get(); return c; };
         piezas.sonidoVirtual = [&] { auto s = std::make_unique<SonidoFalso>(); sonido = s.get(); return s; };
-        piezas.oculta = true;
+        piezas.oculta = piezas.portapapeles = true;
+        CopiasFalsas ca, cb;
+        QTemporaryDir copiados;
+        QStringList avisos;
+        piezas.avisar = [&](const QString &t, const QString &x) { avisos << t + "|" + x; };
+        piezas.recibidos = copiados.path() + "/recibidos";
+        piezas.destino = [&] { auto d = std::make_unique<DestinoFalso>(&hecho); d->suyas = &ca; return d; };
+        piezas.captura = [&] { return std::make_unique<CapturaCopias>(&cb); };
         Ventana va(&a.yo, &a.red, piezas), vb(&b.yo, &b.red, piezas);
         // Aparatos de mentira, puestos después para que no se mire cuáles hay de verdad
         vb.m_piezas.camara = [] { return std::make_unique<CamaraFalsa>(); };
@@ -1728,7 +2081,62 @@ private Q_SLOTS:
         QTRY_VERIFY(!vb.m_sesion->ratonAlli() && vb.m_sesion->tecladoAlli());
         va.m_teclado->click();
         QTRY_VERIFY(!vb.m_sesion->tecladoAlli());
+        vb.m_copias->click();
+        QTRY_VERIFY(!va.m_sesion->copiasAlli() && va.m_notaCopias->isVisible());
         retratar(vb, con + "5-presta-sin");
+        retratar(va, con + "5-usa-sin-copias");
+        vb.m_copias->click();
+        QTRY_VERIFY(va.m_sesion->copiasAlli() && !va.m_notaCopias->isVisible() && !vb.m_notaCopias->isVisible());
+        // Archivos: uno grande espera, se ve cómo va y se puede cancelar
+        {
+            QVERIFY(!va.m_cajaArchivos->isVisible());
+            const QString uno = copiados.path() + (ingles ? "/Holiday video.mkv" : "/Vídeo de las vacaciones.mkv"), dos = copiados.path() + (corto ? "/Fotos" : "/" + QString(120, 'W'));
+            QVERIFY(escribir(uno, "x") && QFile::resize(uno, 130 << 20) && escribir(dos + "/a.txt", "hola"));
+            ca.archivos({uno, dos});
+            QTRY_VERIFY(va.m_espera.boton->isVisible());
+            QVERIFY(!vb.m_cajaArchivos->isVisible());
+            retratar(va, con + "9-espera");
+            QVERIFY(pulsar(va, t("Enviar")));
+            QTRY_VERIFY(va.m_sale.barra->value() > 50 && vb.m_llega.barra->value() > 50);
+            QVERIFY(va.m_sale.caja->isVisible() && !va.m_espera.caja->isVisible() && vb.m_llega.caja->isVisible());
+            QVERIFY(pulsar(vb, t("Cancelar")));
+            QTRY_VERIFY(!vb.m_llega.caja->isVisible() && va.m_noticia.caja->isVisible() && va.m_espera.caja->isVisible());
+            retratar(va, con + "9-cancelado");
+            QVERIFY(pulsar(va, t("Enviar")));
+            QTRY_VERIFY(vb.m_llega.barra->value() > 50);
+            // Las fotos, con la marcha parada en un punto
+            for (auto *v : {&va, &vb}) {
+                auto *q = v->m_sesion->archivos();
+                q->blockSignals(true);
+                const auto m = q->m_sale, l = q->m_llega;
+                auto &x = m.hay ? q->m_sale : q->m_llega;
+                x.hecho = 74 << 20;
+                x.porSegundo = 48 << 20;
+                v->verArchivos();
+                retratar(*v, con + (m.hay ? "9-enviando" : "9-recibiendo"));
+                q->m_sale = m;
+                q->m_llega = l;
+                q->blockSignals(false);
+            }
+            cb.texto("otra cosa");
+            QTRY_VERIFY_WITH_TIMEOUT(vb.m_noticia.boton->isVisible(), 30000);
+            retratar(vb, con + "9-aparte");
+            QVERIFY(pulsar(vb, t("Ponerlo para pegar")));
+            QCOMPARE(cb.rutas().size(), 2);
+            QVERIFY(vb.m_noticia.caja->isVisible() && !vb.m_noticia.boton->isVisible());
+            QTRY_VERIFY(va.m_sesion->archivos()->aviso() == Archivos::Aviso::Enviado || !va.m_noticia.caja->isVisible());
+            retratar(vb, con + "9-listo");
+            // El aviso del sistema, solo si ha tardado
+            avisos.clear();
+            auto *q = vb.m_sesion->archivos();
+            q->m_largo = false;
+            vb.avisarArchivos();
+            QVERIFY(avisos.isEmpty());
+            q->m_largo = true;
+            vb.avisarArchivos();
+            QCOMPARE(avisos.size(), 1);
+            QVERIFY(avisos[0].startsWith(t("Listo para pegar") + "|"));
+        }
         va.m_raton->click();
         va.m_teclado->click();
         Q_EMIT mano->usada();

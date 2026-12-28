@@ -27,7 +27,9 @@ Al conectar se elige el modo, que se recuerda para cada equipo:
 | `src/video_linux.*` | GNOME: recibe la imagen por PipeWire, le dibuja el puntero y la comprime |
 | `src/aparatos*` | sonido y cámara: los de verdad (WASAPI y Media Foundation; PipeWire y V4L2) y los virtuales (PipeWire y v4l2loopback) |
 | `src/colchon.cpp`, `src/compresor.cpp` | colchón contra los tirones del sonido; cámara a H.264 |
-| `src/portapapeles.*` | texto, imágenes y archivos, hasta 100 MB |
+| `src/portapapeles.*` | texto e imágenes del portapapeles |
+| `src/archivos.*` | archivos y carpetas copiados: recorrerlos, mandarlos a trozos y guardarlos |
+| `src/aviso.*` | avisos del sistema |
 | `src/wifi.c` | `pontella-wifi`: quita el ahorro del wifi mientras se usa |
 | `src/ventana.*`, `src/mesa.*` | interfaz (clara u oscura, según el sistema) y el dibujo «Así quedará tu mesa» |
 

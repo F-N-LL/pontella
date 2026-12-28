@@ -7,6 +7,7 @@
 #include <QHostAddress>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
@@ -32,6 +33,7 @@ QLabel#codigo { color: @acentoTexto; selection-background-color: @relleno; selec
 QComboBox QAbstractItemView { background: @tarjeta; color: @texto; border: 1px solid @campo; outline: 0; selection-background-color: @relleno; selection-color: @encima; }
 QProgressBar { background: @fondo; border: 1px solid @campo; border-radius: 4px; }
 QProgressBar::chunk { background: @aviso; border-radius: 3px; }
+QProgressBar#archivos::chunk { background: @relleno; }
 QScrollArea { background: transparent; border: none; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical { background: @campo; border-radius: 3px; min-height: 30px; }
@@ -716,6 +718,8 @@ void Ventana::hacerConectado()
     v->addWidget(m_raton = new Opcion<QCheckBox>(tr("Ratón")));
     v->addWidget(m_teclado = new Opcion<QCheckBox>(tr("Teclado")));
     v->addWidget(m_notaControl = new Letrero({}, 13, false, &Colores::suave));
+    v->addWidget(m_copias = new Opcion<QCheckBox>(tr("Portapapeles")));
+    v->addWidget(m_notaCopias = new Letrero({}, 13, false, &Colores::suave));
     h->a->addWidget(m_control);
     h->b->addWidget(m_pasar = new Boton({}, Boton::Fuerte, true), 1);
     h->b->addWidget(m_cortar = new Boton(tr("Desconectar"), Boton::Peligro, true), 1);
@@ -728,6 +732,35 @@ void Ventana::hacerConectado()
     f->addLayout(vn, 1);
     f->addWidget(m_marcha = new Pildora({}, &Colores::enRedTexto, &Colores::enRedSuave, true));
     h->c->addLayout(f);
+    v = caja(m_cajaArchivos = new Tarjeta(&Colores::tarjeta, &Colores::acentoBorde), QBoxLayout::TopToBottom, 12, {12, 12, 12, 12});
+    const auto hacer = [v](Fila &q, Boton *b) {
+        auto *f = caja(q.caja = new QWidget, QBoxLayout::LeftToRight, 12);
+        auto *t = new QVBoxLayout;
+        t->setSpacing(5);
+        t->addWidget(q.texto = new Letrero({}, 14, false));
+        t->addWidget(q.barra = new QProgressBar);
+        t->addWidget(q.detalle = new Letrero({}, 13, false, &Colores::suave));
+        q.barra->setObjectName("archivos");
+        q.barra->setTextVisible(false);
+        q.barra->setFixedHeight(8);
+        q.barra->setRange(0, 1000);
+        f->addLayout(t, 1);
+        f->addWidget(q.boton = b, 0, Qt::AlignVCenter);
+        v->addWidget(q.caja);
+    };
+    hacer(m_llega, new Boton(tr("Cancelar")));
+    hacer(m_sale, new Boton(tr("Cancelar")));
+    hacer(m_espera, new Boton(tr("Enviar"), Boton::Fuerte));
+    hacer(m_noticia, new Boton(tr("Ponerlo para pegar")));
+    m_espera.barra->hide();
+    m_noticia.barra->hide();
+    h->c->addWidget(m_cajaArchivos);
+    const auto pulsar = [this](const Fila &q, void (Archivos::*que)()) { connect(q.boton, &QPushButton::clicked, this, [this, que] { if (m_sesion && m_sesion->archivos()) (m_sesion->archivos()->*que)(); }); };
+    pulsar(m_llega, &Archivos::cancelarLlegada);
+    pulsar(m_sale, &Archivos::cancelarEnvio);
+    pulsar(m_espera, &Archivos::enviar);
+    pulsar(m_noticia, &Archivos::ponerAparte);
+    connect(m_copias, &QCheckBox::clicked, this, [this](bool si) { if (m_sesion) m_sesion->compartir(si); });
     f = new QHBoxLayout;
     f->setSpacing(10);
     m_queModo = ficha(tr("Modo y dirección"), {}, {});
@@ -1035,7 +1068,77 @@ void Ventana::abierta()
         if (m_sesion->papel() == Papel::Prestar && !m_sesion->alla() && !m_piezas.oculta) { raise(); activateWindow(); }
     });
     m_estabaAlla = false;
+    if (auto *a = m_sesion->archivos()) {
+        connect(a, &Archivos::cambia, this, &Ventana::verArchivos);
+        connect(a, &Archivos::terminado, this, &Ventana::avisarArchivos);
+    }
+    if (const auto q = std::exchange(m_quitado, {}); !q.con.isEmpty() && q.con == m_red->enlace()->otro().huella) { m_sesion->permitir(q.raton, q.teclado); m_sesion->compartir(q.copias); }
     conectados();
+    verArchivos();
+}
+
+// --- los archivos copiados
+static QString cuales(const Archivos::Que &q) { return q.n < 1 ? Ventana::tr("lo que has copiado") : q.n == 1 ? entre(q.nombre) : q.n == 2 ? Ventana::tr("%1 y 1 más").arg(entre(q.nombre)) : Ventana::tr("%1 y %2 más").arg(entre(q.nombre)).arg(q.n - 1); }
+static QString pesa(qint64 b) { return QLocale().formattedDataSize(b, b < 10 << 20 ? 1 : 0, QLocale::DataSizeTraditionalFormat); }
+
+void Ventana::verArchivos()
+{
+    auto *a = m_sesion ? m_sesion->archivos() : nullptr;
+    const auto marcha = [](const Fila &q, const Archivos::Marcha &m, const QString &texto) {
+        q.caja->setVisible(m.hay);
+        if (!m.hay) return;
+        q.texto->setText(texto.arg(cuales(m)));
+        q.barra->setValue(m.bytes ? int(m.hecho * 1000. / m.bytes) : 0);
+        q.barra->setAccessibleName(q.texto->text());
+        q.detalle->setText(m.porSegundo ? tr("%1 de %2 · %3 por segundo").arg(pesa(m.hecho), pesa(m.bytes), pesa(m.porSegundo)) : tr("%1 de %2").arg(pesa(m.hecho), pesa(m.bytes)));
+    };
+    const bool espera = a && (a->espera() || a->contando());
+    const QString noticia = a ? queHaPasado() : QString();
+    m_cajaArchivos->setVisible(a && (a->llega().hay || a->sale().hay || espera || !noticia.isEmpty()));
+    if (!a) return;
+    marcha(m_llega, a->llega(), tr("Recibiendo %1"));
+    marcha(m_sale, a->sale(), tr("Enviando %1"));
+    m_espera.caja->setVisible(espera);
+    m_espera.boton->setVisible(a->espera());
+    m_espera.detalle->setVisible(a->espera());
+    if (espera) {
+        const auto q = a->pendiente();
+        m_espera.texto->setText(a->espera() ? tr("¿Enviar %1?").arg(cuales(q)) : tr("Mirando lo que has copiado…"));
+        m_espera.detalle->setText(q.bytes > Archivos::Auto ? tr("Ocupa %1. Lo que pasa de 100 MB no se envía hasta que lo digas.").arg(pesa(q.bytes)) : tr("Ocupa %1. No se envía hasta que lo digas.").arg(pesa(q.bytes)));
+    }
+    m_noticia.caja->setVisible(!noticia.isEmpty());
+    m_noticia.texto->setText(noticia);
+    const int o = a->aviso() == Archivos::Aviso::Enviado ? a->omitidos() : 0;
+    m_noticia.detalle->setVisible(o);
+    m_noticia.detalle->setText(o == 1 ? tr("1 no se ha enviado: es un enlace, un acceso directo o no se puede leer.") : tr("%1 no se han enviado: son enlaces, accesos directos o no se pueden leer.").arg(o));
+    m_noticia.boton->setVisible(a->aviso() == Archivos::Aviso::ListoAparte);
+}
+
+QString Ventana::queHaPasado() const
+{
+    const auto *a = m_sesion->archivos();
+    const QString q = cuales(a->deQue()), otro = entre(m_llamando);
+    switch (a->aviso()) {
+    case Archivos::Aviso::Nada: return {};
+    case Archivos::Aviso::Enviado: return tr("Enviado: %1. Ya se puede pegar en %2.").arg(q, otro);
+    case Archivos::Aviso::Listo: return tr("Ya puedes pegar %1.").arg(q);
+    case Archivos::Aviso::ListoAparte: return tr("Ha llegado %1, pero mientras tanto se ha copiado otra cosa.").arg(q);
+    case Archivos::Aviso::Cancelado: return tr("Se ha cancelado el envío de %1.").arg(q);
+    case Archivos::Aviso::SinSitio: return a->alli() ? tr("No cabe %1 en el disco de %2.").arg(q, otro) : tr("No cabe %1 en el disco de este equipo.").arg(q);
+    case Archivos::Aviso::NoEscribe: return a->alli() ? tr("%2 no ha podido guardar %1.").arg(q, otro) : tr("No se ha podido guardar %1.").arg(q);
+    case Archivos::Aviso::NoLee: return tr("No se ha podido leer %1. Puede que haya cambiado: cópialo otra vez.").arg(q);
+    case Archivos::Aviso::Cortado: return tr("Se ha cortado el envío de %1.").arg(q);
+    case Archivos::Aviso::NoQuiere: return tr("%1 no comparte el portapapeles ahora mismo.").arg(otro);
+    case Archivos::Aviso::Demasiados: return tr("Hay más de un millón de archivos en %1: no se puede enviar de una vez.").arg(q);
+    }
+    return {};
+}
+
+void Ventana::avisarArchivos()
+{
+    const auto *a = m_sesion->archivos();
+    // Lo que ha llegado enseguida no merece interrumpir a nadie
+    if (m_piezas.avisar && a->largo() && (a->aviso() == Archivos::Aviso::Listo || a->aviso() == Archivos::Aviso::ListoAparte)) m_piezas.avisar(a->aviso() == Archivos::Aviso::Listo ? tr("Listo para pegar") : tr("Han llegado los archivos"), queHaPasado());
 }
 
 void Ventana::conectados()
@@ -1081,6 +1184,11 @@ void Ventana::conectados()
     m_queControl->setText(presto ? tr("Qué se manda a %1").arg(otro) : tr("Qué puede manejar aquí %1").arg(otro));
     m_raton->setChecked(m_sesion->raton());
     m_teclado->setChecked(m_sesion->teclado());
+    const bool copias = m_sesion->archivos();
+    m_copias->setVisible(copias);
+    m_copias->setChecked(m_sesion->copias());
+    m_notaCopias->setVisible(copias && !(m_sesion->copias() && m_sesion->copiasAlli()));
+    m_notaCopias->setText(!m_sesion->copias() ? tr("Nada de lo que copies ahora se enviará, ni siquiera cuando vuelvas a ponerlo.") : tr("Ahora mismo %1 no comparte el portapapeles.").arg(otro));
     const bool nr = presto && !m_sesion->ratonAlli(), nt = presto && !m_sesion->tecladoAlli();
     m_notaControl->setText(nr && nt ? tr("Ahora mismo %1 no deja que uses tu ratón ni tu teclado allí.").arg(otro) : nr ? tr("Ahora mismo %1 no deja que uses tu ratón allí.").arg(otro) : nt ? tr("Ahora mismo %1 no deja que uses tu teclado allí.").arg(otro)
         : presto ? tr("Los monitores se siguen prestando aunque los quites.")
@@ -1095,6 +1203,8 @@ void Ventana::conectados()
 void Ventana::cerrada(Enlace::Fin f)
 {
     const bool habia = bool(m_sesion), llame = habia && m_ultimo.size() && m_red->ultimaSaliente();
+    if (habia && f != Enlace::Fin::Usuario) m_quitado = {m_sesion->con(), m_sesion->raton(), m_sesion->teclado(), m_sesion->copias()};
+    else if (habia) m_quitado = {};
     m_sesion.reset();
     const auto *q = m_paraSesion ? m_yo->equipo(m_ultimo) : nullptr;
     if (f == Enlace::Fin::Cortado && llame) m_corte.start();

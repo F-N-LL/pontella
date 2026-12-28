@@ -33,10 +33,15 @@ static QByteArray pulsa(quint16 c, bool si)
 }
 static qint16 corto(int v) { return qint16(std::clamp(v, -32000, 32000)); }
 
-Sesion::Sesion(Red *red, const Piezas &p, QObject *padre) : QObject(padre), m_red(red), m_enlace(red->enlace()), m_piezas(p), m_papel(m_enlace->papel()), m_modo(m_enlace->modo())
+Sesion::Sesion(Red *red, const Piezas &p, QObject *padre) : QObject(padre), m_red(red), m_enlace(red->enlace()), m_piezas(p), m_papel(m_enlace->papel()), m_con(m_enlace->otro().huella), m_modo(m_enlace->modo())
 {
     connect(m_enlace, &Enlace::datos, this, &Sesion::datos);
     connect(red, &Red::canal, this, &Sesion::tomar);
+    if (p.portapapeles) {
+        m_archivos = std::make_unique<Archivos>(p.recibidos);
+        m_archivos->vez = [this] { return m_portapapeles ? m_portapapeles->cambios() : 0; };
+        connect(m_archivos.get(), &Archivos::listos, this, [this](const QStringList &l) { if (m_portapapeles) m_portapapeles->ponerArchivos(l); });
+    }
     m_propio.setSingleShot(true);
     connect(&m_propio, &QTimer::timeout, this, &Sesion::reglas);
     if (m_papel == Papel::Prestar) QMetaObject::invokeMethod(this, [this] { prestar(); }, Qt::QueuedConnection); // con las señales ya conectadas
@@ -50,7 +55,7 @@ Sesion::~Sesion()
 #endif
     if (m_captura) m_captura->terminar();
     for (auto &c : m_video) delete c;
-    for (auto *c : {&m_son, &m_cam, &m_copias}) delete *c;
+    for (auto *c : {&m_son, &m_cam, &m_copias, &m_arch}) delete *c;
     qDeleteAll(m_pantallas);
     if (m_destino) m_destino->cerrar();
     if (m_piezas.wifiRapido && m_papel == Papel::Usar) wifi(false);
@@ -283,7 +288,7 @@ void Sesion::abrirCanales()
     for (int i = 0; i < m_mons.size(); ++i) abrirCanal("video", i);
     abrirCanal("sonido", 0);
     abrirCanal("camara", 0);
-    if (m_piezas.portapapeles) abrirCanal("portapapeles", 0);
+    if (m_piezas.portapapeles) for (const char *t : {"portapapeles", "archivos"}) abrirCanal(t, 0);
 }
 
 void Sesion::abrirCanal(const QString &tipo, int n)
@@ -296,7 +301,7 @@ void Sesion::tomar(Canal *c)
 {
     const QString t = c->tipo();
     const int n = c->numero();
-    QPointer<Canal> *sitio = t == "video" && n >= 0 && n < m_mons.size() ? &m_video[n] : t == "sonido" ? &m_son : t == "camara" ? &m_cam : t == "portapapeles" && m_piezas.portapapeles ? &m_copias : nullptr;
+    QPointer<Canal> *sitio = t == "video" && n >= 0 && n < m_mons.size() ? &m_video[n] : t == "sonido" ? &m_son : t == "camara" ? &m_cam : t == "portapapeles" && m_piezas.portapapeles ? &m_copias : t == "archivos" && m_archivos ? &m_arch : nullptr;
     if (m_fin || m_mons.isEmpty() || !sitio) { c->deleteLater(); return; }
     if (auto *antes = sitio->data()) { antes->disconnect(this); antes->deleteLater(); }
     c->setParent(this);
@@ -308,11 +313,13 @@ void Sesion::tomar(Canal *c)
         if (t == "video") { if (m_destino) m_destino->parar(n); }
         else if (t == "sonido" && m_microfono) { m_microfono->abrir(false); m_micOn = false; Q_EMIT cambia(); }
         else if (t == "camara" && m_camara) { m_camara->encender(false); m_camOn = false; Q_EMIT cambia(); }
+        else if (t == "archivos") m_archivos->canal(nullptr);
         if (mio) QTimer::singleShot(t == "video" ? 400 : 1500, this, [this, sitio, t, n] { if (!*sitio) abrirCanal(t, n); });
     });
     if (t == "video") tomarVideo(c);
     else if (t == "sonido") tomarSonido(c);
     else if (t == "camara") tomarCamara(c);
+    else if (t == "archivos") tomarArchivos(c);
     else tomarCopias(c);
 }
 
@@ -348,14 +355,39 @@ void Sesion::tomarCopias(Canal *c)
 {
     if (!m_portapapeles) {
         m_portapapeles = std::make_unique<Portapapeles>(m_destino ? m_destino->copias() : m_captura ? m_captura->copias() : nullptr);
-        connect(m_portapapeles.get(), &Portapapeles::copiado, this, [this](const QByteArray &d) { if (m_copias) m_copias->enviar('p', d); });
+        connect(m_portapapeles.get(), &Portapapeles::copiado, this, [this](const QByteArray &d) { if (m_copias && m_compartir && m_compartirAlli) m_copias->enviar('p', d); });
+        connect(m_portapapeles.get(), &Portapapeles::archivos, this, [this](const QStringList &l) { if (m_compartir && m_compartirAlli) m_archivos->ofrecer(l); else m_archivos->olvidar(); });
+        connect(m_portapapeles.get(), &Portapapeles::otraCosa, m_archivos.get(), &Archivos::olvidar);
+        m_portapapeles->callar(!m_compartir);
     }
-    connect(c, &Canal::mensaje, this, [this](char t, const QByteArray &d) { if (t == 'p') m_portapapeles->recibir(d); });
+    connect(c, &Canal::mensaje, this, [this](char t, const QByteArray &d) {
+        if (t == 'p' && m_compartir) m_portapapeles->recibir(d);
+        if (t == 't' && !d.isEmpty()) { m_compartirAlli = d[0]; Q_EMIT cambia(); }
+    });
     // Al conectar vale lo que ya estuviera copiado en quien presta
-    const auto listo = [this] { if (m_papel == Papel::Prestar) m_portapapeles->reenviar(); };
+    const auto listo = [this, c] {
+        c->enviar('t', QByteArray(1, m_compartir));
+        if (m_papel == Papel::Prestar) m_portapapeles->reenviar();
+    };
     connect(c, &Canal::listo, this, listo);
     c->empezar();
     if (m_enlace->entrante()) listo();
+}
+
+void Sesion::tomarArchivos(Canal *c)
+{
+    m_archivos->canal(c, m_enlace->entrante());
+    c->empezar();
+}
+
+void Sesion::compartir(bool copias)
+{
+    if (copias == m_compartir || !m_archivos) return;
+    m_compartir = copias;
+    if (m_portapapeles) m_portapapeles->callar(!copias);
+    if (m_copias) m_copias->enviar('t', QByteArray(1, copias));
+    m_archivos->abrir(copias);
+    Q_EMIT cambia();
 }
 
 // El ahorro del wifi añade hasta 100 ms de retardo. Lo cambia un programita con permiso solo para eso (../instalar-sistema.sh).
