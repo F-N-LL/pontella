@@ -38,7 +38,7 @@ Windows and Linux, in any combination. No account, no cloud, no cables.
 It works both ways, and any supported system can play either part.
 
 > [!NOTE]
-> Pontella is in active development. It has been tested mostly on virtual machines, and there are no published downloads yet: for now you [build the packages yourself](docs/building.md).
+> Pontella is in active development. It has been tested mostly on virtual machines.
 
 ## Features
 
@@ -107,7 +107,7 @@ Developed on Arch Linux with Plasma 6, Ubuntu 24.04 and 26.04 with GNOME, and Wi
 
 ## Install
 
-Install Pontella on **both** computers. Until there are downloads, [build the package](docs/building.md#packages) for your system first.
+Install Pontella on **both** computers. Get the file for your system from the [latest release](https://github.com/paell0/pontella/releases/latest), or [build it yourself](docs/building.md#packages). Use the same version on both.
 
 **Windows**: run `Pontella-<version>-instalador.exe`. It is not signed yet, so SmartScreen will warn you.
 

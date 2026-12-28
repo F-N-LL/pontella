@@ -38,7 +38,7 @@ Windows y Linux, en cualquier combinación. Sin cuentas, sin nube y sin cables.
 Funciona en los dos sentidos, y cualquier sistema compatible puede hacer cualquiera de los dos papeles.
 
 > [!NOTE]
-> Pontella está en desarrollo. Se ha probado sobre todo en máquinas virtuales y todavía no hay descargas publicadas: de momento, los paquetes [los haces tú](app/instaladores/LEEME.md).
+> Pontella está en desarrollo. Se ha probado sobre todo en máquinas virtuales.
 
 ## Qué hace
 
@@ -107,7 +107,7 @@ Se desarrolla en Arch Linux con Plasma 6, Ubuntu 24.04 y 26.04 con GNOME, y Wind
 
 ## Instalar
 
-Instala Pontella en **los dos** equipos. Mientras no haya descargas, antes hay que [hacer el paquete](app/instaladores/LEEME.md) de tu sistema.
+Instala Pontella en **los dos** equipos. Baja el archivo de tu sistema de la [última versión](https://github.com/paell0/pontella/releases/latest) o [hazlo tú](app/instaladores/LEEME.md). Usa la misma versión en los dos.
 
 **Windows**: ejecuta `Pontella-<versión>-instalador.exe`. Todavía no va firmado, así que SmartScreen avisará.
 
