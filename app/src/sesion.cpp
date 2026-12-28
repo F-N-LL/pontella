@@ -266,7 +266,7 @@ void Sesion::tomarCopias(Canal *c)
 void Sesion::wifi(bool rapido)
 {
 #ifdef Q_OS_LINUX
-    for (const char *p : {"/usr/local/bin/puente-wifi", "/usr/local/bin/tahoe-wifi"})
+    for (const char *p : {"/usr/lib/puente/puente-wifi", "/usr/local/bin/puente-wifi", "/usr/local/bin/tahoe-wifi"})
         if (QFile::exists(p)) { QProcess::startDetached(p, {rapido ? "rapido" : "normal"}); return; }
 #else
     Q_UNUSED(rapido);

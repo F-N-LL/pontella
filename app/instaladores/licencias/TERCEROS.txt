@@ -1,0 +1,10 @@
+Puente incluye, sin cambios, estas bibliotecas / Puente includes these unmodified libraries:
+
+Qt 6           LGPL-3.0            https://download.qt.io/official_releases/qt/
+FFmpeg         LGPL-3.0 (FFmpeg.txt)  https://ffmpeg.org/download.html
+OpenSSL 3      Apache-2.0          https://github.com/openssl/openssl/releases
+Virtual Display Driver  MIT        https://github.com/VirtualDrivers/Virtual-Display-Driver
+Visual C++     Microsoft Visual C++ Redistributable
+
+Son archivos DLL aparte: se pueden sustituir por otras versiones compatibles.
+They are separate DLL files and can be replaced with other compatible versions.

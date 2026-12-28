@@ -47,6 +47,13 @@ wl_surface *superficie(QWindow *w)
 #endif
 }
 
+// El del paquete o el de instalar-sistema.sh
+QString dosCtrl()
+{
+    for (const char *p : {"/usr/lib/puente/puente-dosctrl", "/usr/local/bin/puente-dosctrl"}) if (QFile::exists(p)) return p;
+    return {};
+}
+
 class CapturaWl : public Captura
 {
 public:
@@ -92,7 +99,7 @@ public:
             // Al volver, las mismas teclas llegan por los dos caminos
             if (!m_alla && m_cambio.elapsed() > 500) cambiar(true);
         });
-        if (avisaDosCtrl()) m_ctrl.start("/usr/local/bin/puente-dosctrl", QStringList());
+        if (avisaDosCtrl()) m_ctrl.start(dosCtrl(), QStringList());
         return true;
     }
     void terminar() override
@@ -319,6 +326,6 @@ void soltarCuadro(wl_callback *c)
     wl_callback_destroy(c);
 }
 
-bool Captura::avisaDosCtrl() { return QFile::exists("/usr/local/bin/puente-dosctrl"); }
+bool Captura::avisaDosCtrl() { return !dosCtrl().isEmpty(); }
 bool Captura::hay() { return pantallaWl(); }
 std::unique_ptr<Captura> Captura::crear() { return std::make_unique<CapturaWl>(); }

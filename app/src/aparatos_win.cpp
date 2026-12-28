@@ -1,5 +1,6 @@
 // Altavoces, micrófono (WASAPI) y cámara (Media Foundation) de Windows
 #include "aparatos.h"
+#include "sonido_win.h"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QPointer>
@@ -34,82 +35,13 @@ extern "C" {
 using Microsoft::WRL::ComPtr;
 
 namespace {
-struct Com { // cada hilo, el suyo
-    const HRESULT r = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    ~Com() { if (SUCCEEDED(r)) CoUninitialize(); }
-};
-QString texto(LPCWSTR t) { return QString::fromWCharArray(t); }
-
-QString porDefecto(EDataFlow que, ERole papel, ComPtr<IMMDevice> *cual = nullptr)
-{
-    static const QString otro = qEnvironmentVariable("PUENTE_MICRO"); // para las pruebas: su identificador
-    ComPtr<IMMDeviceEnumerator> e;
-    ComPtr<IMMDevice> d;
-    LPWSTR id = nullptr;
-    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&e)))
-        || FAILED(que == eCapture && !otro.isEmpty() ? e->GetDevice(reinterpret_cast<LPCWSTR>(otro.utf16()), &d) : e->GetDefaultAudioEndpoint(que, papel, &d)) || FAILED(d->GetId(&id))) return {};
-    const QString s = texto(id);
-    CoTaskMemFree(id);
-    if (cual) *cual = d;
-    return s;
-}
-
-// Lo común de los dos sentidos: abre el aparato por defecto y llama a «tanda» cada vez que Windows pide o da sonido.
-// Si se cambia de aparato (se enchufan unos cascos), empieza de nuevo con el otro.
-void bucleSonido(const std::atomic<bool> &fin, bool micro, WORD canales, bool flotante, const std::function<bool(IUnknown *, UINT32)> &tanda, const std::function<bool(IAudioClient *)> &abierto, const std::function<void()> &aparte = {})
-{
-    const Com com;
-    DWORD tarea = 0;
-    HANDLE prisa = AvSetMmThreadCharacteristicsW(L"Pro Audio", &tarea);
-    HANDLE toca = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    while (!fin) {
-        [&] {
-            ComPtr<IMMDevice> d;
-            ComPtr<IAudioClient> c;
-            const QString id = porDefecto(micro ? eCapture : eRender, micro ? eCommunications : eConsole, &d);
-            if (id.isEmpty() || FAILED(d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &c))) return;
-            if (micro) { // como en una llamada: Windows quita el eco y el ruido
-                ComPtr<IAudioClient2> c2;
-                AudioClientProperties p{};
-                p.cbSize = sizeof p;
-                p.eCategory = AudioCategory_Communications;
-                if (SUCCEEDED(c.As(&c2))) c2->SetClientProperties(&p);
-            }
-            WAVEFORMATEX f{};
-            f.wFormatTag = WORD(flotante ? WAVE_FORMAT_IEEE_FLOAT : WAVE_FORMAT_PCM);
-            f.nChannels = canales;
-            f.nSamplesPerSec = 48000;
-            f.wBitsPerSample = flotante ? 32 : 16;
-            f.nBlockAlign = WORD(canales * f.wBitsPerSample / 8);
-            f.nAvgBytesPerSec = f.nBlockAlign * 48000;
-            UINT32 tam = 0;
-            ComPtr<IUnknown> s;
-            if (FAILED(c->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 0, 0, &f, nullptr))
-                || FAILED(c->GetBufferSize(&tam)) || FAILED(c->SetEventHandle(toca)) || FAILED(c->GetService(micro ? __uuidof(IAudioCaptureClient) : __uuidof(IAudioRenderClient), &s))) return;
-            if (!abierto(c.Get())) return;
-            if (FAILED(c->Start())) return;
-            for (int vueltas = 1; !fin; ++vueltas) {
-                if (WaitForSingleObject(toca, 500) == WAIT_TIMEOUT && micro) continue;
-                UINT32 lleno = 0;
-                if (FAILED(c->GetCurrentPadding(&lleno)) || !tanda(s.Get(), micro ? 0 : tam - lleno)) break;
-                if (vueltas % 100 == 0 && porDefecto(micro ? eCapture : eRender, micro ? eCommunications : eConsole) != id) break;
-            }
-            c->Stop();
-        }();
-        if (aparte) aparte();
-        for (int i = 0; i < 5 && !fin; ++i) Sleep(100);
-    }
-    CloseHandle(toca);
-    if (prisa) AvRevertMmThreadCharacteristics(prisa);
-}
-
 class AltavocesWin : public Altavoces
 {
 public:
     AltavocesWin()
     {
         m_hilo = std::thread([this] {
-            bucleSonido(m_fin, false, 2, true, [this](IUnknown *s, UINT32 n) {
+            bucleSonido(m_fin, ModoSonido::Suena, [](auto *d) { return porDefecto(eRender, eConsole, d); }, 2, true, [this](IUnknown *s, UINT32 n) {
                 auto *r = static_cast<IAudioRenderClient *>(s);
                 BYTE *b = nullptr;
                 if (!n) return true;
@@ -237,7 +169,7 @@ public:
                 junto.append(b, n);
                 for (; junto.size() >= 1920; junto.remove(0, 1920)) QMetaObject::invokeMethod(this, [this, t = junto.left(1920)] { if (m_hilo.joinable()) Q_EMIT trozo(t); }, Qt::QueuedConnection);
             };
-            bucleSonido(m_fin, true, 1, false, [&](IUnknown *s, UINT32) {
+            bucleSonido(m_fin, ModoSonido::Micro, [](auto *d) { return porDefecto(eCapture, eCommunications, d); }, 1, false, [&](IUnknown *s, UINT32) {
                 auto *r = static_cast<IAudioCaptureClient *>(s);
                 for (;;) {
                     BYTE *b;
@@ -509,5 +441,3 @@ QList<Camara::Una> Camara::lista()
     if (SUCCEEDED(c)) CoUninitialize();
     return l;
 }
-std::unique_ptr<SonidoVirtual> SonidoVirtual::crear(const QString &) { return nullptr; }
-std::unique_ptr<CamaraVirtual> CamaraVirtual::crear(const QString &) { return nullptr; }

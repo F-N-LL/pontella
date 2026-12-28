@@ -26,7 +26,7 @@ static int puente(QApplication &a)
         QTextStream dice(stdout);
         dice << "cifrado: " << (QSslSocket::supportsSsl() ? QSslSocket::activeBackend() + ", " + QSslSocket::sslLibraryVersionString() : QString("no")) << "\nprestar monitores: " << (Captura::hay() ? "sí" : "no");
         const bool usa = Destino::hay();
-        dice << "\nusar los de otro: " << (!usa ? "no" : Destino::crear(yo.carpeta())->permiso() ? "sí" : "falta el permiso de KDE: hay que instalarlo con instalar.sh") << Qt::endl;
+        dice << "\nusar los de otro: " << (!usa ? "no" : Destino::crear(yo.carpeta())->permiso() ? "sí" : "falta el permiso del sistema: hay que instalarlo, no solo abrirlo") << Qt::endl;
         return 0;
     }
     QString error;

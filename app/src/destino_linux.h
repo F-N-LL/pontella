@@ -1,14 +1,11 @@
 #pragma once
 // Lo común de los escritorios de Linux
 #include "destino.h"
+#include "sitios.h"
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusReply>
 #include <QDBusUnixFileDescriptor>
-#include <QFile>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSaveFile>
 
 #ifdef PUENTE_KDE
 bool hayKwin();
@@ -39,23 +36,4 @@ struct Despierto {
     ~Despierto() { if (n) pantalla().call(QDBus::NoBlock, "UnInhibit", n); }
     static std::shared_ptr<void> mantener() { return std::make_shared<Despierto>(); }
     static QDBusInterface &pantalla() { static QDBusInterface i("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver"); return i; }
-};
-
-// Dónde puso el usuario cada pantalla, para cada juego de monitores del otro equipo
-class Sitios
-{
-public:
-    explicit Sitios(const QString &carpeta) : m_f(carpeta + "/sitio.json") {}
-    static QString firma(const QList<Monitor> &l) { QString f; for (const auto &m : l) f += QStringLiteral("%1x%2,%3,%4;").arg(m.w).arg(m.h).arg(m.x).arg(m.y); return f; }
-    QJsonObject de(const QString &firma) const { return todos()[firma].toObject(); }
-    void guardar(const QString &firma, const QJsonObject &o) const
-    {
-        auto t = todos();
-        t[firma] = o;
-        QSaveFile w(m_f);
-        if (w.open(QIODevice::WriteOnly)) { w.write(QJsonDocument(t).toJson()); w.commit(); }
-    }
-private:
-    QJsonObject todos() const { QFile f(m_f); return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject(); }
-    const QString m_f;
 };

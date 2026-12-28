@@ -33,6 +33,14 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "teclas_win.h"
+#include "video_win.h"
+#include "aparatos.h"
+#include "camara_win.h"
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <wrl/client.h>
 #endif
 extern "C" {
 #include <libavutil/frame.h>
@@ -680,10 +688,134 @@ private Q_SLOTS:
         QVERIFY(q[0] == 200 && q[4] == 100 && q[16] == 100);
         for (const auto &f : {QPoint(3, 2), QPoint(4, 3), QPoint(-1, -1), QPoint(90, -90)}) en(f.x(), f.y());
     }
+#endif
+#ifdef Q_OS_WIN
+    void teclasWin()
+    {
+        // Lo que Windows cuenta de cada tecla y lo que hay que decirle para pulsarla son la misma
+        QSet<quint16> todas;
+        for (quint16 c = 1; c < 250; ++c) {
+            const auto t = deEvdev(c);
+            if (!t.vk && !t.scan) continue;
+            todas << c;
+            QCOMPARE(aEvdev(t.vk, t.scan, t.ext), c);
+        }
+        for (const quint16 c : {1, 16, 28, 29, 39, 42, 54, 57, 58, 69, 70, 86, 88, 96, 97, 98, 99, 100, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 113, 114, 115, 119, 125, 126, 127, 163, 164, 165}) QVERIFY2(todas.contains(c), qPrintable(QString::number(c)));
+    }
+    void camaraVirtualWin_data()
+    {
+        QTest::addColumn<bool>("yuy2");
+        QTest::newRow("NV12") << false;
+        QTest::newRow("YUY2") << true;
+    }
+    void camaraVirtualWin()
+    {
+        // La misma DLL que carga Windows, leída directamente: ni se registra ni aparece ninguna cámara
+        QFETCH(bool, yuy2);
+        using Microsoft::WRL::ComPtr;
+        const HMODULE m = LoadLibraryW(L"puente-camara.dll");
+        QVERIFY(m);
+        const auto dame = reinterpret_cast<HRESULT(STDAPICALLTYPE *)(REFCLSID, REFIID, LPVOID *)>(GetProcAddress(m, "DllGetClassObject"));
+        QVERIFY(dame);
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        QVERIFY(SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE)));
+        qputenv("PUENTE_CAMARA", "prueba");
+        const auto cam = CamaraVirtual::crear({});
+        QVERIFY(cam && cam->abrir());
+        QSignalSpy falta(cam.get(), &CamaraVirtual::hacefalta);
+        QTest::qWait(700);
+        QVERIFY(falta.isEmpty() && !cam->enUso());
+        for (int vez = 0; vez < 2; ++vez) {
+            ComPtr<IClassFactory> f;
+            ComPtr<IMFActivate> a;
+            ComPtr<IMFMediaSource> s;
+            ComPtr<IMFSourceReader> r;
+            ComPtr<IMFMediaType> t;
+            QVERIFY(SUCCEEDED(dame(ClsidCamara, IID_PPV_ARGS(&f))) && SUCCEEDED(f->CreateInstance(nullptr, IID_PPV_ARGS(&a))) && SUCCEEDED(a->ActivateObject(IID_PPV_ARGS(&s))));
+            QCOMPARE(MFCreateSourceReaderFromMediaSource(s.Get(), nullptr, &r), S_OK);
+            QCOMPARE(r->GetNativeMediaType(0, yuy2, &t), S_OK);
+            QCOMPARE(r->SetCurrentMediaType(0, nullptr, t.Get()), S_OK);
+            std::atomic<bool> fin = false;
+            std::atomic<int> van = 0, luz = -1, color = -1;
+            std::thread lee([&] {
+                while (!fin) {
+                    DWORD q = 0;
+                    LONGLONG h = 0;
+                    ComPtr<IMFSample> x;
+                    ComPtr<IMFMediaBuffer> b;
+                    BYTE *p = nullptr;
+                    DWORD n = 0;
+                    if (FAILED(r->ReadSample(0, 0, nullptr, &q, &h, &x))) break;
+                    if (!x || FAILED(x->ConvertToContiguousBuffer(&b)) || FAILED(b->Lock(&p, nullptr, &n))) continue;
+                    if (n == DWORD(1280 * 720 * (yuy2 ? 4 : 3) / 2)) { luz = yuy2 ? p[(300 * 1280 + 640) * 2] : p[300 * 1280 + 640]; color = yuy2 ? p[(300 * 1280 + 640) * 2 + 1] : p[1280 * 720 + 150 * 1280 + 640]; ++van; }
+                    b->Unlock();
+                }
+            });
+            const auto cierra = qScopeGuard([&] { fin = true; if (lee.joinable()) lee.join(); });
+            QTRY_VERIFY_WITH_TIMEOUT(cam->enUso() && van > 0, 5000);
+            QCOMPARE(int(luz), 16); // sin nada que enseñar, negro
+            Compresor c(1280, 720, 30, 6000000, "libopenh264"); // el de Windows usa las mismas colas de trabajo que el lector, y lo para
+            QVERIFY(c.vale());
+            const std::vector<uint8_t> y(1280 * 720, 180), uv(1280 * 360, 90);
+            const int antes = van;
+            QElapsedTimer reloj;
+            reloj.start();
+            for (int i = 0; i < 40; ++i) { for (const auto &z : c.entra(y.data(), 1280, uv.data(), 1280, i == 0)) cam->imagen(z.datos); QTest::qWait(25); }
+            QTRY_VERIFY(qAbs(luz - 180) < 4 && qAbs(color - 90) < 4);
+            qInfo("%.0f imágenes por segundo", (van - antes) * 1000. / double(reloj.elapsed()));
+            fin = true;
+            lee.join();
+            QCOMPARE(falta.size(), vez * 2 + 1);
+            r.Reset();
+            s->Shutdown();
+            QTRY_VERIFY_WITH_TIMEOUT(!cam->enUso(), 3500);
+            QCOMPARE(falta.size(), vez * 2 + 2);
+        }
+        qunsetenv("PUENTE_CAMARA");
+        MFShutdown();
+    }
+    void capturaWin()
+    {
+        // Lo que se ve de verdad en el primer monitor sin girar: se comprime y se mide, sin guardarlo
+        DISPLAY_DEVICEW d{};
+        d.cb = sizeof d;
+        QString n;
+        QSize t;
+        for (DWORD i = 0; n.isEmpty() && EnumDisplayDevicesW(nullptr, i, &d, 0); ++i) {
+            DEVMODEW m{};
+            m.dmSize = sizeof m;
+            if ((d.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) && EnumDisplaySettingsExW(d.DeviceName, ENUM_CURRENT_SETTINGS, &m, 0) && m.dmDisplayOrientation == DMDO_DEFAULT) { n = QString::fromWCharArray(d.DeviceName); t = QSize(int(m.dmPelsWidth), int(m.dmPelsHeight)); }
+        }
+        if (n.isEmpty()) QSKIP("sin monitor");
+        VideoWin v(n, t);
+        int completas = 0, otras = 0, malas = 0, vistas = 0;
+        Descompresor x(false);
+        connect(&v, &VideoWin::paquete, this, [&](bool c, const QByteArray &h) {
+            ++(c ? completas : otras);
+            bool error;
+            if (const auto *a = x.entra(h, &error)) { ++vistas; QCOMPARE(QSize(a->width, a->height), t); }
+            malas += error;
+        });
+        v.ver(true);
+        for (int i = 0; i < 100 && !completas; ++i) QTest::qWait(50);
+        if (!completas) QSKIP("Windows no deja copiar la pantalla ahora");
+        const int antes = completas;
+        v.ver(true); // lo que se pide al perderse algo
+        QTRY_VERIFY_WITH_TIMEOUT(completas > antes, 3000);
+        QTest::qWait(1000);
+        v.pausar(true);
+        QTest::qWait(200);
+        const int van = completas + otras;
+        QTest::qWait(500);
+        QCOMPARE(completas + otras, van);
+        QVERIFY(!malas && vistas);
+        qInfo("%dx%d: %d completas y %d parciales", t.width(), t.height(), completas, otras);
+    }
+#endif
     void comprimePantalla_data()
     {
         QTest::addColumn<QString>("cual");
-        for (const char *n : {"", "h264_vaapi", "libx264"}) QTest::newRow(*n ? n : "el que toque") << QString(n);
+        for (const char *n : {"", "h264_vaapi", "libx264", "h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "libopenh264"}) QTest::newRow(*n ? n : "el que toque") << QString(n);
     }
     void comprimePantalla()
     {
@@ -714,7 +846,6 @@ private Q_SLOTS:
         }
         qInfo("%s: %.1f ms por imagen, la peor %.1f, %lld KB de media", qPrintable(x.nombre()), total / 40e6, peor / 1e6, (long long)bytes / 40960);
     }
-#endif
     void monitoresAjenos()
     {
         const QList<Monitor> l{{0, 0, 1920, 1080}, {-1080, -200, 1080, 1920}};

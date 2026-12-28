@@ -1,5 +1,5 @@
 #include "captura.h"
-#include <QHash>
+#include "teclas_win.h"
 #include <QMutex>
 #include <QSet>
 #include <QTimer>
@@ -10,18 +10,6 @@
 #include <windows.h>
 
 namespace {
-// De la posición física de la tecla a evdev: la distribución (la ñ, los acentos) la pone el otro equipo
-quint16 aEvdev(DWORD vk, DWORD scan, bool ext)
-{
-    static const QHash<DWORD, quint16> porVk{{0x13, 119}, {0x90, 69}, {0x2C, 99}, {0xAD, 113}, {0xAE, 114}, {0xAF, 115}, {0xB0, 163}, {0xB1, 165}, {0xB2, 166}, {0xB3, 164}};
-    static const QHash<DWORD, quint16> extra{{0x1C, 96}, {0x1D, 97}, {0x35, 98}, {0x37, 99}, {0x38, 100}, {0x47, 102}, {0x48, 103}, {0x49, 104}, {0x4B, 105}, {0x4D, 106}, {0x4F, 107},
-        {0x50, 108}, {0x51, 109}, {0x52, 110}, {0x53, 111}, {0x5B, 125}, {0x5C, 126}, {0x5D, 127}, {0x36, 54}, {0x45, 69}, {0x46, 119},
-        {0x10, 165}, {0x19, 163}, {0x20, 113}, {0x21, 140}, {0x22, 164}, {0x24, 166}, {0x2E, 114}, {0x30, 115}};
-    if (const auto c = porVk.value(vk)) return c;
-    if (ext) return extra.value(scan);
-    return scan >= 1 && scan <= 0x58 ? quint16(scan) : 0;
-}
-
 class CapturaWin;
 CapturaWin *g_yo = nullptr; // los ganchos de Windows no llevan datos propios
 

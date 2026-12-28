@@ -159,6 +159,7 @@ constexpr int An = 1280, Al = 720;
 // PipeWire solo mira qué es el dispositivo cuando aparece: se le anuncia otra vez para que ofrezca (o retire) la cámara
 void anunciar(const QString &ruta)
 {
+    if (const QString p = "/usr/lib/puente/puente-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; } // con el paquete, lo hace él
     const auto decir = [f = "/sys/devices/virtual/video4linux/" + QFileInfo(ruta).fileName() + "/uevent"](const char *que) {
         QFile u(f);
         if (!u.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || u.write(que) < 0) qWarning("cámara: no se puede anunciar a PipeWire");

@@ -95,7 +95,7 @@ class Compresor
 {
 public:
     Compresor(int w, int h, int porSegundo, int bits, const QString &solo = {}); // «solo»: ese y no otro, para las pruebas
-    struct Pantalla {}; // para una pantalla: sin tope de caudal, y con la gráfica si se puede (VAAPI)
+    struct Pantalla {}; // para una pantalla: sin tope de caudal, y con la gráfica si se puede
     Compresor(int w, int h, Pantalla, const QString &solo = {});
     ~Compresor();
     bool vale() const;

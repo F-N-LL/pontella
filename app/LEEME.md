@@ -2,7 +2,7 @@
 
 Un solo programa en C++ y Qt 6 para Windows y Linux. Cada equipo puede **prestar** sus monitores, teclado, ratón, cámara y sonido, o **usar** los del otro. Sustituirá a `../arch` y `../windows` cuando los iguale; mientras, conviven.
 
-**Hecho:** identidad, búsqueda en la red, emparejado con código, y pantallas, teclado, ratón, sonido, micrófono, cámara y portapapeles. Prestan Windows, KDE y GNOME; usan KDE y GNOME. Probado en Windows 11, en Arch con Plasma 6 y en Ubuntu 24.04 y 26.04 con GNOME, siempre en Wayland. **Falta:** que Windows use, y los instaladores. El protocolo está en [PROTOCOLO.md](PROTOCOLO.md).
+**Hecho:** identidad, búsqueda en la red, emparejado con código, y pantallas, teclado, ratón, sonido, micrófono, cámara y portapapeles. Prestan y usan Windows, KDE y GNOME. Probado en Windows 11, en Arch con Plasma 6 y en Ubuntu 24.04 y 26.04 con GNOME, siempre en Wayland. Los instaladores están en [instaladores](instaladores/LEEME.md). El protocolo está en [PROTOCOLO.md](PROTOCOLO.md).
 
 | Archivo | Qué hace |
 |---|---|
@@ -14,7 +14,10 @@ Un solo programa en C++ y Qt 6 para Windows y Linux. Cada equipo puede **prestar
 | `src/captura*` | quien presta: teclado, ratón y lista de monitores (Windows y Wayland) |
 | `src/dosctrl.c` | `puente-dosctrl`: en Linux, avisa de los dos Ctrl a la vez para ir al otro equipo |
 | `src/pantalla.*` | quien presta: descomprime con FFmpeg y pinta con OpenGL, en un hilo por monitor |
-| `src/destino*` | quien usa: pantallas virtuales, vídeo, teclado y ratón (`_kwin` y `_gnome`) |
+| `src/destino*` | quien usa: pantallas virtuales, vídeo, teclado y ratón (`_kwin`, `_gnome` y `_win`) |
+| `src/servicio_win.*`, `src/virtuales_win.*` | Windows: `puente-pantallas`, el servicio que crea los monitores virtuales, y cómo se le piden |
+| `src/video_win.*` | Windows: copia lo que se ve en un monitor y lo comprime |
+| `src/camara_dll.cpp` | Windows 11: la cámara virtual, que carga el servicio de cámaras del sistema |
 | `src/video_linux.*` | GNOME: recibe la imagen por PipeWire, le dibuja el puntero y la comprime |
 | `src/aparatos*` | sonido y cámara: los de verdad (WASAPI y Media Foundation; PipeWire y V4L2) y los virtuales (PipeWire y v4l2loopback) |
 | `src/colchon.cpp`, `src/compresor.cpp` | colchón contra los tirones del sonido; cámara a H.264 |
@@ -25,6 +28,13 @@ Un solo programa en C++ y Qt 6 para Windows y Linux. Cada equipo puede **prestar
 La cámara y el micrófono solo se encienden mientras algún programa del otro equipo los usa, y la ventana lo dice. Si el micrófono no quita el eco por sí mismo, se usa el quitaecos de Windows o, en Linux, el de PipeWire. Los ajustes de la cámara van por D-Bus (`org.puente.Puente`, `/Camara`) con la interfaz del Puente anterior, y también con su nombre si está libre.
 
 En Wayland ningún programa puede quedarse con el teclado desde fuera: lo hacen las ventanas que tapan los monitores, que bloquean el puntero y piden al escritorio sus atajos. GNOME pregunta la primera vez y recuerda la respuesta. Para volver valen los dos Ctrl; para ir, también, si está `puente-dosctrl`, y si no, el botón de la ventana. Si las ventanas pierden el foco (se bloquea la sesión, sale un aviso), el mando vuelve solo.
+
+Windows usando los monitores de otro:
+- Los monitores los crea [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) mientras dura la sesión; si Puente falla, desaparecen.
+- Lo que suena se manda al otro equipo y aquí se silencia; al acabar vuelve como estaba.
+- El micrófono necesita [VB-CABLE](https://vb-audio.com/Cable/), que no va incluido: los programas han de elegir «CABLE Output», y la salida de Windows no puede ser la de VB-CABLE.
+- La cámara virtual necesita Windows 11.
+- El teclado y el ratón no llegan a las ventanas de administrador ni a la pantalla de bloqueo.
 
 ## Compilar
 - Linux (Qt 6.4 o posterior, OpenSSL 3 y FFmpeg; para KDE, también KPipeWire, KGuiAddons y plasma-wayland-protocols; además PipeWire y libswscale. En Ubuntu: `sudo apt install build-essential cmake ninja-build pkg-config qt6-base-dev qt6-base-private-dev libqt6opengl6-dev qt6-wayland libssl-dev libavcodec-dev libswscale-dev libpipewire-0.3-dev libwayland-dev wayland-protocols`): `./instalar.sh`, y una vez `sudo ./instalar-sistema.sh` (cámara virtual, wifi, los dos Ctrl y cortafuegos). O solo compilar con `cmake -B ~/.cache/puente-app -G Ninja && ninja -C ~/.cache/puente-app`

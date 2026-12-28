@@ -2,10 +2,8 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/opt.h>
-#ifdef Q_OS_LINUX
 #include <libavutil/hwcontext.h>
 #include <libswscale/swscale.h>
-#endif
 }
 
 struct Compresor::Dentro {
@@ -13,13 +11,9 @@ struct Compresor::Dentro {
     AVFrame *f = av_frame_alloc();
     AVPacket *p = av_packet_alloc();
     qint64 n = 0;
-#ifdef Q_OS_LINUX
     SwsContext *sws = nullptr;
-    AVBufferRef *grafica = nullptr;
+    AVBufferRef *grafica = nullptr; // solo VAAPI
     ~Dentro() { sws_freeContext(sws); av_buffer_unref(&grafica); avcodec_free_context(&c); av_frame_free(&f); av_packet_free(&p); }
-#else
-    ~Dentro() { avcodec_free_context(&c); av_frame_free(&f); av_packet_free(&p); }
-#endif
 };
 
 Compresor::Compresor(int w, int h, int porSegundo, int bits, const QString &solo) : d(new Dentro)
@@ -52,20 +46,24 @@ Compresor::Compresor(int w, int h, int porSegundo, int bits, const QString &solo
         return;
     }
 }
-#ifdef Q_OS_LINUX
 Compresor::Compresor(int w, int h, Pantalla, const QString &solo) : d(new Dentro)
 {
-    av_log_set_level(AV_LOG_FATAL); // que no haya VAAPI es normal, y libx264 lo cuenta todo
-    for (const char *n : {"h264_vaapi", "libx264", "libopenh264"}) {
+    av_log_set_level(AV_LOG_FATAL); // que no haya esa gráfica es normal, y libx264 lo cuenta todo
+    for (const char *n : {"h264_vaapi", "h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "libx264", "libopenh264"}) {
         const AVCodec *k = avcodec_find_encoder_by_name(n);
         if (!k || (!solo.isEmpty() && solo != QLatin1String(n))) continue;
-        const bool va = !qstrcmp(n, "h264_vaapi");
+#ifdef Q_OS_WIN
+        if (!qstrcmp(n, "h264_vaapi")) continue;
+#else
+        if (QByteArrayView(n).startsWith("h264_") && qstrcmp(n, "h264_vaapi")) continue;
+#endif
+        const bool va = !qstrcmp(n, "h264_vaapi"), otra = !va && QByteArrayView(n).startsWith("h264_");
         auto *c = avcodec_alloc_context3(k);
         c->width = w;
         c->height = h;
         c->time_base = {1, 120};
         c->framerate = {120, 1};
-        c->pix_fmt = va ? AV_PIX_FMT_VAAPI : AV_PIX_FMT_YUV420P;
+        c->pix_fmt = va ? AV_PIX_FMT_VAAPI : otra ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
         c->gop_size = 1200; // las completas se piden cuando hacen falta
         c->max_b_frames = 0;
         c->flags |= AV_CODEC_FLAG_LOW_DELAY;
@@ -91,7 +89,17 @@ Compresor::Compresor(int w, int h, Pantalla, const QString &solo) : d(new Dentro
             av_dict_set(&o, "preset", "ultrafast", 0);
             av_dict_set(&o, "crf", "20", 0);
             av_dict_set(&o, "forced-idr", "1", 0);
-        } else c->bit_rate = 25000000;
+        } else if (!qstrcmp(n, "h264_nvenc")) {
+            for (const auto &[k2, v] : {std::pair("preset", "p2"), {"tune", "ull"}, {"rc", "constqp"}, {"qp", "22"}, {"delay", "0"}, {"zerolatency", "1"}, {"forced-idr", "1"}}) av_dict_set(&o, k2, v, 0);
+        } else if (!qstrcmp(n, "h264_amf")) {
+            for (const auto &[k2, v] : {std::pair("usage", "ultralowlatency"), {"quality", "speed"}, {"rc", "cqp"}, {"qp_i", "22"}, {"qp_p", "22"}, {"forced_idr", "1"}}) av_dict_set(&o, k2, v, 0);
+        } else if (!qstrcmp(n, "h264_qsv")) {
+            c->global_quality = 22;
+            for (const auto &[k2, v] : {std::pair("preset", "veryfast"), {"async_depth", "1"}, {"forced_idr", "1"}, {"look_ahead", "0"}}) av_dict_set(&o, k2, v, 0);
+        } else {
+            c->bit_rate = 25000000;
+            if (otra) { av_dict_set(&o, "scenario", "display_remoting", 0); av_dict_set(&o, "rate_control", "ld_vbr", 0); av_dict_set(&o, "hw_encoding", "1", 0); }
+        }
         bien = bien && avcodec_open2(c, k, &o) >= 0;
         av_dict_free(&o);
         d->f->format = va ? AV_PIX_FMT_NV12 : c->pix_fmt;
@@ -119,7 +127,6 @@ QList<Compresor::Trozo> Compresor::entraBgrx(const uint8_t *p, int paso, bool co
     sws_scale(d->sws, &p, &paso, 0, d->f->height, d->f->data, d->f->linesize);
     return comprimir(completa || d->n == 1); // la 0 fue la de ensayo
 }
-#endif
 Compresor::~Compresor() = default;
 bool Compresor::vale() const { return d->c; }
 QString Compresor::nombre() const { return d->c ? QString::fromLatin1(d->c->codec->name) : QString(); }
@@ -143,13 +150,11 @@ QList<Compresor::Trozo> Compresor::comprimir(bool completa)
 {
     QList<Trozo> l;
     AVFrame *f = d->f, *en = nullptr;
-#ifdef Q_OS_LINUX
     if (d->grafica) {
         en = av_frame_alloc();
         if (av_hwframe_get_buffer(d->c->hw_frames_ctx, en, 0) < 0 || av_hwframe_transfer_data(en, f, 0) < 0) { av_frame_free(&en); return l; }
         f = en;
     }
-#endif
     f->pts = d->n++;
     f->pict_type = completa ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
     const int r = avcodec_send_frame(d->c, f);
