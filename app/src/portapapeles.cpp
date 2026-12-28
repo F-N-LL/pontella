@@ -40,11 +40,12 @@ static QByteArray huella(const Portapapeles::Copia &c)
     return h.result();
 }
 
-Portapapeles::Portapapeles(QObject *padre) : QObject(padre)
+Portapapeles::Portapapeles(SistemaCopias *sistema, QObject *padre) : QObject(padre), m_aparte(sistema), m_sistema(sistema)
 {
     m_espera.setSingleShot(true);
     m_espera.setInterval(120); // algunos programas lo cambian varias veces seguidas
     connect(&m_espera, &QTimer::timeout, this, &Portapapeles::leer);
+    if (sistema) { connect(sistema, &SistemaCopias::cambia, this, [this] { m_espera.start(); }); return; }
 #ifdef PUENTE_KDE
     connect(KSystemClipboard::instance(), &KSystemClipboard::changed, this, [this](QClipboard::Mode m) { if (m == QClipboard::Clipboard) m_espera.start(); });
 #else
@@ -148,7 +149,12 @@ std::unique_ptr<QMimeData> Portapapeles::aMime(const Copia &c, const QStringList
 
 void Portapapeles::leer()
 {
-    const auto *m = mirar();
+    if (!m_aparte) { mandar(mirar()); return; }
+    if (m_sistema) m_sistema->leer([yo = QPointer<Portapapeles>(this)](const QMimeData *m) { if (yo) yo->mandar(m); });
+}
+
+void Portapapeles::mandar(const QMimeData *m)
+{
     if (!m || m->hasFormat(Marca)) return; // lo ha puesto Puente
     Copia c;
     c.secreto = m->data(SecretoKde) == "secret" || m->hasFormat(deWindows("ExcludeClipboardContentFromMonitorProcessing")) || m->hasFormat(deWindows("Clipboard Viewer Ignore"));
@@ -204,7 +210,7 @@ void Portapapeles::recibir(const QByteArray &d)
             auto m = aMime(c, rutas);
             if (!m) return;
             yo->m_ultimo = h;
-            poner(m.release());
+            if (!yo->m_aparte) poner(m.release()); else if (yo->m_sistema) yo->m_sistema->poner(std::move(m));
         }, Qt::QueuedConnection);
     });
 }

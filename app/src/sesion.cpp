@@ -245,7 +245,7 @@ void Sesion::tomarCamara(Canal *c)
 void Sesion::tomarCopias(Canal *c)
 {
     if (!m_portapapeles) {
-        m_portapapeles = std::make_unique<Portapapeles>();
+        m_portapapeles = std::make_unique<Portapapeles>(m_destino ? m_destino->copias() : nullptr);
         connect(m_portapapeles.get(), &Portapapeles::copiado, this, [this](const QByteArray &d) { if (m_copias) m_copias->enviar('p', d); });
     }
     connect(c, &Canal::mensaje, this, [this](char t, const QByteArray &d) { if (t == 'p') m_portapapeles->recibir(d); });

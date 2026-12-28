@@ -1,18 +1,11 @@
 // Pantallas virtuales, teclado y ratón en KDE Plasma (KWin en Wayland).
-// KWin solo da permiso al ejecutable que figura en su archivo .desktop (ver ../instalar-kde.sh)
-#include "destino.h"
+// KWin solo da permiso al ejecutable que figura en su archivo .desktop (ver ../instalar.sh)
+#include "destino_linux.h"
 #include "wayland-fake-input-client-protocol.h"
 #include "wayland-screencast-client-protocol.h"
 #include <PipeWireEncodedStream>
-#include <QDBusConnection>
-#include <QDBusInterface>
-#include <QDBusReply>
-#include <QDBusUnixFileDescriptor>
-#include <QFile>
 #include <QGuiApplication>
-#include <QJsonDocument>
 #include <QProcess>
-#include <QSaveFile>
 #include <QScreen>
 #include <QTimer>
 #include <algorithm>
@@ -35,7 +28,7 @@ struct Virtual {
 class DestinoKwin : public Destino
 {
 public:
-    explicit DestinoKwin(const QString &carpeta) : m_carpeta(carpeta)
+    explicit DestinoKwin(const QString &carpeta) : m_sitios(carpeta)
     {
         m_colocar.setSingleShot(true);
         m_colocar.setInterval(700);
@@ -59,8 +52,7 @@ public:
             zkde_screencast_stream_unstable_v1_add_listener(p->flujo, &oye, p.get());
         }
         volcar();
-        QDBusInterface lg("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", QDBusConnection::systemBus());
-        if (const QDBusReply<QDBusUnixFileDescriptor> r = lg.call("Inhibit", "sleep:idle", "Puente", tr("Se están usando los monitores de otro equipo"), "block"); r.isValid()) m_despierto = r.value();
+        m_despierto = noDormir();
         m_aqui = m_porCentrar = false;
         m_intentos = 0;
         m_colocar.start();
@@ -167,8 +159,7 @@ private:
     }
 
     // --- colocación: como están en la mesa; las propias, a la izquierda. Si se recolocan en Ajustes, se recuerda.
-    QString firma() const { QString f; for (const auto &p : m_l) f += QStringLiteral("%1x%2,%3,%4;").arg(p->m.w).arg(p->m.h).arg(p->m.x).arg(p->m.y); return f; }
-    QJsonObject sitios() const { QFile f(m_carpeta + "/sitio.json"); return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject(); }
+    QString firma() const { QList<Monitor> l; for (const auto &p : m_l) l << p->m; return Sitios::firma(l); }
     void colocar()
     {
         if (m_l.empty()) return;
@@ -176,7 +167,7 @@ private:
         const QScreen *propia = nullptr;
         for (auto *s : QGuiApplication::screens()) { if (s->name().contains("Puente-")) ++hay; else if (!propia) propia = s; }
         if (hay < int(m_l.size())) { if (++m_intentos < 12) m_colocar.start(); return; }
-        const auto g = sitios()[firma()].toObject();
+        const auto g = m_sitios.de(firma());
         QStringList a;
         const auto poner = [&a](const QString &s, int x, int y, int prioridad) { a << QStringLiteral("output.%1.position.%2,%3").arg(s).arg(x).arg(y) << QStringLiteral("output.%1.priority.%2").arg(s).arg(prioridad); };
         if (!g.isEmpty()) {
@@ -205,13 +196,10 @@ private:
                 o[s["name"].toString()] = QJsonObject{{"x", s["pos"].toObject()["x"]}, {"y", s["pos"].toObject()["y"]}, {"p", s["priority"]}};
         }
         if (o.size() < qsizetype(m_l.size()) + 1) return; // a medias: mejor lo de antes
-        auto t = sitios();
-        t[firma()] = o;
-        QSaveFile w(m_carpeta + "/sitio.json");
-        if (w.open(QIODevice::WriteOnly)) { w.write(QJsonDocument(t).toJson()); w.commit(); }
+        m_sitios.guardar(firma(), o);
     }
 
-    const QString m_carpeta;
+    const Sitios m_sitios;
     zkde_screencast_unstable_v1 *m_cast = nullptr;
     org_kde_kwin_fake_input *m_mano = nullptr;
     std::vector<std::unique_ptr<Virtual>> m_l;
@@ -223,5 +211,5 @@ private:
 };
 }
 
-bool Destino::hay() { return qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() && qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE"); }
-std::unique_ptr<Destino> Destino::crear(const QString &carpeta) { return std::make_unique<DestinoKwin>(carpeta); }
+bool hayKwin() { return qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() && qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE"); }
+std::unique_ptr<Destino> destinoKwin(const QString &carpeta) { return std::make_unique<DestinoKwin>(carpeta); }

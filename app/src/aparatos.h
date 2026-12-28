@@ -95,12 +95,16 @@ class Compresor
 {
 public:
     Compresor(int w, int h, int porSegundo, int bits, const QString &solo = {}); // «solo»: ese y no otro, para las pruebas
+    struct Pantalla {}; // para una pantalla: sin tope de caudal, y con la gráfica si se puede (VAAPI)
+    Compresor(int w, int h, Pantalla, const QString &solo = {});
     ~Compresor();
     bool vale() const;
     QString nombre() const;
     struct Trozo { bool completa; QByteArray datos; };
     QList<Trozo> entra(const uint8_t *y, int pasoY, const uint8_t *uv, int pasoUv, bool completa);
+    QList<Trozo> entraBgrx(const uint8_t *p, int paso, bool completa);
 private:
+    QList<Trozo> comprimir(bool completa);
     struct Dentro;
     std::unique_ptr<Dentro> d;
 };

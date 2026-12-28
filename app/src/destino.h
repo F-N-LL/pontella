@@ -1,9 +1,10 @@
 #pragma once
 // Lo que hace el equipo que USA los monitores del otro: crear pantallas virtuales, comprimirlas y mover su teclado y ratón.
-// Una versión por escritorio: destino_kwin.cpp (KDE).
+// Una versión por escritorio: destino_kwin.cpp (KDE) y destino_gnome.cpp.
 #include "monitor.h"
 #include <QObject>
 #include <memory>
+class SistemaCopias;
 
 class Destino : public QObject
 {
@@ -23,6 +24,7 @@ public:
     virtual void rueda(int v, int h) = 0;       // 120 por paso, como en Windows; arriba y derecha, positivo
     virtual void tecla(quint16 evdev, bool si) = 0;
     virtual void mando(bool aqui) = 0;          // el teclado y el ratón del otro están aquí
+    virtual SistemaCopias *copias() { return nullptr; } // si el portapapeles va por su cuenta; vale hasta cerrar()
 Q_SIGNALS:
     void paquete(int n, bool completa, const QByteArray &h264);
     void perdido(const QString &porque);

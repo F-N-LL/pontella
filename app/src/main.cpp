@@ -22,11 +22,11 @@ static int puente(QApplication &a)
 
     Identidad yo(p.value(carpeta));
     if (p.isSet(comprobar)) {
-        QSslSocket::setActiveBackend("openssl");
+        if (QSslSocket::activeBackend() != "openssl") QSslSocket::setActiveBackend("openssl");
         QTextStream dice(stdout);
         dice << "cifrado: " << (QSslSocket::supportsSsl() ? QSslSocket::activeBackend() + ", " + QSslSocket::sslLibraryVersionString() : QString("no")) << "\nprestar monitores: " << (Captura::hay() ? "sí" : "no");
         const bool usa = Destino::hay();
-        dice << "\nusar los de otro: " << (!usa ? "no" : Destino::crear(yo.carpeta())->permiso() ? "sí" : "falta el permiso de KDE: hay que instalarlo con instalar-kde.sh") << Qt::endl;
+        dice << "\nusar los de otro: " << (!usa ? "no" : Destino::crear(yo.carpeta())->permiso() ? "sí" : "falta el permiso de KDE: hay que instalarlo con instalar.sh") << Qt::endl;
         return 0;
     }
     QString error;

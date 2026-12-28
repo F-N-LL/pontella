@@ -208,7 +208,14 @@ public:
         m_fd = ::open(qPrintable(m_ruta), O_RDWR | O_NONBLOCK | O_CLOEXEC);
         v4l2_format f{};
         f.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
-        f.fmt.pix = {.width = An, .height = Al, .pixelformat = V4L2_PIX_FMT_YUYV, .field = V4L2_FIELD_NONE, .bytesperline = An * 2, .sizeimage = An * Al * 2, .colorspace = V4L2_COLORSPACE_SRGB};
+        auto &x = f.fmt.pix;
+        x.width = An;
+        x.height = Al;
+        x.pixelformat = V4L2_PIX_FMT_YUYV;
+        x.field = V4L2_FIELD_NONE;
+        x.bytesperline = An * 2;
+        x.sizeimage = An * Al * 2;
+        x.colorspace = V4L2_COLORSPACE_SRGB;
         if (m_fd < 0 || ioctl(m_fd, VIDIOC_S_FMT, &f) < 0) { qWarning("cámara: no se puede abrir %s", qPrintable(m_ruta)); if (m_fd >= 0) ::close(m_fd); m_fd = -1; return false; }
         m_dec = std::make_unique<Descompresor>(false); // la gráfica no compensa: hay que recortar y escribir en memoria
         negro();

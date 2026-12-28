@@ -1,5 +1,9 @@
 #include "pantalla.h"
 #include "ventana.h"
+#include <QtGlobal>
+#ifdef Q_OS_LINUX
+#include "video_linux.h"
+#endif
 #include <QApplication>
 #include <cmath>
 #include <QClipboard>
@@ -83,6 +87,24 @@ struct CamaraFalsa : Camara {
 };
 struct SonidoFalso : SonidoVirtual { bool uso = false; QByteArray oye; bool abrir(const QString &) override { return true; } void voz(const QByteArray &d) override { oye += d; } bool microEnUso() const override { return uso; } };
 struct CamaraVFalsa : CamaraVirtual { bool uso = false; QByteArray vista; QJsonObject sabe; bool abrir() override { return true; } void imagen(const QByteArray &d) override { vista += d; } void informe(const QJsonObject &o) override { sabe = o; } bool enUso() const override { return uso; } };
+
+// Aparatos simulados que se notan al otro lado: tono en el micrófono y una imagen clara en la cámara
+struct AltavozMedidor : Altavoces { double suma = 0, cuenta = 0; void poner(const QByteArray &d) override { const auto *m = reinterpret_cast<const qint16 *>(d.constData()); for (int i = 0; i < d.size() / 2; ++i) if (m[i]) { suma += double(m[i]) * m[i]; ++cuenta; } } };
+struct MicrofonoTono : Microfono {
+    QTimer t;
+    int n = 0;
+    MicrofonoTono() { t.setTimerType(Qt::PreciseTimer); connect(&t, &QTimer::timeout, this, [this] { QByteArray p(1920, 0); for (int i = 0; i < 960; ++i) reinterpret_cast<qint16 *>(p.data())[i] = qint16(4000 * std::sin(6.283185307 * 500 * (n++) / 48000.)); Q_EMIT trozo(p); }); }
+    void abrir(bool si) override { if (si) t.start(20); else t.stop(); }
+};
+struct CamaraPatron : Camara {
+    QTimer t;
+    Compresor x{1280, 720, 30, 4000000};
+    int n = 0;
+    CamaraPatron() { connect(&t, &QTimer::timeout, this, [this] { std::vector<uint8_t> y(1280 * 720, uint8_t(150 + n % 20)), uv(1280 * 360, 128); for (const auto &k : x.entra(y.data(), 1280, uv.data(), 1280, n++ == 0)) Q_EMIT imagen(k.completa, k.datos); }); }
+    void encender(bool si) override { n = 0; if (si) { Q_EMIT informe({{"nueva", true}, {"capacidades", QJsonObject{{"brightness", QJsonObject{{"min", 0}, {"max", 9}, {"step", 1}}}}}}); t.start(33); } else t.stop(); }
+    void ajustar(const QJsonObject &o) override { qInfo("ajuste pedido: %s", QJsonDocument(o).toJson(QJsonDocument::Compact).constData()); }
+    void pedirCompleta() override {}
+};
 
 static void casar(Lado &a, Lado &b)
 {
@@ -550,6 +572,57 @@ private Q_SLOTS:
         qInfo("%s: retiene %d imágenes", qPrintable(x.nombre()), peor);
         QVERIFY(peor <= 1);
     }
+#ifdef Q_OS_LINUX
+    void puntero()
+    {
+        VideoPw::Puntero p;
+        p.hay = true;
+        p.w = p.h = 2;
+        p.dx = p.dy = 1;
+        p.dibujo = {255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 200, 255}; // rojo; nada; negro a medias; azul
+        const QSize t(4, 3);
+        const auto en = [&](int x, int y) { p.x = x; p.y = y; std::vector<uint8_t> q(4 * 3 * 4, 100); VideoPw::dibujar(q, t, p); return q; };
+        auto q = en(1, 1);
+        QVERIFY(q[0] == 0 && q[2] == 255 && q[4] == 100 && q[16] == 49 && q[20] == 200 && q[22] == 0);
+        q = en(0, 0); // solo asoma la esquina
+        QVERIFY(q[0] == 200 && q[4] == 100 && q[16] == 100);
+        for (const auto &f : {QPoint(3, 2), QPoint(4, 3), QPoint(-1, -1), QPoint(90, -90)}) en(f.x(), f.y());
+    }
+    void comprimePantalla_data()
+    {
+        QTest::addColumn<QString>("cual");
+        for (const char *n : {"", "h264_vaapi", "libx264"}) QTest::newRow(*n ? n : "el que toque") << QString(n);
+    }
+    void comprimePantalla()
+    {
+        QFETCH(QString, cual);
+        Compresor x(1920, 1080, Compresor::Pantalla{}, cual);
+        if (!x.vale() && !cual.isEmpty()) QSKIP("no está en este equipo");
+        QVERIFY(x.vale());
+        std::vector<uint32_t> p(1920 * 1080);
+        Descompresor d(false);
+        qint64 total = 0, peor = 0, bytes = 0;
+        for (int i = 0; i < 40; ++i) {
+            for (int y = 0; y < 1080; ++y) for (int c = 0; c < 1920; ++c) p[size_t(y * 1920 + c)] = y < 200 ? 0xffc04020 : ((c + i * 8) / 24 + y / 24) % 2 ? 0xffffffff : 0xff202020;
+            QElapsedTimer t;
+            t.start();
+            const auto l = x.entraBgrx(reinterpret_cast<const uint8_t *>(p.data()), 1920 * 4, i == 20);
+            total += t.nsecsElapsed();
+            peor = qMax(peor, t.nsecsElapsed());
+            QCOMPARE(l.size(), 1); // ninguna se queda dentro
+            if (i == 20) QVERIFY(l[0].completa);
+            bytes += l[0].datos.size();
+            bool error;
+            const auto *a = d.entra(l[0].datos, &error);
+            QVERIFY(!error);
+            if (!a) continue;
+            // #c04020 en BT.601 limitado
+            QVERIFY(qAbs(a->data[0][100 * a->linesize[0] + 900] - 101) < 4);
+            QVERIFY(qAbs(a->data[1][50 * a->linesize[1] + 450] - 95) < 4 && qAbs(a->data[2][50 * a->linesize[2] + 450] - 186) < 4);
+        }
+        qInfo("%s: %.1f ms por imagen, la peor %.1f, %lld KB de media", qPrintable(x.nombre()), total / 40e6, peor / 1e6, (long long)bytes / 40960);
+    }
+#endif
     void monitoresAjenos()
     {
         const QList<Monitor> l{{0, 0, 1920, 1080}, {-1080, -200, 1080, 1920}};
@@ -746,10 +819,24 @@ private Q_SLOTS:
             CapturaNula *teclado = nullptr;
             const bool visible = qEnvironmentVariableIsSet("PUENTE_VISIBLE");
             if (!visible) p.captura = [&] { auto c = std::make_unique<CapturaNula>(); teclado = c.get(); return c; };
-            p.destino = [&] { return Destino::crear(a.carpeta.path()); };
+            // PUENTE_FOTO=archivo.png: guarda, en grises, lo que se ve en la primera pantalla a los 4 s
+            Descompresor foto(false);
+            QElapsedTimer cuando;
+            cuando.start();
+            p.destino = [&] {
+                auto d = Destino::crear(a.carpeta.path());
+                if (d && qEnvironmentVariableIsSet("PUENTE_FOTO")) connect(d.get(), &Destino::paquete, this, [&, hecha = false](int n, bool, const QByteArray &h) mutable {
+                    bool error;
+                    const auto *f = n || hecha ? nullptr : foto.entra(h, &error);
+                    if (f && cuando.elapsed() > 8000) hecha = QImage(f->data[0], f->width, f->height, f->linesize[0], QImage::Format_Grayscale8).save(qEnvironmentVariable("PUENTE_FOTO"));
+                });
+                return d;
+            };
             p.oculta = !visible;
+            // PUENTE_TODO=falso: aparatos simulados, y con QT_QPA_PLATFORM=offscreen tampoco se toca el portapapeles de verdad
             // PUENTE_TODO=1: además, cámara, micrófono, altavoces y portapapeles de verdad. Solo se mide; no se guarda nada
             const bool todo = qEnvironmentVariableIsSet("PUENTE_TODO");
+            AltavozMedidor *medidor = nullptr;
             std::unique_ptr<QMimeData> antes; // lo que tenía copiado el usuario, para devolvérselo
             const auto devolver = qScopeGuard([&] { if (antes) { QGuiApplication::clipboard()->setMimeData(antes.release()); QTest::qWait(200); } });
             if (todo) {
@@ -762,15 +849,24 @@ private Q_SLOTS:
                 p.camara = [id] { return id.isEmpty() ? nullptr : Camara::crear(id); };
                 p.sonidoVirtual = [&] { return SonidoVirtual::crear(a.carpeta.path()); };
                 p.camaraVirtual = [&] { return CamaraVirtual::crear(a.carpeta.path()); };
+                if (qEnvironmentVariable("PUENTE_TODO") == "falso") {
+                    p.altavoces = [&] { auto c = std::make_unique<AltavozMedidor>(); medidor = c.get(); return c; };
+                    p.microfono = [] { return std::make_unique<MicrofonoTono>(); };
+                    p.camara = [] { return std::make_unique<CamaraPatron>(); };
+                }
                 p.portapapeles = true;
                 if (contra) {
                     antes = std::make_unique<QMimeData>();
                     const auto *m = QGuiApplication::clipboard()->mimeData();
-                    if (m->hasImage()) antes->setImageData(m->imageData());
-                    for (const auto &f : m->formats()) antes->setData(f, m->data(f));
+                    if (m && m->hasImage()) antes->setImageData(m->imageData());
+                    if (m) for (const auto &f : m->formats()) antes->setData(f, m->data(f));
                     QGuiApplication::clipboard()->setText(QString::fromUtf8("desde el PC: ñ €"));
                 }
             }
+            // PUENTE_SITIO=archivo: colocación guardada que se usa y se actualiza
+            const QString sitio = qEnvironmentVariable("PUENTE_SITIO"), suyo = a.carpeta.path() + "/sitio.json";
+            if (!sitio.isEmpty()) QFile::copy(sitio, suyo);
+            const auto guardar = qScopeGuard([&] { if (!sitio.isEmpty() && QFile::exists(suyo)) { QFile::remove(sitio); QFile::copy(suyo, sitio); } });
             Sesion s(&a.red, p);
             connect(&s, &Sesion::fallo, this, [&](const QString &t) { fallo = t; });
             if (sirve) { QTRY_VERIFY_WITH_TIMEOUT(!a.fines.isEmpty() || !fallo.isEmpty(), real * 1000 + 20000); QCOMPARE(fallo, QString()); }
@@ -782,7 +878,8 @@ private Q_SLOTS:
                     for (int j = 0; j < 100; ++j) { Q_EMIT teclado->mover(j < 50 ? 6 : -6, j % 50 < 25 ? 6 : -6); QTest::qWait(10); }
                     for (auto *v : s.pantallas()) { const auto m = v->medida(); qInfo("%s: %dx%d, %d img/s, %.1f ms, %s, centro #%06x", qPrintable(v->title()), m.tam.width(), m.tam.height(), m.imagenes, m.ms, m.grafica ? "gráfica" : "procesador", m.centro & 0xffffff); }
                 }
-                for (auto *v : s.pantallas()) QVERIFY(v->medida().tam.isValid());
+                if (QGuiApplication::platformName() != "offscreen") for (auto *v : s.pantallas()) QVERIFY(v->medida().tam.isValid());
+                if (medidor) qInfo("altavoz: %.1f s de sonido, fuerza %.0f", medidor->cuenta / 96000, std::sqrt(medidor->suma / qMax(1., medidor->cuenta)));
                 if (todo) {
                     auto *cb = QGuiApplication::clipboard();
                     qInfo("cámara encendida: %d, micrófono abierto: %d", s.camaraEncendida(), s.microAbierto()); // ya deberían estar apagados
@@ -803,6 +900,8 @@ private Q_SLOTS:
                 for (const quint16 c : {30, 39}) { Q_EMIT teclado->tecla(c, true); QTest::qWait(60); Q_EMIT teclado->tecla(c, false); } // la A y la Ñ
                 Q_EMIT teclado->rueda(-120, 0);
                 QTest::qWait(700);
+                teclado->cambiar(false); // el puntero tiene que volver a una pantalla del otro equipo
+                QTest::qWait(1000);
             }
             if (!a.fines.isEmpty()) return;
         }
