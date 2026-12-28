@@ -30,6 +30,7 @@ TLS 1.3 with a certificate on both sides. Each message is 1 byte of type, 4 byte
 | `m`, `w` | lender → borrower | Mouse and wheel: two 16-bit integers (120 per wheel step) |
 | `b`, `k` | lender → borrower | Button and key: 16-bit evdev code and 1 byte (press or release) |
 | `t` | lender → borrower | 1 byte: keyboard and mouse go to the other computer (1) or come back (0) |
+| `c` | borrower → lender | 1 byte: what it lets the other control right now, mouse (1) and keyboard (2). Anything else is ignored even if it arrives. Both, if missing |
 | `P`, `Q` | both | Heartbeat every second and its reply; 5 s of silence ends the connection |
 | `X` | both | End, with the reason |
 

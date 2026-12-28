@@ -162,6 +162,7 @@ Lo que pesa va por conexiones TLS separadas, así que un archivo grande no frena
 - **TLS 1.3 con certificado en los dos lados.** Cada equipo crea su propia clave, que nunca sale de él.
 - **Emparejado a prueba de intrusos.** Las seis cifras dependen de los dos certificados. Si alguien se pone en medio, los códigos no coinciden.
 - **Solo conectan los equipos emparejados**, y se te pregunta cada vez salvo que digas lo contrario.
+- **Manda quien está delante.** En cuanto tocas el ratón o el teclado del equipo que se está manejando, el otro no puede mover nada hasta que pasan 3 segundos. También puedes quitarle el ratón o el teclado con un clic y seguir usando los monitores.
 - **La cámara y el micrófono están apagados** hasta que un programa los usa, y la ventana lo avisa en rojo.
 - **Las contraseñas no quedan en el historial del portapapeles** si tu gestor las marca como secretas.
 - **Sin servidores, sin cuentas y sin telemetría.**

@@ -4,7 +4,10 @@
 #include "captura.h"
 #include "destino.h"
 #include "portapapeles.h"
+#include "propio.h"
 #include "red.h"
+#include <QSet>
+#include <QTimer>
 #include <functional>
 class Pantalla;
 
@@ -23,6 +26,7 @@ public:
         std::function<std::unique_ptr<Camara>()> camara;
         std::function<std::unique_ptr<SonidoVirtual>()> sonidoVirtual;
         std::function<std::unique_ptr<CamaraVirtual>()> camaraVirtual;
+        std::function<std::unique_ptr<ManoPropia>()> manoPropia; // en quien usa
         bool portapapeles = false;
         bool wifiRapido = false; // quitar el ahorro del wifi mientras dure
         bool oculta = false; // las ventanas, fuera de la vista
@@ -34,6 +38,15 @@ public:
     Modo modo() const { return m_modo; }
     bool alla() const { return m_alla; } // el teclado y el ratón de quien presta están en el otro
     void cambiar(bool alla) { if (m_captura) m_captura->cambiar(alla); }
+    // El ratón y el teclado de quien presta llegan al otro si los dos equipos quieren
+    void permitir(bool raton, bool teclado);
+    bool raton() const { return m_raton; }
+    bool teclado() const { return m_teclado; }
+    bool ratonAlli() const { return m_alli & 1; } // lo que deja el otro
+    bool tecladoAlli() const { return m_alli & 2; }
+    bool propio() const { return m_propio.isActive(); }          // quien usa ha tocado lo suyo: manda él
+    bool cuidaPropio() const { return bool(m_manoPropia); }
+    static constexpr int Espera = 3000;                          // lo que tarda en volver a mandar el otro
     bool camaraEncendida() const { return m_camOn; }
     bool microAbierto() const { return m_micOn; }
     QList<Pantalla *> pantallas() const { return m_pantallas; }
@@ -46,6 +59,10 @@ private:
     void movido(int x, int y);
     void usar(const QList<Monitor> &l);
     void datos(char t, const QByteArray &d);
+    bool pasa(char t, quint16 c = 0, bool si = true); // ¿se deja llegar esto?
+    bool dejaRaton() const { return m_raton && !propio(); }
+    bool dejaTeclado() const { return m_teclado && !propio(); }
+    void reglas(); // han cambiado: suelta lo que estuviera pulsado y se lo dice al otro
     void abrirCanales();
     void abrirCanal(const QString &tipo, int n);
     void tomarVideo(Canal *c);
@@ -73,6 +90,11 @@ private:
     std::unique_ptr<CamaraVirtual> m_camaraVirtual;
     std::unique_ptr<Portapapeles> m_portapapeles;
     std::shared_ptr<void> m_despierto; // en Linux, mientras exista no se apaga la pantalla
+    std::unique_ptr<ManoPropia> m_manoPropia;
+    QTimer m_propio;
+    QSet<quint16> m_teclas, m_botones; // lo que está pulsado en el otro lado
+    bool m_raton = true, m_teclado = true;
+    int m_alli = 3;
     bool m_pausa[Monitor::Max] = {};
     bool m_alla = false, m_fin = false, m_camOn = false, m_micOn = false, m_camSalta = false;
 };

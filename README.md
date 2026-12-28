@@ -162,6 +162,7 @@ Each heavy stream has its own TLS connection, so a large file doesn't hold up th
 - **TLS 1.3 with a certificate on each side.** Each computer creates its own key, and it never leaves that computer.
 - **Pairing resists impostors.** The six digits depend on both certificates. If someone gets in between, the codes don't match.
 - **Only paired computers can connect**, and you are asked each time unless you say otherwise.
+- **The computer being controlled comes first.** As soon as you touch its own mouse or keyboard, the other one can't move anything until 3 seconds have passed. You can also turn off its mouse or its keyboard with one click and keep the monitors.
 - **Camera and microphone stay off** until an app uses them, and the window shows it in red.
 - **Passwords stay out of clipboard history** when your password manager marks them as secret.
 - **No servers, no accounts, no telemetry.**

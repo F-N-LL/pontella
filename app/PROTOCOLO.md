@@ -20,6 +20,7 @@ Es independiente del Pontella actual (puerto 47800): esta usa el **47810**, TCP 
 | `m`, `w` | presta → usa | ratón y rueda: dos enteros de 16 bits (120 por paso de rueda) |
 | `b`, `k` | presta → usa | botón y tecla: código evdev de 16 bits y 1 byte (pulsar o soltar) |
 | `t` | presta → usa | 1 byte: el teclado y el ratón pasan al otro (1) o vuelven (0) |
+| `c` | usa → presta | 1 byte: qué deja manejar ahora, ratón (1) y teclado (2). Lo que no deja, lo ignora aunque llegue. Si falta, las dos cosas |
 | `P`, `Q` | los dos | pulso cada segundo y su respuesta; 5 s sin nada y se corta |
 | `X` | los dos | fin, con el motivo |
 

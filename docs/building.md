@@ -118,7 +118,7 @@ Pontella uses the first language in your system's list that it knows, or English
 | `src/aparatos*`, `src/sonido_win.*` | Sound and camera, both real and virtual |
 | `src/camara_dll.cpp` | The Windows 11 virtual camera |
 | `src/portapapeles.*` | Clipboard |
-| `src/dosctrl.c`, `src/wifi.c` | Small Linux helpers: both Ctrl keys, and Wi-Fi power saving |
+| `src/dosctrl.c`, `src/wifi.c` | Small Linux helpers: both Ctrl keys and whether the local mouse or keyboard is in use, and Wi-Fi power saving |
 | `src/ventana.*`, `src/mesa.*` | Interface and the desk drawing |
 
 ## Good to know

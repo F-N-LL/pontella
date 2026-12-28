@@ -711,6 +711,12 @@ void Ventana::hacerConectado()
     v->addWidget(m_cualCamara = new Letrero({}, 13, false, &Colores::blanco));
     uso(m_usoMicro, Dibujo::Micro, m_textoMicro);
     h->a->addWidget(m_enUso);
+    v = caja(m_control = new Tarjeta, QBoxLayout::TopToBottom, 8, {12, 12, 12, 12});
+    v->addWidget(m_queControl = new Letrero({}, 13, true, &Colores::suave));
+    v->addWidget(m_raton = new Opcion<QCheckBox>(tr("Ratón")));
+    v->addWidget(m_teclado = new Opcion<QCheckBox>(tr("Teclado")));
+    v->addWidget(m_notaControl = new Letrero({}, 13, false, &Colores::suave));
+    h->a->addWidget(m_control);
     h->b->addWidget(m_pasar = new Boton({}, Boton::Fuerte, true), 1);
     h->b->addWidget(m_cortar = new Boton(tr("Desconectar"), Boton::Peligro, true), 1);
 
@@ -746,6 +752,7 @@ void Ventana::hacerConectado()
     v->addWidget(m_comoCambiar = new Letrero({}, 14, true));
     v->addWidget(m_mando = new Letrero({}, 13, false, &Colores::suave));
     h->c->addWidget(m_atajo);
+    for (auto *q : {m_raton, m_teclado}) connect(q, &QCheckBox::clicked, this, [this] { if (m_sesion) m_sesion->permitir(m_raton->isChecked(), m_teclado->isChecked()); });
     connect(m_pasar, &QPushButton::clicked, this, [this] { if (m_sesion) m_sesion->cambiar(true); });
     connect(m_cortar, &QPushButton::clicked, this, [this] { if (m_red->enlace()) m_red->terminar(); else inicio(); });
 }
@@ -1068,6 +1075,16 @@ void Ventana::conectados()
     m_comoCambiar->setText(alla || Captura::avisaDosCtrl() ? tr("Pulsa a la vez Ctrl izquierdo y Ctrl derecho para cambiar de equipo.") : tr("Para volver, pulsa a la vez Ctrl izquierdo y Ctrl derecho."));
     m_mando->setText(presto ? alla ? tr("Tu teclado y tu ratón están manejando %1.").arg(otro) : tr("Tu teclado y tu ratón están manejando este equipo.")
         : alla ? tr("El teclado y el ratón de %1 están manejando este equipo.").arg(otro) : tr("El teclado y el ratón de %1 están ahora en su equipo.").arg(otro));
+    if (!presto && m_sesion->propio()) m_mando->setText(tr("Mandas tú: el otro equipo no puede mover nada."));
+    // Qué se deja manejar
+    m_control->setVisible(n);
+    m_queControl->setText(presto ? tr("Qué se manda a %1").arg(otro) : tr("Qué puede manejar aquí %1").arg(otro));
+    m_raton->setChecked(m_sesion->raton());
+    m_teclado->setChecked(m_sesion->teclado());
+    const bool nr = presto && !m_sesion->ratonAlli(), nt = presto && !m_sesion->tecladoAlli();
+    m_notaControl->setText(nr && nt ? tr("Ahora mismo %1 no deja que uses tu ratón ni tu teclado allí.").arg(otro) : nr ? tr("Ahora mismo %1 no deja que uses tu ratón allí.").arg(otro) : nt ? tr("Ahora mismo %1 no deja que uses tu teclado allí.").arg(otro)
+        : presto ? tr("Los monitores se siguen prestando aunque los quites.")
+        : m_sesion->cuidaPropio() ? tr("Tu ratón y tu teclado tienen prioridad: si los usas, el otro equipo no puede mover nada hasta que pasen 3 segundos.") : tr("Los monitores se siguen usando aunque los quites."));
     const bool llego = m_hojas->currentIndex() != Conectado;
     m_hojas->setCurrentIndex(Conectado);
     if (llego) { m_hoja[Conectado]->subir(); m_cortar->setFocus(); }

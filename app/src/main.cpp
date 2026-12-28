@@ -65,6 +65,7 @@ static int pontella(QApplication &a)
         piezas.camara = [&yo] { return Camara::crear(yo.camara()); };
         piezas.sonidoVirtual = [&yo] { return SonidoVirtual::crear(yo.carpeta()); };
         piezas.camaraVirtual = [&yo] { return CamaraVirtual::crear(yo.carpeta()); };
+        piezas.manoPropia = &ManoPropia::crear;
         piezas.portapapeles = piezas.wifiRapido = true;
     }
     if (piezas.oculta) piezas.captura = [] { return std::make_unique<CapturaNula>(); };

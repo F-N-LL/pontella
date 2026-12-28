@@ -489,6 +489,14 @@
         <translation>Right Ctrl</translation>
     </message>
     <message>
+        <source>Ratón</source>
+        <translation>Mouse</translation>
+    </message>
+    <message>
+        <source>Teclado</source>
+        <translation>Keyboard</translation>
+    </message>
+    <message>
         <source>En la red</source>
         <translation>Online</translation>
     </message>
@@ -799,6 +807,42 @@
     <message>
         <source>El teclado y el ratón de %1 están ahora en su equipo.</source>
         <translation>The keyboard and mouse of %1 are now on their own computer.</translation>
+    </message>
+    <message>
+        <source>Mandas tú: el otro equipo no puede mover nada.</source>
+        <translation>You&apos;re in control: the other computer can&apos;t move anything.</translation>
+    </message>
+    <message>
+        <source>Qué se manda a %1</source>
+        <translation>What is sent to %1</translation>
+    </message>
+    <message>
+        <source>Qué puede manejar aquí %1</source>
+        <translation>What %1 can control here</translation>
+    </message>
+    <message>
+        <source>Ahora mismo %1 no deja que uses tu ratón ni tu teclado allí.</source>
+        <translation>Right now %1 won&apos;t let you use your mouse or keyboard there.</translation>
+    </message>
+    <message>
+        <source>Ahora mismo %1 no deja que uses tu ratón allí.</source>
+        <translation>Right now %1 won&apos;t let you use your mouse there.</translation>
+    </message>
+    <message>
+        <source>Ahora mismo %1 no deja que uses tu teclado allí.</source>
+        <translation>Right now %1 won&apos;t let you use your keyboard there.</translation>
+    </message>
+    <message>
+        <source>Los monitores se siguen prestando aunque los quites.</source>
+        <translation>The monitors stay lent even if you turn these off.</translation>
+    </message>
+    <message>
+        <source>Tu ratón y tu teclado tienen prioridad: si los usas, el otro equipo no puede mover nada hasta que pasen 3 segundos.</source>
+        <translation>Your mouse and keyboard come first: when you use them, the other computer can&apos;t move anything until 3 seconds have passed.</translation>
+    </message>
+    <message>
+        <source>Los monitores se siguen usando aunque los quites.</source>
+        <translation>You keep the monitors even if you turn these off.</translation>
     </message>
     <message>
         <source>Pasar a «%1»</source>

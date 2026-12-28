@@ -89,9 +89,10 @@ private:
     QPushButton *m_si, *m_no;
     std::function<void()> m_alSi;
     // Conectado
-    QWidget *m_enUso, *m_usoCamara, *m_usoMicro, *m_reparto, *m_atajo, *m_teclas;
+    QWidget *m_enUso, *m_usoCamara, *m_usoMicro, *m_reparto, *m_atajo, *m_teclas, *m_control;
     Ficha m_queModo, m_pantallas;
-    QLabel *m_conQuien, *m_marcha, *m_textoCamara, *m_textoMicro, *m_cualCamara, *m_resumen, *m_mando, *m_comoCambiar;
+    QLabel *m_conQuien, *m_marcha, *m_textoCamara, *m_textoMicro, *m_cualCamara, *m_resumen, *m_mando, *m_comoCambiar, *m_queControl, *m_notaControl;
+    QCheckBox *m_raton, *m_teclado;
     Mesa *m_activos;
     QPushButton *m_pasar, *m_cortar;
     // Si se corta sin querer, quien llamó lo intenta de nuevo durante medio minuto

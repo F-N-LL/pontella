@@ -1,18 +1,40 @@
-// pontella-dosctrl: escribe una línea cada vez que se pulsan los dos Ctrl a la vez. Va con el grupo «input» para poder leer los
-// teclados, y por eso no dice nada más: ni qué otras teclas se pulsan ni cuándo. Acaba al cerrarse la entrada.
+// pontella-dosctrl: escribe una línea cada vez que se pulsan los dos Ctrl a la vez. Con «actividad», cuando se está usando un ratón,
+// un trackpad o un teclado de este equipo: como mucho cuatro por segundo, para que no se pueda seguir lo que se escribe.
+// Va con el grupo «input» para poder leerlos, y por eso no dice nada más: ni qué teclas son. Acaba al cerrarse la entrada.
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
 #include <poll.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 #define MAX 64
 static struct pollfd f[MAX];
-static int n = 2, izq[MAX], der[MAX];
+static int n = 2, izq[MAX], der[MAX], actividad;
+static long desde, suma, ultimo = -1000;
+static int tiene(const unsigned char *t, int c) { return t[c / 8] >> (c % 8) & 1; }
+static long ahora(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000L + t.tv_nsec / 1000000;
+}
+// ¿Es alguien usándolo? Un golpe a la mesa mueve el ratón, pero poco
+static int uso(const struct input_event *e, long t)
+{
+    if (e->type == EV_KEY) return e->value;
+    if (e->type == EV_ABS) return e->code == ABS_X || e->code == ABS_Y || e->code == ABS_MT_POSITION_X || e->code == ABS_MT_POSITION_Y;
+    if (e->type != EV_REL) return 0;
+    if (e->code != REL_X && e->code != REL_Y) return 1;
+    if (t - desde > 400) { desde = t; suma = 0; }
+    suma += labs((long)e->value);
+    return suma >= 12;
+}
 static void abre(const char *nombre)
 {
     char r[300];
@@ -21,13 +43,14 @@ static void abre(const char *nombre)
     snprintf(r, sizeof r, "/dev/input/%s", nombre);
     const int d = open(r, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (d < 0) return;
-    if (ioctl(d, EVIOCGBIT(EV_KEY, sizeof t), t) < 0 || !(t[KEY_LEFTCTRL / 8] >> (KEY_LEFTCTRL % 8) & 1)) { close(d); return; }
+    if (ioctl(d, EVIOCGBIT(EV_KEY, sizeof t), t) < 0 || !(tiene(t, KEY_LEFTCTRL) || (actividad && (tiene(t, BTN_LEFT) || tiene(t, BTN_TOUCH))))) { close(d); return; }
     f[n] = (struct pollfd){d, POLLIN, 0};
     izq[n] = der[n] = 0;
     ++n;
 }
-int main(void)
+int main(int c, char **v)
 {
+    actividad = c > 1 && !strcmp(v[1], "actividad");
     f[0] = (struct pollfd){0, POLLIN, 0};
     f[1] = (struct pollfd){inotify_init1(IN_NONBLOCK | IN_CLOEXEC), POLLIN, 0};
     inotify_add_watch(f[1].fd, "/dev/input", IN_ATTRIB); // un teclado nuevo: cuando udev ya le ha puesto los permisos
@@ -49,6 +72,13 @@ int main(void)
                 continue;
             }
             for (const struct input_event *e = (void *)b; (char *)(e + 1) <= b + m; ++e) {
+                if (actividad) {
+                    const long t = ahora();
+                    if (!uso(e, t) || t - ultimo < 250) continue;
+                    ultimo = t;
+                    if (write(1, "\n", 1) != 1) return 0;
+                    continue;
+                }
                 if (e->type != EV_KEY || e->value == 2) continue;
                 if (e->code == KEY_LEFTCTRL) izq[i] = e->value; else if (e->code == KEY_RIGHTCTRL) der[i] = e->value; else continue;
                 if (e->value && izq[i] && der[i] && write(1, "\n", 1) != 1) return 0;

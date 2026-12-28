@@ -2,7 +2,7 @@
 # Linux, con sudo y una sola vez: lo que Pontella no puede hacer como usuario normal. Uso: sudo ./instalar-sistema.sh [quitar]
 #  - la cámara virtual (v4l2loopback, /dev/video10)
 #  - pontella-wifi, que quita el ahorro del wifi mientras se usa y no puede hacer nada más
-#  - pontella-dosctrl, que avisa de los dos Ctrl a la vez para pasar al otro equipo; lee el teclado, pero no puede decir nada más
+#  - pontella-dosctrl, que avisa de los dos Ctrl a la vez para pasar al otro equipo, y de que se está usando el ratón o el teclado de aquí; no puede decir nada más
 #  - el puerto 47810 en ufw, solo para la red local y solo si ufw está activo
 set -e; cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] || { echo "Hay que ejecutarlo con sudo desde tu usuario."; exit 1; }

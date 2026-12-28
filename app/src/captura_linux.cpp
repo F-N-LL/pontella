@@ -4,6 +4,7 @@
 #include "captura.h"
 #include "destino_linux.h"
 #include "portapapeles.h"
+#include "propio.h"
 #include "wl-atajos.h"
 #include "wl-relativo.h"
 #include "wl-salidas.h"
@@ -45,13 +46,6 @@ wl_surface *superficie(QWindow *w)
 #else
     return reinterpret_cast<wl_surface *>(w->winId());
 #endif
-}
-
-// El del paquete o el de instalar-sistema.sh
-QString dosCtrl()
-{
-    for (const char *p : {"/usr/lib/pontella/pontella-dosctrl", "/usr/local/bin/pontella-dosctrl"}) if (QFile::exists(p)) return p;
-    return {};
 }
 
 class CapturaWl : public Captura

@@ -75,6 +75,8 @@ struct Lado {
     }
 };
 
+struct ManoFalsa : ManoPropia {};
+
 // Sistema de mentira: apunta lo que le piden
 struct DestinoFalso : Destino {
     QStringList *hecho;
@@ -1022,6 +1024,88 @@ private Q_SLOTS:
         su.reset();
         QCOMPARE(hecho.last(), QString("cerrar"));
     }
+    // En quien usa manda su dueño: con sus botones, y con solo tocar su ratón o su teclado
+    void mandaElDueno()
+    {
+        Lado presta, usa;
+        casar(presta, usa);
+        QStringList hecho;
+        CapturaNula *t = nullptr;
+        ManoFalsa *mano = nullptr;
+        std::unique_ptr<Sesion> sp, su;
+        Sesion::Piezas pp, pu;
+        pp.monitores = [] { return QList<Monitor>{{0, 0, 640, 480}}; };
+        pp.captura = [&] { auto c = std::make_unique<CapturaNula>(); t = c.get(); return c; };
+        pp.oculta = true;
+        pu.destino = [&] { return std::make_unique<DestinoFalso>(&hecho); };
+        pu.manoPropia = [&] { auto m = std::make_unique<ManoFalsa>(); mano = m.get(); return m; };
+        connect(&presta.red, &Red::abierta, this, [&] { sp = std::make_unique<Sesion>(&presta.red, pp); });
+        connect(&usa.red, &Red::abierta, this, [&] { su = std::make_unique<Sesion>(&usa.red, pu); });
+        presta.red.conectar(usa.yo.huella(), Papel::Prestar);
+        QTRY_VERIFY(usa.peticion);
+        usa.red.enlace()->responder(true);
+        QTRY_VERIFY(hecho.contains("mando 1") && mano && su->cuidaPropio());
+        const auto todo = [&] { Q_EMIT t->mover(1, 1); Q_EMIT t->boton(273, true); Q_EMIT t->boton(273, false); Q_EMIT t->rueda(120, 0); Q_EMIT t->tecla(31, true); Q_EMIT t->tecla(31, false); };
+        const QStringList raton{"mover 1 1", "boton 273 1", "boton 273 0", "rueda 120 0"}, teclas{"tecla 31 1", "tecla 31 0"};
+        // Lo que estaba pulsado se suelta, y ya no llega nada; lo que se suelta después, tampoco
+        hecho.clear();
+        Q_EMIT t->tecla(42, true);
+        Q_EMIT t->boton(272, true);
+        QTRY_COMPARE(hecho, QStringList({"tecla 42 1", "boton 272 1"}));
+        hecho.clear();
+        Q_EMIT mano->usada();
+        QVERIFY(su->propio());
+        QCOMPARE(hecho, QStringList({"boton 272 0", "tecla 42 0"}));
+        QTRY_VERIFY(!sp->ratonAlli() && !sp->tecladoAlli());
+        hecho.clear();
+        todo();
+        Q_EMIT t->tecla(42, false);
+        Q_EMIT t->boton(272, false);
+        // Si el otro se va y vuelve, el puntero no salta mientras lo usa su dueño
+        t->cambiar(false);
+        QTRY_COMPARE(hecho, QStringList({"mando 0"}));
+        t->cambiar(true);
+        QTest::qWait(Sesion::Espera / 2);
+        Q_EMIT mano->usada(); // y sigue: vuelve a contar desde aquí
+        QTest::qWait(Sesion::Espera * 2 / 3);
+        QVERIFY(su->propio());
+        QCOMPARE(hecho, QStringList({"mando 0"}));
+        QTRY_VERIFY(!su->propio());
+        QCOMPARE(hecho, QStringList({"mando 0", "mando 1"}));
+        QTRY_VERIFY(sp->ratonAlli() && sp->tecladoAlli());
+        hecho.clear();
+        todo();
+        QTRY_COMPARE(hecho, raton + teclas);
+        // Los botones, en quien usa y en quien presta: por separado, y la imagen sigue
+        const auto prueba = [&](Sesion &s, bool r, bool k) {
+            s.permitir(r, k);
+            QTest::qWait(60);
+            hecho.removeIf([](const QString &x) { return x.startsWith("mando"); });
+            hecho.clear();
+            todo();
+            QTest::qWait(60);
+            return hecho == (r ? raton : QStringList()) + (k ? teclas : QStringList());
+        };
+        for (auto *s : {su.get(), sp.get()}) {
+            QVERIFY(prueba(*s, false, true));
+            QCOMPARE(sp->ratonAlli(), s == sp.get());
+            QVERIFY(prueba(*s, true, false));
+            QVERIFY(prueba(*s, false, false));
+            QVERIFY(usa.red.enlace() && sp->alla());
+            QVERIFY(prueba(*s, true, true));
+        }
+        // Quitar el teclado a mitad suelta la tecla en el otro equipo
+        hecho.clear();
+        Q_EMIT t->tecla(29, true);
+        sp->permitir(true, false);
+        QTRY_COMPARE(hecho, QStringList({"tecla 29 1", "tecla 29 0"}));
+        // Con el ratón tocado, sigue sin mandar aunque se le deje
+        Q_EMIT mano->usada();
+        sp->permitir(true, true);
+        QVERIFY(prueba(*su, true, true) == false && hecho.isEmpty());
+        usa.red.terminar();
+        QTRY_VERIFY(!presta.red.enlace());
+    }
     void siNoPuedeLoDice()
     {
         Lado a, b;
@@ -1148,7 +1232,12 @@ private Q_SLOTS:
             const QString sitio = qEnvironmentVariable("PONTELLA_SITIO"), suyo = a.carpeta.path() + "/sitio.json";
             if (!sitio.isEmpty()) QFile::copy(sitio, suyo);
             const auto guardar = qScopeGuard([&] { if (!sitio.isEmpty() && QFile::exists(suyo)) { QFile::remove(sitio); QFile::copy(suyo, sitio); } });
+            if (sirve) p.manoPropia = &ManoPropia::crear;
             Sesion s(&a.red, p);
+            connect(&s, &Sesion::cambia, this, [&, antes = 3, propio = false]() mutable {
+                if (std::exchange(propio, s.propio()) != propio) qInfo("%s", propio ? "manda su dueño" : "vuelve a mandar el otro");
+                if (const int ya = (s.ratonAlli() ? 1 : 0) + (s.tecladoAlli() ? 2 : 0); std::exchange(antes, ya) != ya) qInfo("el otro deja: ratón %d, teclado %d", ya & 1, ya >> 1);
+            });
             connect(&s, &Sesion::fallo, this, [&](const QString &t) { fallo = t; });
             if (sirve) { QTRY_VERIFY_WITH_TIMEOUT(!a.fines.isEmpty() || !fallo.isEmpty(), real * 1000 + 20000); QCOMPARE(fallo, QString()); }
             else if (qEnvironmentVariableIsSet("PONTELLA_QUIETO")) { // con la captura de verdad, pero con el mando aquí: para probar desde fuera los aparatos y el portapapeles
@@ -1507,7 +1596,9 @@ private Q_SLOTS:
         int cuantos = 2;
         CamaraVFalsa *camara = nullptr;
         SonidoFalso *sonido = nullptr;
+        ManoFalsa *mano = nullptr;
         Sesion::Piezas piezas;
+        piezas.manoPropia = [&] { auto m = std::make_unique<ManoFalsa>(); mano = m.get(); return m; };
         piezas.monitores = [&] { QList<Monitor> l; for (int i = 0; i < cuantos; ++i) l << Monitor{i * 640, 0, 640, 480, QString("suyo%1").arg(i)}; return l; };
         piezas.captura = [] { return std::make_unique<CapturaNula>(); };
         piezas.destino = [&] { return std::make_unique<DestinoFalso>(&hecho); };
@@ -1630,6 +1721,21 @@ private Q_SLOTS:
         QTRY_VERIFY(vb.m_sesion->alla());
         QVERIFY(!vb.m_pasar->isVisible() && !va.m_pasar->isVisible());
         retratar(va, con + "5-usa");
+        // Quitarle el ratón y el teclado al otro, y que lo sepa
+        QVERIFY(va.m_raton->isVisible() && va.m_raton->isChecked() && va.m_teclado->isChecked());
+        va.m_raton->click();
+        QVERIFY(!va.m_sesion->raton() && va.m_sesion->teclado());
+        QTRY_VERIFY(!vb.m_sesion->ratonAlli() && vb.m_sesion->tecladoAlli());
+        va.m_teclado->click();
+        QTRY_VERIFY(!vb.m_sesion->tecladoAlli());
+        retratar(vb, con + "5-presta-sin");
+        va.m_raton->click();
+        va.m_teclado->click();
+        Q_EMIT mano->usada();
+        QCOMPARE(va.m_mando->text(), t("Mandas tú: el otro equipo no puede mover nada."));
+        retratar(va, con + "5-usa-propio");
+        QTRY_VERIFY(!va.m_sesion->propio());
+        QTRY_VERIFY(vb.m_sesion->ratonAlli());
         // Se repite hasta que su canal esté abierto
         QTRY_VERIFY((Q_EMIT camara->hacefalta(true), vb.m_usoCamara->isVisible() && va.m_usoCamara->isVisible() && !vb.m_usoMicro->isVisible()));
         QTRY_VERIFY((Q_EMIT sonido->micro(true), vb.m_usoMicro->isVisible() && va.m_usoMicro->isVisible()));

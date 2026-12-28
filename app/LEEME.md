@@ -17,7 +17,8 @@ Al conectar se elige el modo, que se recuerda para cada equipo:
 | `src/canal.*` | conexión aparte para cada cosa que pesa |
 | `src/sesion.*` | lo que se comparte mientras hay conexión |
 | `src/captura*` | quien presta: teclado, ratón y lista de monitores (Windows y Wayland) |
-| `src/dosctrl.c` | `pontella-dosctrl`: en Linux, avisa de los dos Ctrl a la vez para ir al otro equipo |
+| `src/dosctrl.c` | `pontella-dosctrl`: en Linux, avisa de los dos Ctrl a la vez para ir al otro equipo, y de que se está usando el ratón o el teclado de aquí |
+| `src/propio_*.cpp` | En quien usa: avisa de que su dueño ha tocado su ratón o su teclado, para que mande él |
 | `src/pantalla.*` | quien presta: descomprime con FFmpeg y pinta con OpenGL, en un hilo por monitor |
 | `src/destino*` | quien usa: pantallas virtuales o réplica de las suyas, vídeo, teclado y ratón (`_kwin`, `_gnome` y `_win`) |
 | `src/servicio_win.*`, `src/virtuales_win.*` | Windows: `pontella-pantallas`, el servicio que crea los monitores virtuales, y cómo se le piden |
