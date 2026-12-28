@@ -12,6 +12,21 @@ R=$T/pontella; mkdir -p "$R/DEBIAN" "$T/debian"
 cmake -S .. -B "$T/c" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPONTELLA_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON >/dev/null
 ninja -C "$T/c" pontella
 CFLAGS="-O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong" LDFLAGS="-Wl,-z,relro,-z,now" ./montar.sh "$T/c" "$R"
+install -d "$R/usr/share/doc/pontella"
+cat > "$R/usr/share/doc/pontella/copyright" <<'A'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Pontella
+Source: https://github.com/paell0/Pontella
+
+Files: *
+Copyright: 2026 paell0
+License: GPL-3.0-or-later
+ Pontella is free software: you can redistribute it and/or modify it under the terms of
+ the GNU General Public License as published by the Free Software Foundation, either
+ version 3 of the License, or (at your option) any later version. It comes with no warranty.
+ .
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.
+A
 strip --strip-unneeded "$R/usr/bin/pontella" "$R"/usr/lib/pontella/pontella-{wifi,dosctrl,camara}
 
 # Las bibliotecas enlazadas las averigua dpkg-shlibdeps; a mano va lo que se carga o se llama en marcha

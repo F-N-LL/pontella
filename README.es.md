@@ -21,6 +21,7 @@ Windows y Linux, en cualquier combinación. Sin cuentas, sin nube y sin cables.
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?style=flat-square&logo=qt&logoColor=white)
 ![TLS 1.3](https://img.shields.io/badge/cifrado-TLS%201.3-0F766E?style=flat-square)
+![Licencia](https://img.shields.io/badge/licencia-GPL--3.0--or--later-2563EB?style=flat-square)
 ![Estado](https://img.shields.io/badge/estado-en%20desarrollo-F59E0B?style=flat-square)
 
 [Qué hace](#qué-hace) · [Modos](#modos-de-pantalla) · [Instalar](#instalar) · [Primeros pasos](#primeros-pasos) · [Seguridad](#seguridad-y-privacidad) · [Preguntas](#preguntas-frecuentes) · [Compilar](app/LEEME.md#compilar)
@@ -211,7 +212,9 @@ Los textos de la aplicación están en español en el código, y su traducción 
 
 ## Licencia
 
-Sin decidir. Mientras no haya una, todos los derechos están reservados. Los componentes de terceros que van en el instalador de Windows conservan [sus propias licencias](app/instaladores/licencias/TERCEROS.txt).
+Copyright © 2026 [paell0](https://github.com/paell0)
+
+Pontella es software libre con la [Licencia Pública General de GNU](LICENSE), versión 3 o, si lo prefieres, cualquier posterior (`GPL-3.0-or-later`). Puedes usarla, cambiarla y compartirla; si la distribuyes, modificada o no, tienes que dar el código con la misma licencia. No tiene garantía. Los componentes de terceros que van en el instalador de Windows conservan [sus propias licencias](app/instaladores/licencias/TERCEROS.txt).
 
 ## Agradecimientos
 

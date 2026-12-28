@@ -1,3 +1,6 @@
+Pontella: Copyright (C) 2026 paell0. GPL-3.0-or-later (GPL-3.0.txt)
+https://github.com/paell0/Pontella
+
 Pontella incluye, sin cambios, estas bibliotecas / Pontella includes these unmodified libraries:
 
 Qt 6           LGPL-3.0            https://download.qt.io/official_releases/qt/

@@ -21,6 +21,7 @@ Windows and Linux, in any combination. No account, no cloud, no cables.
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?style=flat-square&logo=qt&logoColor=white)
 ![TLS 1.3](https://img.shields.io/badge/encryption-TLS%201.3-0F766E?style=flat-square)
+![License](https://img.shields.io/badge/license-GPL--3.0--or--later-2563EB?style=flat-square)
 ![Status](https://img.shields.io/badge/status-in%20development-F59E0B?style=flat-square)
 
 [Features](#features) · [Display modes](#display-modes) · [Install](#install) · [Getting started](#getting-started) · [Security](#security-and-privacy) · [FAQ](#faq) · [Build](docs/building.md)
@@ -209,7 +210,9 @@ The code and its comments are in Spanish. Everything you need to use or build Po
 
 ## License
 
-Not decided yet. Until a license is added, all rights are reserved. The third-party components in the Windows installer keep [their own licenses](app/instaladores/licencias/TERCEROS.txt).
+Copyright © 2026 [paell0](https://github.com/paell0)
+
+Pontella is free software under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (`GPL-3.0-or-later`). You can use, change and share it; if you distribute it, modified or not, you must provide the source under the same license. It comes with no warranty. The third-party components in the Windows installer keep [their own licenses](app/instaladores/licencias/TERCEROS.txt).
 
 ## Acknowledgements
 
