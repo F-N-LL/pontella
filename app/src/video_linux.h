@@ -18,7 +18,7 @@ class VideoPw : public QObject
 {
     Q_OBJECT
 public:
-    VideoPw(quint32 nodo, QSize tam, QObject *padre = nullptr);
+    VideoPw(quint32 nodo, QSize tam, bool existe = false, QObject *padre = nullptr); // existe: el tamaño y el ritmo los pone ella
     ~VideoPw() override;
     bool vale() const { return m_flujo; }
     void ver(bool si);     // empieza (con una imagen completa) o para de comprimir; la pantalla sigue existiendo
@@ -31,10 +31,11 @@ public:
 Q_SIGNALS:
     void paquete(bool completa, const QByteArray &h264);
     void fallo(const QString &porque);
+    void cortada(); // GNOME deja de darla si al monitor le cambian la resolución: hay que pedirla otra vez
 private:
     void trabajar();
     bool leerPuntero(const spa_meta *m);
-    const QSize m_tam;
+    QSize m_tam, m_tamUltima; // con m_mu; el primero solo lo cambia el hilo de PipeWire
     pw_thread_loop *m_hilo = nullptr;
     pw_context *m_ctx = nullptr;
     pw_core *m_core = nullptr;
@@ -45,6 +46,7 @@ private:
     std::condition_variable m_hay;
     std::vector<uint8_t> m_ultima, m_trabajo; // BGRx, sin relleno al final de cada fila
     Puntero m_puntero;
+    bool m_empezada = false; // solo del hilo de PipeWire
     bool m_nueva = false, m_ver = false, m_pausa = false, m_completa = false, m_fin = false;
     std::thread m_obrero;
 };

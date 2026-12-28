@@ -1,5 +1,5 @@
 #pragma once
-// Lo que hace el equipo que USA los monitores del otro: crear pantallas virtuales, comprimirlas y mover su teclado y ratón.
+// Lo que hace el equipo que USA los monitores del otro: crear pantallas virtuales (o copiar las suyas), comprimirlas y mover su teclado y ratón.
 // Una versión por escritorio: destino_kwin.cpp (KDE) y destino_gnome.cpp.
 #include "monitor.h"
 #include <QObject>
@@ -14,6 +14,7 @@ public:
     static bool hay();                          // ¿sabe hacerlo este equipo?
     static std::unique_ptr<Destino> crear(const QString &carpeta);
     virtual bool permiso() = 0;                 // el escritorio le deja
+    // Los que llevan nombre ya existen y se replican: van los primeros. Los demás se crean
     virtual bool abrir(const QList<Monitor> &l, QString *error) = 0;
     virtual void cerrar() = 0;
     virtual void ver(int n) = 0;                // empieza de nuevo con una imagen completa

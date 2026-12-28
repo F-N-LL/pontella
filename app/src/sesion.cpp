@@ -1,8 +1,10 @@
 #include "sesion.h"
 #include "pantalla.h"
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QScreen>
 #ifdef Q_OS_LINUX
 #include "destino_linux.h"
 #endif
@@ -31,7 +33,7 @@ static QByteArray pulsa(quint16 c, bool si)
 }
 static qint16 corto(int v) { return qint16(std::clamp(v, -32000, 32000)); }
 
-Sesion::Sesion(Red *red, const Piezas &p, QObject *padre) : QObject(padre), m_red(red), m_enlace(red->enlace()), m_piezas(p), m_papel(m_enlace->papel())
+Sesion::Sesion(Red *red, const Piezas &p, QObject *padre) : QObject(padre), m_red(red), m_enlace(red->enlace()), m_piezas(p), m_papel(m_enlace->papel()), m_modo(m_enlace->modo())
 {
     connect(m_enlace, &Enlace::datos, this, &Sesion::datos);
     connect(red, &Red::canal, this, &Sesion::tomar);
@@ -66,7 +68,7 @@ void Sesion::prestar()
     m_mons = m_piezas.monitores();
     m_captura = m_piezas.captura();
     if (m_mons.isEmpty() || !m_captura) { fallar(tr("Este equipo todavía no puede prestar sus monitores.")); return; }
-    connect(m_captura.get(), &Captura::mover, this, [this](int x, int y) { if (m_enlace) m_enlace->mandar('m', dos(corto(x), corto(y))); });
+    connect(m_captura.get(), &Captura::mover, this, &Sesion::movido);
     connect(m_captura.get(), &Captura::rueda, this, [this](int v, int h) { if (m_enlace) m_enlace->mandar('w', dos(corto(v), corto(h))); });
     connect(m_captura.get(), &Captura::boton, this, [this](quint16 c, bool si) { if (m_enlace) m_enlace->mandar('b', pulsa(c, si)); });
     connect(m_captura.get(), &Captura::tecla, this, [this](quint16 c, bool si) { if (m_enlace) m_enlace->mandar('k', pulsa(c, si)); });
@@ -77,18 +79,6 @@ void Sesion::prestar()
         for (qsizetype i = m_pantallas.size(); i-- > 0;) m_pantallas[i]->mostrar(alla);
         if (alla) for (const int ms : {60, 250, 700}) QTimer::singleShot(ms, this, [this] { if (m_captura) m_captura->esconderFlecha(); });
         Q_EMIT cambia();
-    });
-    for (int i = 0; i < m_mons.size(); ++i) {
-        auto *p = new Pantalla(i, m_mons[i], m_piezas.oculta);
-        m_pantallas << p;
-        if (m_piezas.oculta) p->mostrar(true);
-        connect(p, &Pantalla::pideCompleta, this, [this, i] { if (m_video[i]) m_video[i]->enviar('r'); });
-    }
-    m_captura->ventanas(QList<QWindow *>(m_pantallas.begin(), m_pantallas.end()));
-    // Hasta que no hay algo que enseñar, este equipo sigue siendo de su dueño
-    connect(m_pantallas[0], &Pantalla::primera, this, [this] {
-        if (!m_captura->empezar(m_mons[0])) { fallar(tr("El sistema no deja usar el teclado y el ratón.")); return; }
-        m_captura->cambiar(true);
     });
     if (m_piezas.altavoces) m_altavoces = m_piezas.altavoces();
     if (m_piezas.microfono) m_microfono = m_piezas.microfono();
@@ -111,6 +101,42 @@ void Sesion::prestar()
     m_despierto = Despierto::mantener();
 #endif
     m_enlace->mandar('d', QJsonDocument(Monitor::aJson(m_mons)).toJson(QJsonDocument::Compact));
+    // Si se replica, el otro equipo dice antes cuántos monitores va a enseñar y de qué tamaño
+    if (m_modo == Modo::Extender) ensenar(m_mons);
+}
+
+void Sesion::movido(int x, int y)
+{
+    if (!m_enlace) return;
+    // Que el puntero vaya igual de deprisa que la mano aunque la imagen se vea más grande o más pequeña
+    double k = 1;
+    if (const QSize v = m_modo == Modo::Extender || m_pantallas.isEmpty() ? QSize() : m_pantallas[0]->video(); !v.isEmpty()) k = double(v.width()) / Monitor::encaje(v, {m_mons[0].w, m_mons[0].h}).width();
+    m_restoX += x * k;
+    m_restoY += y * k;
+    const int a = int(m_restoX), b = int(m_restoY);
+    m_restoX -= a;
+    m_restoY -= b;
+    if (a || b) m_enlace->mandar('m', dos(corto(a), corto(b)));
+}
+
+void Sesion::ensenar(const QList<Monitor> &suyos)
+{
+    if (!m_pantallas.isEmpty()) return;
+    if (suyos.isEmpty() || suyos.size() > m_mons.size()) { m_enlace->terminar(Enlace::Fin::Protocolo); return; }
+    m_mons.resize(suyos.size()); // los que sobren siguen siendo de este equipo
+    for (int i = 0; i < m_mons.size(); ++i) {
+        auto *p = new Pantalla(i, m_mons[i], m_piezas.oculta);
+        m_pantallas << p;
+        if (m_piezas.oculta) p->mostrar(true);
+        connect(p, &Pantalla::pideCompleta, this, [this, i] { if (m_video[i]) m_video[i]->enviar('r'); });
+    }
+    m_captura->ventanas(QList<QWindow *>(m_pantallas.begin(), m_pantallas.end()));
+    // Hasta que no hay algo que enseñar, este equipo sigue siendo de su dueño
+    connect(m_pantallas[0], &Pantalla::primera, this, [this] {
+        if (!m_captura->empezar(m_mons[0])) { fallar(tr("El sistema no deja usar el teclado y el ratón.")); return; }
+        m_captura->cambiar(true);
+    });
+    for (auto &c : m_video) if (c) c->enviar('r'); // lo que haya llegado antes de tener dónde verlo se ha perdido
     abrirCanales();
     Q_EMIT cambia();
 }
@@ -120,6 +146,25 @@ void Sesion::usar(const QList<Monitor> &l)
 {
     if (l.isEmpty() || !m_mons.isEmpty()) { m_enlace->terminar(Enlace::Fin::Protocolo); return; }
     m_mons = l;
+    if (m_modo != Modo::Extender) {
+        auto propios = m_piezas.monitores();
+        propios.removeIf([](const Monitor &m) { return m.nombre.isEmpty() || m.nombre.contains("Puente-") || m.nombre.startsWith("Meta-"); }); // las virtuales que aún no se hayan ido
+        if (propios.isEmpty()) { fallar(tr("Este equipo no tiene ninguna pantalla encendida que se pueda replicar. Prueba a extender.")); return; }
+        if (m_modo == Modo::Mixto) {
+            // Los demás, puestos junto a este como estaban junto al del otro equipo
+            const auto &yo = m_mons[0] = propios[0];
+            for (int i = 1; i < m_mons.size(); ++i) {
+                const auto p = Monitor::junto(l[i], {l[0].w, l[0].h}, {0, 0, yo.w, yo.h});
+                m_mons[i].x = p.x();
+                m_mons[i].y = p.y();
+            }
+        } else m_mons = propios.first(std::min(propios.size(), l.size()));
+        // Si se apaga o se desenchufa lo que se estaba viendo, mejor decirlo que dejar la imagen parada
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] { QTimer::singleShot(1500, this, [this] {
+            const auto hay = m_piezas.monitores();
+            for (const auto &m : m_mons) if (!m.nombre.isEmpty() && std::none_of(hay.begin(), hay.end(), [&](const Monitor &q) { return q.nombre == m.nombre; })) { fallar(tr("Se ha desconectado la pantalla que se estaba replicando.")); return; }
+        }); });
+    }
     m_destino = m_piezas.destino ? m_piezas.destino() : nullptr;
     if (!m_destino) { fallar(tr("Este equipo todavía no puede usar los monitores de otro.")); return; }
     connect(m_destino.get(), &Destino::perdido, this, &Sesion::fallar);
@@ -141,7 +186,8 @@ void Sesion::usar(const QList<Monitor> &l)
         t->start(4);
     });
     QString error;
-    if (!m_destino->abrir(l, &error)) { fallar(error); return; }
+    if (!m_destino->abrir(m_mons, &error)) { fallar(error); return; }
+    m_enlace->mandar('e', QJsonDocument(Monitor::aJson(m_mons)).toJson(QJsonDocument::Compact));
     m_alla = true;
     if (m_piezas.wifiRapido) wifi(true);
     if (m_piezas.sonidoVirtual) m_sonidoVirtual = m_piezas.sonidoVirtual();
@@ -165,7 +211,11 @@ void Sesion::usar(const QList<Monitor> &l)
 
 void Sesion::datos(char t, const QByteArray &d)
 {
-    if (m_fin || m_papel != Papel::Usar) return; // quien presta no recibe órdenes
+    if (m_fin) return;
+    if (m_papel == Papel::Prestar) { // no recibe órdenes: solo qué va a enseñar
+        if (t == 'e' && m_captura && m_modo != Modo::Extender) ensenar(Monitor::deJson(QJsonDocument::fromJson(d).array()));
+        return;
+    }
     if (t == 'd') { usar(Monitor::deJson(QJsonDocument::fromJson(d).array())); return; }
     if (!m_destino) return;
     const auto c = num<quint16>(d, 0);

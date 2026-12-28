@@ -1,5 +1,6 @@
 // Pantallas virtuales, teclado y ratón en KDE Plasma (KWin en Wayland).
 // KWin solo da permiso al ejecutable que figura en su archivo .desktop (ver ../instalar.sh)
+#include "captura.h"
 #include "destino_linux.h"
 #include "wayland-fake-input-client-protocol.h"
 #include "wayland-screencast-client-protocol.h"
@@ -22,7 +23,8 @@ struct Virtual {
     quint64 serie = 0;
     PipeWireEncodedStream *video = nullptr;
     bool pedida = false;
-    QString nombre() const { return QStringLiteral("Puente-%1").arg(n + 1); }
+    bool replica() const { return !m.nombre.isEmpty(); }
+    QString nombre() const { return replica() ? m.nombre : QStringLiteral("Puente-%1").arg(n + 1); }
 };
 
 class DestinoKwin : public Destino
@@ -33,6 +35,9 @@ public:
         m_colocar.setSingleShot(true);
         m_colocar.setInterval(700);
         connect(&m_colocar, &QTimer::timeout, this, [this] { colocar(); });
+        m_cambio.setSingleShot(true);
+        m_cambio.setInterval(500);
+        connect(&m_cambio, &QTimer::timeout, this, [this] { cambiadas(); });
     }
     ~DestinoKwin() override { cerrar(); }
     bool permiso() override { return permisos(); }
@@ -48,12 +53,19 @@ public:
         oye.serial = [](void *d, auto *, uint32_t a, uint32_t b) { auto *p = static_cast<Virtual *>(d); p->serie = quint64(a) << 32 | b; p->dueno->comprimir(*p); };
         for (int i = 0; i < l.size(); ++i) {
             auto &p = m_l.emplace_back(new Virtual{.dueno = this, .n = i, .m = l[i]});
-            p->flujo = zkde_screencast_unstable_v1_stream_virtual_output(m_cast, qPrintable(p->nombre()), p->m.w, p->m.h, wl_fixed_from_int(1), ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED);
+            if (p->replica()) {
+                auto *s = pantalla(*p);
+                auto *w = s ? s->nativeInterface<QNativeInterface::QWaylandScreen>() : nullptr;
+                if (!w) { *error = tr("No se encuentra la pantalla %1.").arg(p->nombre()); m_l.pop_back(); cerrar(); return false; }
+                p->flujo = zkde_screencast_unstable_v1_stream_output(m_cast, w->output(), ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED);
+            } else p->flujo = zkde_screencast_unstable_v1_stream_virtual_output(m_cast, qPrintable(p->nombre()), p->m.w, p->m.h, wl_fixed_from_int(1), ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED);
             zkde_screencast_stream_unstable_v1_add_listener(p->flujo, &oye, p.get());
         }
         volcar();
         m_despierto = noDormir();
         m_aqui = m_porCentrar = false;
+        acorralar();
+        for (auto &p : m_l) if (auto *s = p->replica() ? pantalla(*p) : nullptr) connect(s, &QScreen::geometryChanged, &m_cambio, qOverload<>(&QTimer::start), Qt::UniqueConnection);
         m_intentos = 0;
         m_colocar.start();
         return true;
@@ -74,7 +86,17 @@ public:
     void parar(int n) override { if (auto *p = de(n)) { p->pedida = false; quitarVideo(*p); } }
     void pausar(int n, bool si) override { if (auto *p = de(n); p && p->video) p->video->setEncoderPaused(si); }
 
-    void mover(int dx, int dy) override { if (m_l.empty()) return; org_kde_kwin_fake_input_pointer_motion(m_mano, wl_fixed_from_int(dx), wl_fixed_from_int(dy)); volcar(); }
+    void mover(int dx, int dy) override
+    {
+        if (m_l.empty()) return;
+        // La imagen va en píxeles y KWin cuenta ya escalado
+        const double k = m_l[0]->replica() ? m_escala : 1;
+        if (int cual; m_corral.hay()) {
+            const auto p = m_corral.mover(dx / k, dy / k, &cual);
+            org_kde_kwin_fake_input_pointer_motion_absolute(m_mano, wl_fixed_from_double(p.x()), wl_fixed_from_double(p.y()));
+        } else org_kde_kwin_fake_input_pointer_motion(m_mano, wl_fixed_from_double(dx / k), wl_fixed_from_double(dy / k));
+        volcar();
+    }
     void boton(quint16 c, bool si) override { if (m_l.empty()) return; pulsar(m_botones, c, si); org_kde_kwin_fake_input_button(m_mano, c, si); volcar(); }
     void tecla(quint16 c, bool si) override { if (m_l.empty()) return; pulsar(m_teclas, c, si); org_kde_kwin_fake_input_keyboard_key(m_mano, c, si); volcar(); }
     void rueda(int v, int h) override
@@ -97,13 +119,37 @@ private:
     {
         m_porCentrar = false;
         for (auto *s : QGuiApplication::screens()) {
-            if (m_aqui ? !s->name().endsWith("Puente-1") : s->name().contains("Puente-")) continue;
+            if (m_aqui || m_l[0]->replica() ? s != pantalla(*m_l[0]) : s->name().contains("Puente-")) continue;
+            m_corral.centro();
             const QPoint c = s->geometry().center();
             org_kde_kwin_fake_input_pointer_motion_absolute(m_mano, wl_fixed_from_int(c.x()), wl_fixed_from_int(c.y()));
             volcar();
             return;
         }
         m_porCentrar = true; // Qt aún no ha visto la pantalla nueva
+    }
+    static QScreen *pantalla(const Virtual &p)
+    {
+        for (auto *s : QGuiApplication::screens()) if (p.replica() ? s->name() == p.nombre() : s->name().endsWith(p.nombre())) return s;
+        return nullptr;
+    }
+    int nuevas() const { return int(std::count_if(m_l.begin(), m_l.end(), [](const auto &p) { return !p->replica(); })); }
+    // Le han cambiado la resolución o la escala a una de las que se replican
+    void cambiadas()
+    {
+        const auto l = Captura::monitores();
+        for (auto &p : m_l) for (const auto &m : l) if (p->replica() && m.nombre == p->m.nombre && (m.w != p->m.w || m.h != p->m.h)) { p->m.w = m.w; p->m.h = m.h; comprimir(*p); }
+        acorralar();
+    }
+    // Replicando, el puntero no sale de lo que se ve
+    void acorralar()
+    {
+        m_corral = {};
+        if (m_l.empty() || !m_l[0]->replica()) return;
+        QList<QRectF> l;
+        for (const auto &p : m_l) if (auto *s = pantalla(*p)) l << s->geometry();
+        if (!l.isEmpty()) m_escala = std::max(.1, m_l[0]->m.w / l[0].width());
+        if (l.size() < QGuiApplication::screens().size()) m_corral.poner(l);
     }
     static wl_display *pantallaWl()
     {
@@ -166,12 +212,24 @@ private:
         int hay = 0;
         const QScreen *propia = nullptr;
         for (auto *s : QGuiApplication::screens()) { if (s->name().contains("Puente-")) ++hay; else if (!propia) propia = s; }
-        if (hay < int(m_l.size())) { if (++m_intentos < 12) m_colocar.start(); return; }
+        if (hay < nuevas()) { if (++m_intentos < 12) m_colocar.start(); return; }
+        if (!nuevas()) { if (m_porCentrar) centrar(); return; }
         const auto g = m_sitios.de(firma());
         QStringList a;
         const auto poner = [&a](const QString &s, int x, int y, int prioridad) { a << QStringLiteral("output.%1.position.%2,%3").arg(s).arg(x).arg(y) << QStringLiteral("output.%1.priority.%2").arg(s).arg(prioridad); };
         if (!g.isEmpty()) {
             for (auto i = g.begin(); i != g.end(); ++i) { const auto q = i.value().toObject(); poner(i.key(), q["x"].toInt(), q["y"].toInt(), q["p"].toInt()); }
+        } else if (const auto *en = m_l[0]->replica() ? pantalla(*m_l[0]) : nullptr) {
+            QList<Monitor> l;
+            QList<QRect> suyas;
+            QList<QPair<QString, QPoint>> donde{{en->name(), en->geometry().topLeft()}};
+            for (const auto &p : m_l) l << p->m;
+            for (auto *s : QGuiApplication::screens()) if (!s->name().contains("Puente-")) { suyas << s->geometry(); if (s != en) donde << qMakePair(s->name(), s->geometry().topLeft()); }
+            const auto sitios = Sitios::alLado(l, en->geometry(), suyas);
+            for (qsizetype i = 0; i < sitios.size(); ++i) donde << qMakePair("Virtual-" + m_l[size_t(l.size() - sitios.size() + i)]->nombre(), sitios[i]);
+            QPoint menor = donde[0].second;
+            for (const auto &d : donde) menor = {std::min(menor.x(), d.second.x()), std::min(menor.y(), d.second.y())};
+            for (qsizetype i = 0; i < donde.size(); ++i) poner(donde[i].first, donde[i].second.x() - menor.x(), donde[i].second.y() - menor.y(), int(i) + 1);
         } else if (propia) {
             const QPoint yo(-propia->size().width(), m_l[0]->m.h - propia->size().height());
             QPoint menor = yo;
@@ -180,7 +238,7 @@ private:
             for (const auto &p : m_l) poner("Virtual-" + p->nombre(), p->m.x - menor.x(), p->m.y - menor.y(), p->n + 2);
         }
         if (!a.isEmpty()) QProcess::startDetached("kscreen-doctor", a);
-        QTimer::singleShot(4000, this, [this] { m_colocado = !m_l.empty(); });
+        QTimer::singleShot(4000, this, [this] { m_colocado = !m_l.empty(); acorralar(); });
         if (m_porCentrar) centrar();
     }
     void recordar()
@@ -195,7 +253,7 @@ private:
             if (s["enabled"].toBool(true)) // las virtuales no traen el campo
                 o[s["name"].toString()] = QJsonObject{{"x", s["pos"].toObject()["x"]}, {"y", s["pos"].toObject()["y"]}, {"p", s["priority"]}};
         }
-        if (o.size() < qsizetype(m_l.size()) + 1) return; // a medias: mejor lo de antes
+        if (o.size() < nuevas() + 1) return; // a medias: mejor lo de antes
         m_sitios.guardar(firma(), o);
     }
 
@@ -204,8 +262,10 @@ private:
     org_kde_kwin_fake_input *m_mano = nullptr;
     std::vector<std::unique_ptr<Virtual>> m_l;
     QList<quint16> m_teclas, m_botones;
-    QTimer m_colocar;
+    QTimer m_colocar, m_cambio;
     QDBusUnixFileDescriptor m_despierto;
+    Corral m_corral;
+    double m_escala = 1;
     int m_intentos = 0;
     bool m_colocado = false, m_aqui = false, m_porCentrar = false;
 };

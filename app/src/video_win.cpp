@@ -42,6 +42,18 @@ struct Copia {
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<IDXGIOutputDuplication> dup;
     ComPtr<ID3D11Texture2D> mem; // la última imagen, sin la flecha
+    QSize t;                     // como se ve en el escritorio
+    DXGI_MODE_ROTATION giro = DXGI_MODE_ROTATION_IDENTITY;
+    // Con el monitor girado, Windows da la imagen sin girar
+    void enderezar(const uint8_t *p, size_t paso, std::vector<uint8_t> *a) const
+    {
+        const size_t w = size_t(t.width()), h = size_t(t.height());
+        a->resize(w * h * 4);
+        auto *q = reinterpret_cast<uint32_t *>(a->data());
+        const auto de = [&](size_t x, size_t y) { return reinterpret_cast<const uint32_t *>(p + y * paso)[x]; };
+        for (size_t y = 0; y < h; ++y) for (size_t x = 0; x < w; ++x)
+            *q++ = giro == DXGI_MODE_ROTATION_ROTATE90 ? de(y, w - 1 - x) : giro == DXGI_MODE_ROTATION_ROTATE180 ? de(w - 1 - x, h - 1 - y) : de(h - 1 - y, x);
+    }
     bool abrir(const QString &nombre, QSize tam)
     {
         ComPtr<IDXGIFactory1> fab;
@@ -56,15 +68,18 @@ struct Copia {
                 if (FAILED(D3D11CreateDevice(a.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, nullptr, &ctx)) || FAILED(o1->DuplicateOutput(dev.Get(), &dup))) return false;
                 DXGI_OUTDUPL_DESC d;
                 dup->GetDesc(&d);
-                if (int(d.ModeDesc.Width) != tam.width() || int(d.ModeDesc.Height) != tam.height() || d.Rotation > DXGI_MODE_ROTATION_IDENTITY) return false; // aún no tiene su tamaño
-                D3D11_TEXTURE2D_DESC t{};
-                t.Width = UINT(tam.width());
-                t.Height = UINT(tam.height());
-                t.MipLevels = t.ArraySize = t.SampleDesc.Count = 1;
-                t.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-                t.Usage = D3D11_USAGE_STAGING;
-                t.CPUAccessFlags = D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE;
-                return SUCCEEDED(dev->CreateTexture2D(&t, nullptr, &mem));
+                t = QSize(int(d.ModeDesc.Width), int(d.ModeDesc.Height));
+                giro = std::max(d.Rotation, DXGI_MODE_ROTATION_IDENTITY);
+                if (!tam.isEmpty() && (t != tam || giro != DXGI_MODE_ROTATION_IDENTITY)) return false; // aún no tiene su tamaño
+                const bool tumbada = giro == DXGI_MODE_ROTATION_ROTATE90 || giro == DXGI_MODE_ROTATION_ROTATE270;
+                D3D11_TEXTURE2D_DESC x{};
+                x.Width = UINT(tumbada ? t.height() : t.width());
+                x.Height = UINT(tumbada ? t.width() : t.height());
+                x.MipLevels = x.ArraySize = x.SampleDesc.Count = 1;
+                x.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                x.Usage = D3D11_USAGE_STAGING;
+                x.CPUAccessFlags = D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE;
+                return SUCCEEDED(dev->CreateTexture2D(&x, nullptr, &mem));
             }
         }
         return false;
@@ -86,7 +101,8 @@ void VideoWin::trabajar()
     Flecha flecha;
     bool hay = false, falta = false; // hay imagen; hay cambios sin mandar
     int vacias = 0;
-    std::vector<uint8_t> debajo;
+    std::vector<uint8_t> debajo, derecha;
+    QSize tam; // el de x
     while (!m_fin) {
         if (!m_ver) { c.reset(); hay = false; Sleep(20); continue; }
         if (!c) {
@@ -94,6 +110,7 @@ void VideoWin::trabajar()
             hay = false;
             if (!c->abrir(m_monitor, m_tam)) { c.reset(); Sleep(200); continue; }
             m_completa = true;
+            if (c->t != tam) { x.reset(); tam = c->t; }
         }
         DXGI_OUTDUPL_FRAME_INFO i{};
         ComPtr<IDXGIResource> r;
@@ -117,20 +134,22 @@ void VideoWin::trabajar()
         }
         if (!hay || m_pausa || (!falta && !m_completa)) continue;
         if (!x) {
-            x = std::make_unique<Compresor>(m_tam.width(), m_tam.height(), Compresor::Pantalla{});
+            x = std::make_unique<Compresor>(tam.width() & ~1, tam.height() & ~1, Compresor::Pantalla{});
             if (!x->vale()) { qWarning("pantalla: no hay con qué comprimir"); return; }
-            qInfo("pantalla de %dx%d: %s", m_tam.width(), m_tam.height(), qPrintable(x->nombre()));
+            qInfo("pantalla de %dx%d: %s", tam.width(), tam.height(), qPrintable(x->nombre()));
         }
         D3D11_MAPPED_SUBRESOURCE m;
         if (FAILED(c->ctx->Map(c->mem.Get(), 0, D3D11_MAP_READ_WRITE, 0, &m))) { c.reset(); continue; }
         auto *p = static_cast<uint8_t *>(m.pData);
+        size_t paso = m.RowPitch;
+        if (c->giro != DXGI_MODE_ROTATION_IDENTITY) { c->enderezar(p, paso, &derecha); p = derecha.data(); paso = size_t(tam.width()) * 4; }
         // La flecha se pinta, se comprime y se deja lo que había debajo, para la próxima
         const bool pinta = flecha.visible && !flecha.d.empty();
-        const int a = std::clamp(int(flecha.sitio.y), 0, m_tam.height()), b = pinta ? std::clamp(int(flecha.sitio.y) + flecha.alto(), a, m_tam.height()) : a;
-        debajo.assign(p + size_t(a) * m.RowPitch, p + size_t(b) * m.RowPitch);
-        if (pinta) flecha.pintar(p, int(m.RowPitch), m_tam);
-        const auto l = x->entraBgrx(p, int(m.RowPitch), m_completa.exchange(false));
-        if (!debajo.empty()) memcpy(p + size_t(a) * m.RowPitch, debajo.data(), debajo.size());
+        const int a = std::clamp(int(flecha.sitio.y), 0, tam.height()), b = pinta ? std::clamp(int(flecha.sitio.y) + flecha.alto(), a, tam.height()) : a;
+        debajo.assign(p + size_t(a) * paso, p + size_t(b) * paso);
+        if (pinta) flecha.pintar(p, int(paso), tam);
+        const auto l = x->entraBgrx(p, int(paso), m_completa.exchange(false));
+        if (!debajo.empty()) memcpy(p + size_t(a) * paso, debajo.data(), debajo.size());
         c->ctx->Unmap(c->mem.Get(), 0);
         falta = false;
         // La gráfica se puede haber reiniciado: se empieza otra vez con lo que haya

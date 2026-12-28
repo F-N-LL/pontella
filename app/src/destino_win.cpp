@@ -41,6 +41,8 @@ public:
     {
         m_colocar.setInterval(250);
         connect(&m_colocar, &QTimer::timeout, this, [this] { colocar(); });
+        m_mira.setInterval(2000); // por si cambian de sitio o de resolución
+        connect(&m_mira, &QTimer::timeout, this, [this] { acorralar(); });
         m_repite.setTimerType(Qt::PreciseTimer);
         connect(&m_repite, &QTimer::timeout, this, [this] {
             DWORD v = 31;
@@ -50,25 +52,31 @@ public:
         });
     }
     ~DestinoWin() override { cerrar(); }
-    bool permiso() override { return Virtuales::hay(); }
+    bool permiso() override { return true; } // replicar no necesita nada; para crear pantallas hace falta el servicio
 
     bool abrir(const QList<Monitor> &l, QString *error) override
     {
         cerrar();
-        m_virtuales = Virtuales::crear();
-        if (!m_virtuales || !m_virtuales->poner(l, error)) { m_virtuales.reset(); if (error->isEmpty()) *error = tr("Falta el controlador de pantallas virtuales. Vuelve a instalar Puente."); return false; }
-        for (const auto &m : l) m_l.emplace_back(new Virtual{m, {}, nullptr, false});
+        QList<Monitor> nuevos;
+        for (const auto &m : l) if (m.nombre.isEmpty()) nuevos << m;
+        m_rep = l.size() - nuevos.size();
+        if (m_rep < l.size()) m_virtuales = Virtuales::crear();
+        if (m_rep < l.size() && (!m_virtuales || !m_virtuales->poner(nuevos, error))) { m_virtuales.reset(); if (error->isEmpty()) *error = tr("Falta el controlador de pantallas virtuales. Vuelve a instalar Puente, o elige replicar."); return false; }
+        for (const auto &m : l) m_l.emplace_back(new Virtual{m, m.nombre, nullptr, false});
         SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
         m_aqui = m_colocado = false;
+        m_corral.clear();
+        if (m_rep) m_mira.start();
         m_intentos = 0;
         m_colocar.start();
         return true;
     }
     void cerrar() override
     {
-        if (!m_virtuales) return;
+        if (m_l.empty()) return;
         recordar();
         m_colocar.stop();
+        m_mira.stop();
         m_repite.stop();
         for (const auto c : std::exchange(m_teclas, {})) teclear(c, false);
         for (const auto c : std::exchange(m_botones, {})) pinchar(c, false);
@@ -128,7 +136,7 @@ private:
     Virtual *de(int n) { return n >= 0 && n < int(m_l.size()) ? m_l[size_t(n)].get() : nullptr; }
     QString firma() const { QList<Monitor> l; for (const auto &p : m_l) l << p->m; return Sitios::firma(l); }
 
-    static void poner(LONG x, LONG y)
+    void poner(LONG x, LONG y)
     {
         const LONG vx = GetSystemMetrics(SM_XVIRTUALSCREEN), vy = GetSystemMetrics(SM_YVIRTUALSCREEN), w = GetSystemMetrics(SM_CXVIRTUALSCREEN), h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
         // Donde no hay monitor, al borde del más cercano
@@ -136,6 +144,14 @@ private:
         MONITORINFO i{};
         i.cbSize = sizeof i;
         if (GetMonitorInfoW(q, &i)) { x = std::clamp(x, i.rcMonitor.left, i.rcMonitor.right - 1); y = std::clamp(y, i.rcMonitor.top, i.rcMonitor.bottom - 1); }
+        if (!m_corral.isEmpty()) { // hay monitores que no se ven en el otro equipo: ahí el puntero se perdería
+            POINT p{x, y};
+            GetCursorPos(&p);
+            int cual;
+            const auto q = Corral::dentro(m_corral, QPointF(p.x, p.y), QPointF(x, y), &cual);
+            x = LONG(q.x());
+            y = LONG(q.y());
+        }
         INPUT e{};
         e.type = INPUT_MOUSE;
         e.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
@@ -175,31 +191,38 @@ private:
     void centrar()
     {
         if (!m_colocado) return;
-        for (const auto &p : puestos()) if (m_aqui ? p.nombre == m_l[0]->nombre : p.principal) { const auto c = p.r.center(); poner(c.x(), c.y()); }
+        for (const auto &p : puestos()) if (m_aqui || m_rep ? p.nombre == m_l[0]->nombre : p.principal) { const auto c = p.r.center(); poner(c.x(), c.y()); }
     }
 
     // Como están en la mesa, a la derecha de los propios y a la altura del borde de abajo; o donde los dejó el usuario
     void colocar()
     {
+        if (m_rep == qsizetype(m_l.size())) { colocadas(); return; }
         const auto n = m_virtuales->nombres();
-        if (n.size() != qsizetype(m_l.size())) {
+        if (n.size() != qsizetype(m_l.size()) - m_rep) {
             if (++m_intentos > 120) { m_colocar.stop(); Q_EMIT perdido(tr("Windows no ha creado las pantallas.")); }
             return;
         }
-        for (qsizetype i = 0; i < n.size(); ++i) m_l[size_t(i)]->nombre = n[i];
+        for (qsizetype i = 0; i < n.size(); ++i) m_l[size_t(i + m_rep)]->nombre = n[i];
         const auto ahora = puestos();
         QRect propias, suyas;
+        QRect replica;
+        QList<QRect> todas;
+        QList<Monitor> pedidos;
         QHash<QString, QPoint> donde;
-        for (const auto &p : ahora) if (!n.contains(p.nombre)) { propias |= p.r; donde[p.nombre] = p.r.topLeft(); }
+        for (const auto &p : ahora) if (!n.contains(p.nombre)) { todas << p.r; if (p.nombre == m_l[0]->nombre) replica = p.r; propias |= p.r; donde[p.nombre] = p.r.topLeft(); }
         for (const auto &p : m_l) suyas |= QRect(p->m.x, p->m.y, p->m.w, p->m.h);
+        for (const auto &p : m_l) pedidos << p->m;
+        const auto junto = m_rep ? Sitios::alLado(pedidos, replica, todas) : QList<QPoint>();
         const auto g = m_sitios.de(firma());
-        for (size_t i = 0; i < m_l.size(); ++i) {
+        for (size_t i = size_t(m_rep); i < m_l.size(); ++i) {
             const auto &m = m_l[i]->m;
             const auto q = g[QString::number(i)].toObject();
-            donde[n[qsizetype(i)]] = q.isEmpty() ? QPoint(propias.right() + 1 + m.x - suyas.left(), propias.bottom() + 1 - m_l[0]->m.h + m.y) : QPoint(q["x"].toInt(), q["y"].toInt());
+            donde[m_l[i]->nombre] = q.isEmpty() && m_rep ? junto[qsizetype(i) - m_rep] : q.isEmpty() ? QPoint(propias.right() + 1 + m.x - suyas.left(), propias.bottom() + 1 - m_l[0]->m.h + m.y) : QPoint(q["x"].toInt(), q["y"].toInt());
         }
         bool bien = true;
         for (const auto &p : m_l) {
+            if (!p->m.nombre.isEmpty()) continue; // los de este equipo no se tocan
             const auto w = reinterpret_cast<const wchar_t *>(p->nombre.utf16());
             DEVMODEW m{}, e{};
             m.dmSize = e.dmSize = sizeof m;
@@ -216,11 +239,23 @@ private:
             if (++m_intentos > 120) { m_colocar.stop(); Q_EMIT perdido(tr("Windows no deja colocar las pantallas.")); }
             return;
         }
+        colocadas();
+    }
+    void acorralar()
+    {
+        if (!m_colocado) return;
+        m_corral.clear();
+        const auto ahora = puestos();
+        if (m_rep && ahora.size() > qsizetype(m_l.size())) for (const auto &p : m_l) for (const auto &q : ahora) if (q.nombre == p->nombre) m_corral << QRectF(q.r);
+    }
+    void colocadas()
+    {
         m_colocar.stop();
         m_colocado = true;
+        acorralar();
         for (size_t i = 0; i < m_l.size(); ++i) {
             auto &p = *m_l[i];
-            p.video = std::make_unique<VideoWin>(p.nombre, QSize(p.m.w, p.m.h));
+            p.video = std::make_unique<VideoWin>(p.nombre, p.m.nombre.isEmpty() ? QSize(p.m.w, p.m.h) : QSize());
             connect(p.video.get(), &VideoWin::paquete, this, [this, k = int(i)](bool c, const QByteArray &d) { Q_EMIT paquete(k, c, d); });
             if (p.ver) p.video->ver(true);
         }
@@ -228,24 +263,26 @@ private:
     }
     void recordar()
     {
-        if (!std::exchange(m_colocado, false)) return;
+        if (!std::exchange(m_colocado, false) || m_rep == qsizetype(m_l.size())) return;
         QJsonObject o;
         const auto ahora = puestos();
-        for (size_t i = 0; i < m_l.size(); ++i) for (const auto &p : ahora) if (p.nombre == m_l[i]->nombre) o[QString::number(i)] = QJsonObject{{"x", p.r.x()}, {"y", p.r.y()}};
-        if (o.size() == qsizetype(m_l.size())) m_sitios.guardar(firma(), o);
+        for (size_t i = size_t(m_rep); i < m_l.size(); ++i) for (const auto &p : ahora) if (p.nombre == m_l[i]->nombre) o[QString::number(i)] = QJsonObject{{"x", p.r.x()}, {"y", p.r.y()}};
+        if (o.size() == qsizetype(m_l.size()) - m_rep) m_sitios.guardar(firma(), o);
     }
 
     const Sitios m_sitios;
     std::unique_ptr<Virtuales> m_virtuales;
     std::vector<std::unique_ptr<Virtual>> m_l;
     QList<quint16> m_teclas, m_botones;
-    QTimer m_colocar, m_repite;
+    QTimer m_colocar, m_repite, m_mira;
     quint16 m_ultima = 0;
+    qsizetype m_rep = 0; // cuántos son réplicas; van los primeros
+    QList<QRectF> m_corral;
     int m_intentos = 0;
     bool m_aqui = false, m_colocado = false;
 };
 }
 
-bool Destino::hay() { return Virtuales::hay(); }
+bool Destino::hay() { return true; }
 std::unique_ptr<Destino> Destino::crear(const QString &carpeta) { return std::make_unique<DestinoWin>(carpeta); }
 #include "destino_win.moc"

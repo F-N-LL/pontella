@@ -181,11 +181,11 @@ QList<Monitor> Captura::monitores()
     QList<Monitor> l;
     EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR h, HDC, LPRECT, LPARAM p) -> BOOL {
         auto &l = *reinterpret_cast<QList<Monitor> *>(p);
-        MONITORINFO i{};
+        MONITORINFOEXW i{};
         i.cbSize = sizeof i;
         if (!GetMonitorInfoW(h, &i)) return TRUE;
         const RECT &r = i.rcMonitor;
-        const Monitor m{int(r.left), int(r.top), int(r.right - r.left), int(r.bottom - r.top)};
+        const Monitor m{int(r.left), int(r.top), int(r.right - r.left), int(r.bottom - r.top), QString::fromWCharArray(i.szDevice)};
         if (i.dwFlags & MONITORINFOF_PRIMARY) l.prepend(m); else l << m;
         return TRUE;
     }, reinterpret_cast<LPARAM>(&l));

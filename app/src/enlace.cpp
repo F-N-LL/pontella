@@ -37,8 +37,8 @@ Enlace::Enlace(Identidad *yo, QSslSocket *s, quint16 miPuerto, QObject *padre)
     preparar();
 }
 
-Enlace::Enlace(Identidad *yo, const QString &direccion, quint16 puerto, const QByteArray &esperado, Papel papel, quint16 miPuerto, QObject *padre)
-    : QObject(padre), m_yo(yo), m_s(new QSslSocket(this)), m_entrante(false), m_sesion(!esperado.isEmpty()), m_papel(papel), m_esperado(esperado), m_direccion(direccion), m_puerto(puerto), m_miPuerto(miPuerto)
+Enlace::Enlace(Identidad *yo, const QString &direccion, quint16 puerto, const QByteArray &esperado, Papel papel, Modo modo, quint16 miPuerto, QObject *padre)
+    : QObject(padre), m_yo(yo), m_s(new QSslSocket(this)), m_entrante(false), m_sesion(!esperado.isEmpty()), m_papel(papel), m_modo(modo), m_esperado(esperado), m_direccion(direccion), m_puerto(puerto), m_miPuerto(miPuerto)
 {
     m_s->setSslConfiguration(cifrado(*yo));
     preparar();
@@ -92,7 +92,7 @@ void Enlace::saludar()
     QJsonObject o{{"version", Version}, {"nombre", m_yo->nombre()}, {"sistema", Identidad::sistema()}, {"puerto", m_miPuerto}};
     if (!m_entrante) {
         o["quiere"] = m_sesion ? "sesion" : "emparejar";
-        if (m_sesion) o["papel"] = m_papel == Papel::Prestar ? "prestar" : "usar";
+        if (m_sesion) { o["papel"] = m_papel == Papel::Prestar ? "prestar" : "usar"; o["modo"] = Monitor::aTexto(m_modo); }
     }
     enviar('H', QJsonDocument(o).toJson(QJsonDocument::Compact));
 }
@@ -177,6 +177,7 @@ void Enlace::saludo(const QJsonObject &o)
         m_sesion = q == "sesion";
         if (m_sesion && !conocido) { terminar(Fin::NoEmparejado); return; }
         if (m_sesion) m_papel = o["papel"].toString() == "prestar" ? Papel::Usar : Papel::Prestar;
+        m_modo = Monitor::aModo(o["modo"].toString());
     }
     if (conocido) m_otro.automatico = conocido->automatico;
     m_fase = m_sesion ? Fase::Peticion : Fase::Numeros;
@@ -239,6 +240,8 @@ void Enlace::abrir()
     const Equipo *conocido = m_yo->equipo(m_otro.huella);
     if (!conocido) { terminar(Fin::NoEmparejado); return; }
     m_otro.automatico = conocido->automatico; // lo de sinPreguntar() vale solo para esta vez
+    m_otro.modo = conocido->modo; // y lo último elegido, que no se pierda
+    m_otro.papel = conocido->papel;
     m_yo->guardar(m_otro); // recuerda el nombre y la última dirección
     if (m_entrante) enviar('R');
     m_fase = Fase::Abierta;

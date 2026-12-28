@@ -1,5 +1,6 @@
 #pragma once
 // Quién es este equipo (un certificado propio, creado la primera vez) y con cuáles está emparejado.
+#include "monitor.h"
 #include <QList>
 #include <QObject>
 #include <QSslCertificate>
@@ -10,6 +11,8 @@ struct Equipo {
     QString nombre, sistema, direccion;
     quint16 puerto = 0;
     bool automatico = false; // puede conectarse sin preguntar
+    Modo modo = Modo::Extender; // lo último que se eligió al llamarlo
+    QString papel = {}; // y qué hacía este equipo: prestar, usar; vacío, aún no se ha elegido
 };
 
 class Identidad : public QObject
@@ -44,4 +47,5 @@ private:
     QSslKey m_clave;
     QByteArray m_huella;
     QList<Equipo> m_equipos;
+    friend class Pruebas;
 };

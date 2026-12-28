@@ -10,7 +10,7 @@ class VideoWin : public QObject
 {
     Q_OBJECT
 public:
-    VideoWin(const QString &monitor, QSize tam); // «\\.\DISPLAY5»
+    VideoWin(const QString &monitor, QSize tam = {}); // «\\.\DISPLAY5»; sin tamaño, el que tenga en cada momento
     ~VideoWin() override;
     void ver(bool si) { m_completa = si; m_ver = si; }
     void pausar(bool si) { m_pausa = si; }

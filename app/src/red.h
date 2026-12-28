@@ -28,7 +28,7 @@ public:
     static QString idDe(const QByteArray &huella) { return QString::fromLatin1(huella.left(8).toHex()); }
 
     void emparejar(const QString &direccion, quint16 puerto);
-    void conectar(const QByteArray &huella, Papel papel);
+    void conectar(const QByteArray &huella, Papel papel, Modo modo = Modo::Extender);
     void terminar();
     Enlace *enlace() const { return m_enlace; }
     bool ultimaSaliente() const { return m_saliente; }

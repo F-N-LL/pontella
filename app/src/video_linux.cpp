@@ -1,6 +1,7 @@
 #include "video_linux.h"
 #include <algorithm>
 #include <cstring>
+#include <QTimer>
 #include <pipewire/pipewire.h>
 #include <spa/buffer/meta.h>
 #include <spa/param/video/format-utils.h>
@@ -8,7 +9,7 @@
 
 struct VideoPw::Oyente { spa_hook h{}; };
 
-VideoPw::VideoPw(quint32 nodo, QSize tam, QObject *padre) : QObject(padre), m_tam(tam), m_oye(new Oyente)
+VideoPw::VideoPw(quint32 nodo, QSize tam, bool existe, QObject *padre) : QObject(padre), m_tam(tam), m_oye(new Oyente)
 {
     pw_init(nullptr, nullptr);
     m_hilo = pw_thread_loop_new("puente-video", nullptr);
@@ -33,16 +34,31 @@ VideoPw::VideoPw(quint32 nodo, QSize tam, QObject *padre) : QObject(padre), m_ta
     uint8_t m[1024];
     spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
     spa_rectangle t = SPA_RECTANGLE(uint32_t(tam.width()), uint32_t(tam.height()));
-    spa_fraction cero = SPA_FRACTION(0, 1), max = SPA_FRACTION(120, 1);
-    const spa_pod *p[] = {static_cast<spa_pod *>(spa_pod_builder_add_object(&b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
+    spa_rectangle t0 = SPA_RECTANGLE(16, 16), t1 = SPA_RECTANGLE(16384, 16384);
+    spa_fraction cero = SPA_FRACTION(0, 1), max = SPA_FRACTION(120, 1), uno = SPA_FRACTION(1, 1), mil = SPA_FRACTION(1000, 1);
+    spa_pod_frame fr;
+    spa_pod_builder_push_object(&b, &fr, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat);
+    spa_pod_builder_add(&b,
         SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
         SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(3, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRA),
-        SPA_FORMAT_VIDEO_size, SPA_POD_Rectangle(&t), SPA_FORMAT_VIDEO_framerate, SPA_POD_Fraction(&cero),
-        SPA_FORMAT_VIDEO_maxFramerate, SPA_POD_Fraction(&max)))};
+        SPA_FORMAT_VIDEO_framerate, SPA_POD_Fraction(&cero), 0);
+    if (existe) spa_pod_builder_add(&b, SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&t, &t0, &t1), SPA_FORMAT_VIDEO_maxFramerate, SPA_POD_CHOICE_RANGE_Fraction(&max, &uno, &mil), 0);
+    else spa_pod_builder_add(&b, SPA_FORMAT_VIDEO_size, SPA_POD_Rectangle(&t), SPA_FORMAT_VIDEO_maxFramerate, SPA_POD_Fraction(&max), 0);
+    const spa_pod *p[] = {static_cast<spa_pod *>(spa_pod_builder_pop(&b, &fr))};
     if (pw_stream_connect(s, PW_DIRECTION_INPUT, nodo, pw_stream_flags(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS), p, 1) < 0) { pw_stream_destroy(s); return; }
     m_flujo = s;
     m_obrero = std::thread([this] { trabajar(); });
     pw_thread_loop_start(m_hilo);
+    if (!existe) return;
+    // GNOME no da la imagen de un monitor que está quieto hasta que algo se mueve en él. Pararla y seguir hace que lo dibuje entero
+    auto *r = new QTimer(this);
+    connect(r, &QTimer::timeout, this, [this, r, n = 0]() mutable {
+        { const std::lock_guard g(m_mu); if (!m_ultima.empty() || ++n > 20) { r->stop(); return; } }
+        const auto poner = [this](bool si) { pw_thread_loop_lock(m_hilo); pw_stream_set_active(m_flujo, si); pw_thread_loop_unlock(m_hilo); };
+        poner(false);
+        QTimer::singleShot(60, this, [poner] { poner(true); });
+    });
+    r->start(400);
 }
 
 VideoPw::~VideoPw()
@@ -70,7 +86,11 @@ void VideoPw::pausar(bool si)
 
 void VideoPw::formato(quint32 id, const spa_pod *f)
 {
-    if (id != SPA_PARAM_Format || !f) return;
+    if (id != SPA_PARAM_Format) return;
+    if (!f) { if (std::exchange(m_empezada, false)) QMetaObject::invokeMethod(this, [this] { Q_EMIT cortada(); }, Qt::QueuedConnection); return; }
+    m_empezada = true;
+    spa_video_info_raw v{};
+    if (spa_format_video_raw_parse(f, &v) >= 0 && v.size.width && v.size.height) { const std::lock_guard g(m_mu); m_tam = QSize(int(v.size.width), int(v.size.height)); }
     uint8_t m[512];
     spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
     const auto cursor = [](int l) { return int(sizeof(spa_meta_cursor) + sizeof(spa_meta_bitmap)) + l * l * 4; };
@@ -102,6 +122,7 @@ void VideoPw::recibir()
             const auto *s = static_cast<const uint8_t *>(d.data) + d.chunk->offset;
             const std::lock_guard g(m_mu);
             m_ultima.resize(w * h);
+            m_tamUltima = m_tam;
             for (size_t i = 0; i < h; ++i) memcpy(m_ultima.data() + i * w, s + i * paso, w);
             algo = true;
         }
@@ -156,6 +177,7 @@ void VideoPw::trabajar()
 {
     std::unique_ptr<Compresor> x;
     Puntero puntero;
+    QSize tam, deX;
     for (;;) {
         bool completa;
         {
@@ -166,14 +188,18 @@ void VideoPw::trabajar()
             completa = std::exchange(m_completa, false);
             m_trabajo = m_ultima; // «ultima» se queda: hace falta si piden otra completa y no cambia nada
             puntero = m_puntero;
+            tam = m_tamUltima;
         }
-        dibujar(m_trabajo, m_tam, puntero);
-        if (!x) {
-            x = std::make_unique<Compresor>(m_tam.width(), m_tam.height(), Compresor::Pantalla{});
+        dibujar(m_trabajo, tam, puntero);
+        if (!x || deX != tam) { // al replicar, el usuario puede cambiarle la resolución
+            deX = tam;
+            completa = true;
+            x.reset();
+            x = std::make_unique<Compresor>(tam.width() & ~1, tam.height() & ~1, Compresor::Pantalla{});
             if (!x->vale()) { QMetaObject::invokeMethod(this, [this] { Q_EMIT fallo(tr("No se puede comprimir la imagen.")); }, Qt::QueuedConnection); return; }
-            qInfo("pantalla de %dx%d: %s", m_tam.width(), m_tam.height(), qPrintable(x->nombre()));
+            qInfo("pantalla de %dx%d: %s", tam.width(), tam.height(), qPrintable(x->nombre()));
         }
-        for (const auto &t : x->entraBgrx(m_trabajo.data(), m_tam.width() * 4, completa))
+        for (const auto &t : x->entraBgrx(m_trabajo.data(), tam.width() * 4, completa))
             QMetaObject::invokeMethod(this, [this, t] { Q_EMIT paquete(t.completa, t.datos); }, Qt::QueuedConnection);
     }
 }

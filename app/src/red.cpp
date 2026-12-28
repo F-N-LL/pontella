@@ -80,15 +80,15 @@ void Red::llamar(Enlace *e)
 
 void Red::emparejar(const QString &direccion, quint16 puerto)
 {
-    if (!m_enlace) llamar(new Enlace(m_yo, direccion, puerto, {}, Papel::Usar, this->puerto(), this));
+    if (!m_enlace) llamar(new Enlace(m_yo, direccion, puerto, {}, Papel::Usar, Modo::Extender, this->puerto(), this));
 }
 
-void Red::conectar(const QByteArray &huella, Papel papel)
+void Red::conectar(const QByteArray &huella, Papel papel, Modo modo)
 {
     const auto *q = m_yo->equipo(huella);
     if (m_enlace || !q) return;
     const auto *v = visto(huella);
-    llamar(new Enlace(m_yo, v ? v->direccion : q->direccion, v ? v->puerto : q->puerto, huella, papel, puerto(), this));
+    llamar(new Enlace(m_yo, v ? v->direccion : q->direccion, v ? v->puerto : q->puerto, huella, papel, modo, puerto(), this));
 }
 
 void Red::terminar() { if (m_enlace) m_enlace->terminar(); }

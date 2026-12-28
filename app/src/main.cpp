@@ -1,4 +1,7 @@
 #include "ventana.h"
+#ifdef Q_OS_WIN
+#include "virtuales_win.h"
+#endif
 #include <QApplication>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +30,9 @@ static int puente(QApplication &a)
         dice << "cifrado: " << (QSslSocket::supportsSsl() ? QSslSocket::activeBackend() + ", " + QSslSocket::sslLibraryVersionString() : QString("no")) << "\nprestar monitores: " << (Captura::hay() ? "sí" : "no");
         const bool usa = Destino::hay();
         dice << "\nusar los de otro: " << (!usa ? "no" : Destino::crear(yo.carpeta())->permiso() ? "sí" : "falta el permiso del sistema: hay que instalarlo, no solo abrirlo") << Qt::endl;
+#ifdef Q_OS_WIN
+        dice << "crear pantallas nuevas: " << (Virtuales::hay() ? "sí" : "no, falta el servicio; solo replicar") << Qt::endl;
+#endif
         return 0;
     }
     QString error;

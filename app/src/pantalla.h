@@ -35,6 +35,7 @@ public:
     ~Pantalla() override;
     void imagen(bool completa, const QByteArray &h264);
     void mostrar(bool si);
+    QSize video() const { return {m_vw, m_vh}; } // lo que mide lo que llega; vacío si aún no ha llegado nada
     struct Medida { int imagenes = 0; double ms = 0; bool grafica = false; QRgb centro = 0; QSize tam; };
     Medida medida(); // desde la última vez
 Q_SIGNALS:
@@ -51,6 +52,7 @@ private:
     const int m_n;
     const Monitor m_mon;
     const bool m_oculta;
+    std::atomic<int> m_vw = 0, m_vh = 0;
     std::atomic<bool> m_visible = false, m_fin = false;
     bool m_repintar = false, m_libre = false, m_debe = false, m_espera = true;
     QMutex m_mu, m_pintando; // el segundo: que no desaparezca la ventana a medio pintar

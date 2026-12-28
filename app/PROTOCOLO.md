@@ -10,12 +10,13 @@ Es independiente del Puente actual (puerto 47800): esta usa el **47810**, TCP pa
 
 | Tipo | Sentido | Contenido |
 |---|---|---|
-| `H` | los dos | saludo en JSON: `version`, `nombre`, `sistema`, `puerto`; quien llama añade `quiere` (`emparejar` o `sesion`) y `papel` (`prestar` o `usar`: lo que hace él) |
+| `H` | los dos | saludo en JSON: `version`, `nombre`, `sistema`, `puerto`; quien llama añade `quiere` (`emparejar` o `sesion`) y, para una sesión, `papel` (`prestar` o `usar`: lo que hace él) y `modo` (`extender`, `replicar` o `mixto`; si falta, `extender`) |
 | `E` | quien llama | compromiso: SHA-256("puente-compromiso" + su número) |
 | `N` | los dos | número al azar de 32 bytes |
 | `K` | los dos | el usuario confirma el código |
 | `R` | llamado | sesión aceptada |
 | `d` | presta → usa | sus monitores en JSON: `[{x, y, w, h}]`, el principal primero |
+| `e` | usa → presta | lo que va a enseñar, con el mismo JSON: uno por cada `video`, en orden |
 | `m`, `w` | presta → usa | ratón y rueda: dos enteros de 16 bits (120 por paso de rueda) |
 | `b`, `k` | presta → usa | botón y tecla: código evdev de 16 bits y 1 byte (pulsar o soltar) |
 | `t` | presta → usa | 1 byte: el teclado y el ratón pasan al otro (1) o vuelven (0) |
@@ -26,6 +27,8 @@ Es independiente del Puente actual (puerto 47800): esta usa el **47810**, TCP pa
 
 **Sesión.** Solo entre emparejados. Quien llama comprueba la huella antes de decir nada; el llamado pregunta al usuario, salvo que haya elegido no volver a preguntar. Solo hay una conexión a la vez.
 Si se corta sin querer, quien llamó lo intenta durante 30 s y el llamado no vuelve a preguntar durante un minuto.
+
+**Modos.** En `extender`, quien usa crea una pantalla por cada monitor de `d`. En `replicar` enseña las que ya tiene, la principal primero, sin pasar de los monitores que hay en `d`. En `mixto` enseña su principal en el primero y crea pantallas para los demás. Salvo en `extender`, quien presta espera a `e` para saber cuántos monitores ocupar; los que sobren no los toca. El tamaño de la imagen puede cambiar a mitad (manda el H.264) y se encaja sin deformarla. Los movimientos del ratón van en píxeles de la imagen.
 
 **Canales.** Lo que pesa va por conexiones aparte, para que nada frene a lo demás. Las abre quien llamó, con `H {version, quiere: "canal", tipo, n}`; solo se aceptan del equipo con el que hay sesión, y se contesta `R`. Si una se corta, la reabre quien la abrió; si el otro no comparte eso, la cierra. Mensajes de hasta 8 MB (110 en `portapapeles`).
 

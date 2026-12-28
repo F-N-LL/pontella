@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QRect>
 #include <QThreadPool>
+#include <QTimer>
 #include <algorithm>
 #include <cmath>
 #include <fcntl.h>
@@ -226,6 +227,7 @@ class Hilo : public QObject
     Q_OBJECT
 public:
     Hilo(DestinoGnome *d, int n) : m_d(d), m_n(n) {}
+    int veces = 0; // que se ha vuelto a pedir
 public Q_SLOTS:
     void nodo(uint id);
 private:
@@ -243,6 +245,10 @@ public:
         qDBusRegisterMetaType<QList<Puesta>>();
         qDBusRegisterMetaType<Sitio>();
         qDBusRegisterMetaType<QList<Sitio>>();
+        m_cambio.setSingleShot(true);
+        m_cambio.setInterval(600);
+        connect(&m_cambio, &QTimer::timeout, this, [this] { if (m_rep && m_colocado) estado([this](const Estado &e) { colocadas(e); }); });
+        bus().connect(Coloca, "/org/gnome/Mutter/DisplayConfig", Coloca, "MonitorsChanged", &m_cambio, SLOT(start()));
         m_colocar.setSingleShot(true);
         m_colocar.setInterval(500);
         connect(&m_colocar, &QTimer::timeout, this, [this] { colocar(); });
@@ -262,15 +268,18 @@ public:
         m_mano = ruta(orden(Remoto, "/org/gnome/Mutter/RemoteDesktop", Remoto, "CreateSession"));
         if (m_mano.isEmpty()) return false;
         const auto id = QDBusInterface(Remoto, m_mano, Remoto + ".Session", bus()).property("SessionId");
-        const QString graba = ruta(orden(Graba, "/org/gnome/Mutter/ScreenCast", Graba, "CreateSession", {QVariantMap{{"remote-desktop-session-id", id}}}));
+        const QString graba = m_graba = ruta(orden(Graba, "/org/gnome/Mutter/ScreenCast", Graba, "CreateSession", {QVariantMap{{"remote-desktop-session-id", id}}}));
         if (graba.isEmpty()) { m_mano.clear(); return false; }
         bus().connect(Remoto, m_mano, Remoto + ".Session", "Closed", this, SLOT(cerrada()));
         bus().connect(Remoto, m_mano, Remoto + ".Session", "SelectionOwnerChanged", this, SLOT(copiado(QVariantMap)));
         bus().connect(Remoto, m_mano, Remoto + ".Session", "SelectionTransfer", this, SLOT(piden(QString, uint)));
         for (int i = 0; i < l.size(); ++i) {
-            const QString f = ruta(orden(Graba, graba, Graba + ".Session", "RecordVirtual", {QVariantMap{{"cursor-mode", 2u}}})); // el puntero, aparte
+            const QString f = l[i].nombre.isEmpty() // el puntero, aparte
+                ? ruta(orden(Graba, graba, Graba + ".Session", "RecordVirtual", {QVariantMap{{"cursor-mode", 2u}}}))
+                : ruta(orden(Graba, graba, Graba + ".Session", "RecordMonitor", {l[i].nombre, QVariantMap{{"cursor-mode", 2u}}}));
             if (f.isEmpty()) { cerrar(); return false; }
             auto &p = m_l.emplace_back(new Virtual{.m = l[i], .flujo = f, .hilo = std::make_unique<Hilo>(this, i), .video = nullptr});
+            if (!l[i].nombre.isEmpty()) ++m_rep;
             bus().connect(Graba, f, Graba + ".Stream", "PipeWireStreamAdded", p->hilo.get(), SLOT(nodo(uint)));
         }
         const auto r = bus().call(orden(Remoto, m_mano, Remoto + ".Session", "Start"), QDBus::Block, 5000);
@@ -280,7 +289,9 @@ public:
         m_despierto = noDormir();
         m_aqui = m_porCentrar = m_colocado = false;
         m_intentos = 0;
-        m_colocar.start();
+        m_escala = 1;
+        m_corral = {};
+        m_colocar.start(m_rep == l.size() ? 0 : 500);
         return true;
     }
     void cerrar() override
@@ -291,6 +302,7 @@ public:
         for (const auto c : std::exchange(m_teclas, {})) mandar("NotifyKeyboardKeycode", {uint(c), false});
         for (const auto c : std::exchange(m_botones, {})) mandar("NotifyPointerButton", {int(c), false});
         m_l.clear();
+        m_rep = 0;
         bus().disconnect(Remoto, m_mano, Remoto + ".Session", "Closed", this, SLOT(cerrada()));
         bus().call(orden(Remoto, m_mano, Remoto + ".Session", "Stop"), QDBus::Block, 2000);
         m_mano.clear();
@@ -301,7 +313,15 @@ public:
     void parar(int n) override { if (auto *p = de(n)) { p->ver = false; if (p->video) p->video->ver(false); } }
     void pausar(int n, bool si) override { if (auto *p = de(n); p && p->video) p->video->pausar(si); }
 
-    void mover(int dx, int dy) override { mandar("NotifyPointerMotionRelative", {double(dx), double(dy)}); }
+    void mover(int dx, int dy) override
+    {
+        // La imagen va en píxeles y GNOME cuenta ya escalado
+        if (int n = 0; m_corral.hay()) {
+            const auto q = m_corral.mover(dx / m_escala, dy / m_escala, &n) - m_rectos[n].topLeft();
+            const auto &p = *m_l[size_t(n)];
+            mandar("NotifyPointerMotionAbsolute", {p.flujo, q.x() * p.m.w / m_rectos[n].width(), q.y() * p.m.h / m_rectos[n].height()});
+        } else mandar("NotifyPointerMotionRelative", {dx / m_escala, dy / m_escala});
+    }
     void boton(quint16 c, bool si) override { pulsar(m_botones, c, si); mandar("NotifyPointerButton", {int(c), si}); }
     void tecla(quint16 c, bool si) override { pulsar(m_teclas, c, si); mandar("NotifyKeyboardKeycode", {uint(c), si}); }
     void rueda(int v, int h) override
@@ -323,10 +343,32 @@ public:
     {
         auto *p = de(n);
         if (!p) return;
-        p->video = std::make_unique<VideoPw>(id, QSize(p->m.w, p->m.h));
+        if (!p->m.nombre.isEmpty()) QTimer::singleShot(3000, this, [p = QPointer(p->hilo.get())] { if (p) p->veces = 0; });
+        p->video = std::make_unique<VideoPw>(id, QSize(p->m.w, p->m.h), !p->m.nombre.isEmpty());
         connect(p->video.get(), &VideoPw::paquete, this, [this, n](bool c, const QByteArray &d) { Q_EMIT paquete(n, c, d); });
         connect(p->video.get(), &VideoPw::fallo, this, [this](const QString &t) { if (!m_mano.isEmpty()) Q_EMIT perdido(tr("Se ha cortado la imagen de GNOME: %1").arg(t)); });
+        if (!p->m.nombre.isEmpty()) connect(p->video.get(), &VideoPw::cortada, this, [this, n] { QTimer::singleShot(300, this, [this, n] { grabarOtraVez(n); }); }, Qt::QueuedConnection);
         if (p->ver) p->video->ver(true);
+    }
+    void grabarOtraVez(int n)
+    {
+        auto *p = de(n);
+        if (!p || m_mano.isEmpty()) return;
+        p->video.reset();
+        const QDBusReply<QDBusObjectPath> r = bus().call(orden(Graba, m_graba, Graba + ".Session", "RecordMonitor", {p->m.nombre, QVariantMap{{"cursor-mode", 2u}}}), QDBus::Block, 5000);
+        const int van = p->hilo->veces + 1;
+        if (!r.isValid()) {
+            if (van > 10) { Q_EMIT perdido(tr("Se ha cortado la imagen de GNOME: %1").arg(r.error().message())); return; }
+            p->hilo->veces = van;
+            QTimer::singleShot(500, this, [this, n] { grabarOtraVez(n); });
+            return;
+        }
+        p->flujo = r.value().path();
+        p->hilo = std::make_unique<Hilo>(this, n);
+        p->hilo->veces = van;
+        bus().connect(Graba, p->flujo, Graba + ".Stream", "PipeWireStreamAdded", p->hilo.get(), SLOT(nodo(uint)));
+        bus().call(orden(Graba, p->flujo, Graba + ".Stream", "Start"), QDBus::NoBlock);
+        m_cambio.start();
     }
 
 private Q_SLOTS:
@@ -364,7 +406,8 @@ private:
         m_porCentrar = false;
         const auto &p = *m_l[0];
         mandar("NotifyPointerMotionAbsolute", {p.flujo, p.m.w / 2., p.m.h / 2.});
-        if (m_aqui) return;
+        m_corral.centro();
+        if (m_aqui || m_rep) return; // replicando, el suyo es el de este equipo
         estado([this](const Estado &e) {
             if (m_aqui) return;
             const auto v = e.virtuales();
@@ -383,7 +426,8 @@ private:
     {
         estado([this](const Estado &e) {
             const auto v = e.virtuales();
-            if (v.size() < qsizetype(m_l.size())) { if (++m_intentos < 20) m_colocar.start(); return; }
+            if (v.size() < nuevas()) { if (++m_intentos < 20) m_colocar.start(); return; }
+            if (!nuevas()) { colocadas(e); return; }
             QList<Sitio> l;
             const auto anade = [&](const Logico &o, int x, int y) {
                 Sitio s{x, y, o.escala, o.giro, o.principal, {}};
@@ -394,12 +438,13 @@ private:
             QRect propias;
             QMap<QString, QPoint> donde;
             for (const auto &o : e.logicos) if (!o.de.isEmpty() && !v.contains(o.de[0].salida)) propias |= QRect(QPoint(o.x, o.y), e.tam(o));
-            for (qsizetype i = 0; i < qsizetype(m_l.size()); ++i) donde[v[i]] = {m_l[size_t(i)]->m.x, m_l[size_t(i)]->m.y};
+            for (qsizetype i = 0; i < nuevas(); ++i) { const auto &m = m_l[size_t(i + m_rep)]->m; donde[v[i]] = {m.x, m.y}; }
+            if (m_rep) alLado(e, &donde);
             for (const auto &o : e.logicos) {
                 if (o.de.isEmpty()) continue;
                 const QString s = o.de[0].salida;
                 if (const qsizetype i = v.indexOf(s); i >= 0 && g.contains(QString::number(i))) { const auto q = g[QString::number(i)].toObject(); donde[s] = {q["x"].toInt(), q["y"].toInt()}; }
-                else if (!v.contains(s)) donde[s] = g.contains(s) ? QPoint(g[s].toObject()["x"].toInt(), g[s].toObject()["y"].toInt()) : QPoint(o.x - propias.right() - 1, o.y - propias.bottom() - 1 + m_l[0]->m.h);
+                else if (!v.contains(s) && (!m_rep || g.contains(s))) donde[s] = g.contains(s) ? QPoint(g[s].toObject()["x"].toInt(), g[s].toObject()["y"].toInt()) : QPoint(o.x - propias.right() - 1, o.y - propias.bottom() - 1 + m_l[0]->m.h);
             }
             QPoint menor(INT_MAX, INT_MAX);
             for (const auto &o : e.logicos) if (!o.de.isEmpty()) { const auto q = donde[o.de[0].salida]; menor = {std::min(menor.x(), q.x()), std::min(menor.y(), q.y())}; }
@@ -414,24 +459,64 @@ private:
                     qWarning("GNOME no ha colocado las pantallas: %s", qPrintable(w->error().message()));
                     if (++m_intentos < 20) { m_colocar.start(); return; } // han cambiado mientras tanto
                 }
-                m_colocado = true;
-                // Al mover las pantallas GNOME se lleva el puntero con ellas un instante después
-                if (m_porCentrar) QTimer::singleShot(300, this, [this] { if (!m_mano.isEmpty() && m_porCentrar) centrar(); });
+                if (m_rep) estado([this](const Estado &e) { colocadas(e); }); else colocadas({});
             });
         });
     }
+    // Los monitores nuevos, junto al que se replica; los de este equipo no se mueven
+    void alLado(const Estado &e, QMap<QString, QPoint> *donde)
+    {
+        const auto v = e.virtuales();
+        QList<QRect> propios;
+        QRect a;
+        for (const auto &o : e.logicos) {
+            if (o.de.isEmpty() || v.contains(o.de[0].salida)) continue;
+            propios << QRect(QPoint(o.x, o.y), e.tam(o));
+            (*donde)[o.de[0].salida] = {o.x, o.y};
+            for (const auto &n : o.de) if (n.salida == m_l[0]->m.nombre) a = propios.last();
+        }
+        QList<Monitor> l;
+        for (const auto &p : m_l) l << p->m;
+        const auto s = Sitios::alLado(l, a, propios);
+        for (qsizetype i = 0; i < s.size(); ++i) (*donde)[v[i]] = s[i];
+    }
+    void colocadas(const Estado &e)
+    {
+        m_colocado = true;
+        if (m_rep && e.bien) {
+            const auto v = e.virtuales();
+            m_rectos.clear();
+            for (size_t i = 0; i < m_l.size(); ++i) {
+                const QString s = i < size_t(m_rep) ? m_l[i]->m.nombre : v.value(qsizetype(i) - m_rep);
+                for (const auto &o : e.logicos) for (const auto &n : o.de) if (n.salida == s && m_rectos.size() == qsizetype(i)) {
+                    m_rectos << QRectF(QPoint(o.x, o.y), e.tam(o));
+                    const auto *f = e.fisico(s);
+                    const auto *m = f && i < size_t(m_rep) ? Estado::actual(*f) : nullptr;
+                    if (m) { m_l[i]->m.w = o.giro % 2 ? m->h : m->w; m_l[i]->m.h = o.giro % 2 ? m->w : m->h; }
+                }
+            }
+            if (m_rectos.size() == qsizetype(m_l.size()) && m_rectos[0].width() > 0) {
+                m_escala = m_l[0]->m.w / m_rectos[0].width();
+                m_corral = {};
+                if (m_rectos.size() < e.logicos.size()) m_corral.poner(m_rectos); // hay alguno que no se ve en el otro equipo
+            }
+        }
+        // Al mover las pantallas GNOME se lleva el puntero con ellas un instante después
+        if (m_porCentrar) QTimer::singleShot(300, this, [this] { if (!m_mano.isEmpty() && m_porCentrar) centrar(); });
+    }
+    qsizetype nuevas() const { return qsizetype(m_l.size()) - m_rep; }
     void recordar()
     {
-        if (!std::exchange(m_colocado, false)) return;
+        if (!std::exchange(m_colocado, false) || !nuevas()) return;
         const auto e = Estado::leer(bus().call(orden(Coloca, "/org/gnome/Mutter/DisplayConfig", Coloca, "GetCurrentState"), QDBus::Block, 1500));
         const auto v = e.virtuales();
-        if (!e.bien || v.size() != qsizetype(m_l.size())) return;
+        if (!e.bien || v.size() != nuevas()) return;
         QJsonObject o;
         for (const auto &l : e.logicos) if (!l.de.isEmpty()) {
             const auto i = v.indexOf(l.de[0].salida);
             o[i >= 0 ? QString::number(i) : l.de[0].salida] = QJsonObject{{"x", l.x}, {"y", l.y}};
         }
-        if (o.size() == e.logicos.size() && o.size() > qsizetype(m_l.size())) m_sitios.guardar(firma(), o);
+        if (o.size() == e.logicos.size() && o.size() > nuevas()) m_sitios.guardar(firma(), o);
     }
 
     const Sitios m_sitios;
@@ -439,8 +524,13 @@ private:
     std::vector<std::unique_ptr<Virtual>> m_l;
     std::unique_ptr<CopiasGnome> m_copias;
     QList<quint16> m_teclas, m_botones;
-    QTimer m_colocar;
+    QTimer m_colocar, m_cambio;
+    QString m_graba; // la sesión de grabación
     QDBusUnixFileDescriptor m_despierto;
+    int m_rep = 0; // cuántas son réplicas; van las primeras
+    double m_escala = 1;
+    QList<QRectF> m_rectos;
+    Corral m_corral;
     int m_intentos = 0;
     bool m_colocado = false, m_aqui = false, m_porCentrar = false;
 };

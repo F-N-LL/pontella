@@ -30,7 +30,8 @@ public:
     Sesion(Red *red, const Piezas &p, QObject *padre = nullptr);
     ~Sesion() override;
     Papel papel() const { return m_papel; }
-    int cuantos() const { return int(m_mons.size()); }
+    int cuantos() const { return int(m_papel == Papel::Prestar ? m_pantallas.size() : m_mons.size()); }
+    Modo modo() const { return m_modo; }
     bool alla() const { return m_alla; } // el teclado y el ratón de quien presta están en el otro
     void cambiar(bool alla) { if (m_captura) m_captura->cambiar(alla); }
     bool camaraEncendida() const { return m_camOn; }
@@ -41,6 +42,8 @@ Q_SIGNALS:
     void fallo(const QString &porque); // ya ha pedido cerrar la conexión
 private:
     void prestar();
+    void ensenar(const QList<Monitor> &suyos);
+    void movido(int x, int y);
     void usar(const QList<Monitor> &l);
     void datos(char t, const QByteArray &d);
     void abrirCanales();
@@ -56,6 +59,8 @@ private:
     QPointer<Enlace> m_enlace;
     Piezas m_piezas;
     Papel m_papel;
+    Modo m_modo;
+    double m_restoX = 0, m_restoY = 0;
     QList<Monitor> m_mons;
     std::unique_ptr<Captura> m_captura;
     std::unique_ptr<Destino> m_destino;

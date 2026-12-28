@@ -1,6 +1,7 @@
 #pragma once
 // Conexión de control con otro equipo. Ver ../PROTOCOLO.md
 #include "identidad.h"
+#include "monitor.h"
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QSslSocket>
@@ -22,7 +23,7 @@ public:
     // Entrante: el otro ha llamado y el cifrado ya está en marcha
     Enlace(Identidad *yo, QSslSocket *s, quint16 miPuerto, QObject *padre);
     // Saliente. Para emparejar, sin huella; para una sesión, con la del equipo esperado.
-    Enlace(Identidad *yo, const QString &direccion, quint16 puerto, const QByteArray &esperado, Papel papel, quint16 miPuerto, QObject *padre);
+    Enlace(Identidad *yo, const QString &direccion, quint16 puerto, const QByteArray &esperado, Papel papel, Modo modo, quint16 miPuerto, QObject *padre);
 
     void empezar();
     void codigoIgual();          // el usuario confirma que los dos equipos enseñan el mismo número
@@ -36,6 +37,7 @@ public:
     bool sesion() const { return m_sesion; }
     bool abiertaAlgunaVez() const { return m_oido.isValid(); }
     Papel papel() const { return m_papel; }
+    Modo modo() const { return m_modo; } // lo elige quien llama
     const Equipo &otro() const { return m_otro; }
     static QSslConfiguration cifrado(const Identidad &yo);
 
@@ -69,6 +71,7 @@ private:
     bool m_entrante, m_sesion = false, m_yoSi = false, m_elSi = false;
     Fase m_fase = Fase::Abriendo;
     Papel m_papel = Papel::Usar;
+    Modo m_modo = Modo::Extender;
     Equipo m_otro;
     QByteArray m_esperado, m_numero, m_compromiso;
     QString m_direccion;

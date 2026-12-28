@@ -278,11 +278,16 @@ void Pantalla::trabajar()
     };
     const auto pintar = [&] {
 #ifdef Q_OS_WIN
-        f->glViewport(0, 0, m_mon.w, m_mon.h);
+        const QSize sitio(m_mon.w, m_mon.h);
 #else
         const QSizeF s = QSizeF(size()) * devicePixelRatio(); // con escala, puede no ser justo el del monitor
-        f->glViewport(0, 0, int(std::lround(s.width())), int(std::lround(s.height())));
+        const QSize sitio(int(std::lround(s.width())), int(std::lround(s.height())));
 #endif
+        const QRect r = Monitor::encaje(tamTex[0], sitio);
+        f->glViewport(0, 0, sitio.width(), sitio.height());
+        f->glClearColor(0, 0, 0, 1);
+        f->glClear(GL_COLOR_BUFFER_BIT); // al replicar puede sobrar sitio
+        f->glViewport(r.x(), sitio.height() - r.y() - r.height(), r.width(), r.height());
         prog->bind();
         prog->setUniformValue("ty", 0);
         prog->setUniformValue("tu", 1);
@@ -354,6 +359,8 @@ void Pantalla::trabajar()
             }
         }
         if (!nueva) continue;
+        m_vw = nueva->width;
+        m_vh = nueva->height;
         {
             const QMutexLocker c(&m_mu);
             m_medida.imagenes += cuantas;

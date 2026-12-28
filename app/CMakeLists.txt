@@ -14,7 +14,7 @@ endif()
 # 6.4 es la de Ubuntu 24.04
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network OpenGL Widgets)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
-add_library(base STATIC src/identidad.cpp src/enlace.cpp src/canal.cpp src/red.cpp src/pantalla.cpp src/sesion.cpp src/ventana.cpp src/colchon.cpp src/compresor.cpp src/portapapeles.cpp src/captura.h src/destino.h src/aparatos.h)
+add_library(base STATIC src/identidad.cpp src/enlace.cpp src/canal.cpp src/red.cpp src/pantalla.cpp src/sesion.cpp src/ventana.cpp src/mesa.cpp src/colchon.cpp src/compresor.cpp src/portapapeles.cpp src/captura.h src/destino.h src/aparatos.h)
 if(WIN32)
   set(FFMPEG_DIR "" CACHE PATH "FFmpeg con bin, include y lib")
   target_include_directories(base PRIVATE ${FFMPEG_DIR}/include)

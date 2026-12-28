@@ -2,6 +2,11 @@
 
 Un solo programa en C++ y Qt 6 para Windows y Linux. Cada equipo puede **prestar** sus monitores, teclado, ratón, cámara y sonido, o **usar** los del otro. Sustituirá a `../arch` y `../windows` cuando los iguale; mientras, conviven.
 
+Al conectar se elige el modo, que se recuerda para cada equipo:
+- **Extender:** los monitores prestados son pantallas nuevas del otro equipo.
+- **Replicar:** se ve y se maneja la misma pantalla que ya tiene el otro equipo, como en un escritorio remoto. Si hay varias, una en cada monitor; si no caben todas, el puntero no sale de las que se ven.
+- **Replicar y extender:** el monitor principal enseña la pantalla principal del otro equipo y los demás la amplían.
+
 **Hecho:** identidad, búsqueda en la red, emparejado con código, y pantallas, teclado, ratón, sonido, micrófono, cámara y portapapeles. Prestan y usan Windows, KDE y GNOME. Probado en Windows 11, en Arch con Plasma 6 y en Ubuntu 24.04 y 26.04 con GNOME, siempre en Wayland. Los instaladores están en [instaladores](instaladores/LEEME.md). El protocolo está en [PROTOCOLO.md](PROTOCOLO.md).
 
 | Archivo | Qué hace |
@@ -14,7 +19,7 @@ Un solo programa en C++ y Qt 6 para Windows y Linux. Cada equipo puede **prestar
 | `src/captura*` | quien presta: teclado, ratón y lista de monitores (Windows y Wayland) |
 | `src/dosctrl.c` | `puente-dosctrl`: en Linux, avisa de los dos Ctrl a la vez para ir al otro equipo |
 | `src/pantalla.*` | quien presta: descomprime con FFmpeg y pinta con OpenGL, en un hilo por monitor |
-| `src/destino*` | quien usa: pantallas virtuales, vídeo, teclado y ratón (`_kwin`, `_gnome` y `_win`) |
+| `src/destino*` | quien usa: pantallas virtuales o réplica de las suyas, vídeo, teclado y ratón (`_kwin`, `_gnome` y `_win`) |
 | `src/servicio_win.*`, `src/virtuales_win.*` | Windows: `puente-pantallas`, el servicio que crea los monitores virtuales, y cómo se le piden |
 | `src/video_win.*` | Windows: copia lo que se ve en un monitor y lo comprime |
 | `src/camara_dll.cpp` | Windows 11: la cámara virtual, que carga el servicio de cámaras del sistema |
@@ -23,14 +28,14 @@ Un solo programa en C++ y Qt 6 para Windows y Linux. Cada equipo puede **prestar
 | `src/colchon.cpp`, `src/compresor.cpp` | colchón contra los tirones del sonido; cámara a H.264 |
 | `src/portapapeles.*` | texto, imágenes y archivos, hasta 100 MB |
 | `src/wifi.c` | `puente-wifi`: quita el ahorro del wifi mientras se usa |
-| `src/ventana.*` | interfaz |
+| `src/ventana.*`, `src/mesa.*` | interfaz (clara u oscura, según el sistema) y el dibujo «Así quedará tu mesa» |
 
 La cámara y el micrófono solo se encienden mientras algún programa del otro equipo los usa, y la ventana lo dice. Si el micrófono no quita el eco por sí mismo, se usa el quitaecos de Windows o, en Linux, el de PipeWire. Los ajustes de la cámara van por D-Bus (`org.puente.Puente`, `/Camara`) con la interfaz del Puente anterior, y también con su nombre si está libre.
 
 En Wayland ningún programa puede quedarse con el teclado desde fuera: lo hacen las ventanas que tapan los monitores, que bloquean el puntero y piden al escritorio sus atajos. GNOME pregunta la primera vez y recuerda la respuesta. Para volver valen los dos Ctrl; para ir, también, si está `puente-dosctrl`, y si no, el botón de la ventana. Si las ventanas pierden el foco (se bloquea la sesión, sale un aviso), el mando vuelve solo.
 
 Windows usando los monitores de otro:
-- Los monitores los crea [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) mientras dura la sesión; si Puente falla, desaparecen.
+- Los monitores los crea [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) mientras dura la sesión; si Puente falla, desaparecen. Para replicar no hace falta.
 - Lo que suena se manda al otro equipo y aquí se silencia; al acabar vuelve como estaba.
 - El micrófono necesita [VB-CABLE](https://vb-audio.com/Cable/), que no va incluido: los programas han de elegir «CABLE Output», y la salida de Windows no puede ser la de VB-CABLE.
 - La cámara virtual necesita Windows 11.
@@ -42,4 +47,4 @@ Windows usando los monitores de otro:
 - `puente --comprobar` dice qué puede hacer el equipo, sin conectarse.
 
 ## Probar
-`QT_QPA_PLATFORM=offscreen pruebas` usa solo 127.0.0.1 y carpetas temporales. Con `PUENTE_CAPTURAS=carpeta` guarda imágenes de las ventanas. En Windows hay que añadir `-o archivo.txt,txt` para ver el resultado. `pruebas entreEquipos` empareja dos máquinas por un túnel SSH (`PUENTE_SERVIR` y `PUENTE_CONTRA`); con `PUENTE_REAL=segundos` comparte pantallas de verdad, con las ventanas fuera de la vista y sin capturar teclado ni ratón; con `PUENTE_TODO=1`, además, **enciende la cámara y el micrófono y cambia el portapapeles** (lo devuelve al acabar); con `PUENTE_TODO=falso` y `QT_QPA_PLATFORM=offscreen` los aparatos son simulados y no se toca nada. `PUENTE_APARATOS=camara` o `sonido` mide los aparatos de verdad sin el otro equipo. `PUENTE_VISIBLE=segundos pruebas visible` **ocupa las pantallas, el teclado y el ratón**; en Linux necesita además `PUENTE_TECLEA`: la tubería de `pruebas/teclea.py` (teclado y ratón simulados, con root; mejor en una máquina virtual) o `kwin`, dentro de un KWin virtual. El lado que usa puede ir dentro de `kwin_wayland --virtual`, con `KWIN_WAYLAND_NO_PERMISSION_CHECKS=1`.
+`QT_QPA_PLATFORM=offscreen pruebas` usa solo 127.0.0.1 y carpetas temporales. Con `PUENTE_CAPTURAS=carpeta` guarda imágenes de las ventanas. En Windows hay que añadir `-o archivo.txt,txt` para ver el resultado. `pruebas entreEquipos` empareja dos máquinas por un túnel SSH (`PUENTE_SERVIR` y `PUENTE_CONTRA`); con `PUENTE_REAL=segundos` comparte pantallas de verdad, con las ventanas fuera de la vista y sin capturar teclado ni ratón (`PUENTE_MODO=replicar` o `mixto` cambia el modo, y `PUENTE_MONITORES=1920x1080,1280x1024` finge los monitores que se prestan); con `PUENTE_TODO=1`, además, **enciende la cámara y el micrófono y cambia el portapapeles** (lo devuelve al acabar); con `PUENTE_TODO=falso` y `QT_QPA_PLATFORM=offscreen` los aparatos son simulados y no se toca nada. `PUENTE_APARATOS=camara` o `sonido` mide los aparatos de verdad sin el otro equipo. `PUENTE_VISIBLE=segundos pruebas visible` **ocupa las pantallas, el teclado y el ratón**; en Linux necesita además `PUENTE_TECLEA`: la tubería de `pruebas/teclea.py` (teclado y ratón simulados, con root; mejor en una máquina virtual) o `kwin`, dentro de un KWin virtual. El lado que usa puede ir dentro de `kwin_wayland --virtual`, con `KWIN_WAYLAND_NO_PERMISSION_CHECKS=1`.
