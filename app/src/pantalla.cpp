@@ -1,10 +1,13 @@
 #include "pantalla.h"
+#include <cmath>
 #include <QCursor>
 #include <QElapsedTimer>
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
 #include <QOpenGLShaderProgram>
 #include <QMatrix3x3>
+#include <QScreen>
+#include <QGuiApplication>
 #include <QThread>
 #include <QVector2D>
 #include <QVector3D>
@@ -18,6 +21,12 @@ extern "C" {
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
+
+#ifdef Q_OS_LINUX
+#include "destino_linux.h"
+wl_callback *pedirCuadro(QWindow *, void (*)(void *), void *); // en captura_linux.cpp
+void soltarCuadro(wl_callback *);
 #endif
 
 struct Descompresor::Dentro {
@@ -92,6 +101,11 @@ Pantalla::Pantalla(int n, const Monitor &m, bool oculta) : m_n(n), m_mon(m), m_o
     f.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
     setFormat(f);
     setTitle(QStringLiteral("Puente %1").arg(n + 1));
+#ifndef Q_OS_WIN
+    // En Wayland el sitio lo decide el escritorio: se le pide pantalla completa en ese monitor
+    if (!oculta) { setFlags(Qt::Window | Qt::FramelessWindowHint); aSuMonitor(); }
+    else
+#endif
     setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | (oculta ? Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput : Qt::WindowFlags()));
     setCursor(Qt::BlankCursor);
     create();
@@ -99,13 +113,26 @@ Pantalla::Pantalla(int n, const Monitor &m, bool oculta) : m_n(n), m_mon(m), m_o
     // Con las medidas de Windows, que no dependen de la escala de cada monitor
     SetWindowPos(HWND(winId()), HWND_TOPMOST, m.x - (oculta ? 30000 : 0), m.y, m.w, m.h, SWP_NOACTIVATE);
 #else
-    setGeometry(m.x, m.y, m.w, m.h);
+    if (oculta || m.nombre.isEmpty()) setGeometry(m.x, m.y, m.w, m.h);
 #endif
     m_gl = std::make_unique<QOpenGLContext>();
     m_gl->setFormat(requestedFormat());
     if (!m_gl->create()) qWarning("pantalla %d: no hay OpenGL", n);
     m_gl->moveToThread(nullptr); // lo recoge el hilo que pinta
     m_hilo = std::thread([this] { trabajar(); });
+}
+
+// Qt pide pantalla completa donde cree que está la ventana: sin las medidas, todas irían al primero
+void Pantalla::aSuMonitor()
+{
+    for (auto *s : QGuiApplication::screens()) if (s->name() == m_mon.nombre) { setScreen(s); setGeometry(s->geometry()); }
+}
+
+void Pantalla::exposeEvent(QExposeEvent *)
+{
+    const QMutexLocker c(&m_mu);
+    m_repintar = true;
+    m_hay.wakeAll();
 }
 
 bool Pantalla::nativeEvent(const QByteArray &tipo, void *mensaje, qintptr *resultado)
@@ -121,6 +148,20 @@ Pantalla::~Pantalla()
     { const QMutexLocker c(&m_mu); m_fin = true; }
     m_hay.wakeAll();
     m_hilo.join();
+#ifdef Q_OS_LINUX
+    soltarCuadro(m_cuadro);
+#endif
+}
+
+// En el hilo de la ventana
+void Pantalla::otroCuadro()
+{
+#ifdef Q_OS_LINUX
+    const QMutexLocker c(&m_mu); // y no m_pintando: quien pinta puede estar esperando justo a que esta ventana atienda al escritorio
+    soltarCuadro(std::exchange(m_cuadro, nullptr));
+    m_libre = true;
+    m_hay.wakeAll();
+#endif
 }
 
 void Pantalla::imagen(bool completa, const QByteArray &h264)
@@ -137,12 +178,25 @@ void Pantalla::imagen(bool completa, const QByteArray &h264)
 void Pantalla::mostrar(bool si)
 {
     if (si) {
-        show();
 #ifdef Q_OS_WIN
+        show();
         SetWindowPos(HWND(winId()), HWND_TOPMOST, m_mon.x - (m_oculta ? 30000 : 0), m_mon.y, m_mon.w, m_mon.h, m_oculta ? SWP_NOACTIVATE : 0);
+#else
+        if (m_oculta) show(); else { aSuMonitor(); showFullScreen(); }
+#endif
+#ifdef Q_OS_LINUX
+        if (hayGnome()) {} // da el foco a la última que se abre, que es esta; pidiéndolo sin que se haya tocado nada suyo, no lo da
+        else
 #endif
         if (!m_n && !m_oculta) requestActivate();
-    } else hide();
+    } else {
+        m_visible = false;
+        const QMutexLocker p(&m_pintando);
+#ifdef Q_OS_LINUX
+        { const QMutexLocker c(&m_mu); soltarCuadro(std::exchange(m_cuadro, nullptr)); }
+#endif
+        hide();
+    }
     const QMutexLocker c(&m_mu);
     m_visible = si;
     m_repintar = si;
@@ -170,20 +224,29 @@ void Pantalla::trabajar()
     std::unique_ptr<QOpenGLShaderProgram> prog;
     GLuint tex[3] = {};
     QSize tamTex[3];
+    AVFrame *pendiente = nullptr; // lo último que llegó mientras no se veía
     bool hayImagen = false, avisada = false, nv12 = true;
     int fallos = 0;
     QMatrix3x3 matriz;
     QVector3D resta;
-    const bool gl = m_gl->isValid() && m_gl->makeCurrent(this);
-    auto *f = gl ? m_gl->extraFunctions() : nullptr;
-    if (gl) {
+    bool gl = false, intentado = false;
+    QOpenGLExtraFunctions *f = nullptr;
+    // En Wayland no se puede hasta que la ventana se ve
+    const auto preparar = [&] {
+        intentado = true;
+        gl = m_gl->isValid() && m_gl->makeCurrent(this);
+        if (!gl) { qWarning("pantalla %d: no se puede pintar", m_n); return; }
+        f = m_gl->extraFunctions();
         prog = std::make_unique<QOpenGLShaderProgram>();
         prog->addShaderFromSourceCode(QOpenGLShader::Vertex, Vertices);
         prog->addShaderFromSourceCode(QOpenGLShader::Fragment, Colores);
         prog->bindAttributeLocation("p", 0);
         if (!prog->link()) qWarning("pantalla %d: %s", m_n, qPrintable(prog->log()));
         f->glGenTextures(3, tex);
-    } else qWarning("pantalla %d: no se puede pintar", m_n);
+    };
+#ifdef Q_OS_WIN
+    preparar();
+#endif
 
     const auto subir = [&](int i, const uint8_t *d, int paso, int w, int h, bool dos) {
         f->glActiveTexture(GL_TEXTURE0 + i);
@@ -214,7 +277,12 @@ void Pantalla::trabajar()
         hayImagen = true;
     };
     const auto pintar = [&] {
+#ifdef Q_OS_WIN
         f->glViewport(0, 0, m_mon.w, m_mon.h);
+#else
+        const QSizeF s = QSizeF(size()) * devicePixelRatio(); // con escala, puede no ser justo el del monitor
+        f->glViewport(0, 0, int(std::lround(s.width())), int(std::lround(s.height())));
+#endif
         prog->bind();
         prog->setUniformValue("ty", 0);
         prog->setUniformValue("tu", 1);
@@ -231,12 +299,14 @@ void Pantalla::trabajar()
 
     while (!m_fin) {
         std::deque<Trozo> l;
-        bool otra;
+        bool otra, ocupada; // ocupada: el escritorio aún no ha enseñado lo anterior
         {
             QMutexLocker c(&m_mu);
-            while (!m_fin && m_cola.empty() && !m_repintar) m_hay.wait(&m_mu);
+            while (!m_fin && m_cola.empty() && !m_repintar && !m_libre) m_hay.wait(&m_mu);
             l.swap(m_cola);
             otra = std::exchange(m_repintar, false);
+            m_libre = false;
+            ocupada = m_cuadro;
         }
         if (m_fin) break;
         const AVFrame *nueva = nullptr;
@@ -257,11 +327,29 @@ void Pantalla::trabajar()
             continue;
         }
         QRgb centro = 0;
+#ifndef Q_OS_WIN
+        const QMutexLocker pinta(&m_pintando);
+        const bool puede = m_visible && isExposed() && !ocupada;
+        otra = otra || pendiente;
+        if (!puede && otra) m_debe = true;
+        else if (puede) otra = std::exchange(m_debe, false) || otra;
+        if (nueva && !puede) { av_frame_free(&pendiente); pendiente = av_frame_clone(nueva); }
+        if (puede) {
+            if (!intentado) preparar(); else if (gl) m_gl->makeCurrent(this); // la superficie es otra cada vez que se enseña
+            if (gl && !nueva && pendiente) cargar(pendiente);
+            av_frame_free(&pendiente);
+        }
+        if (gl && puede) {
+#else
         if (gl) {
+#endif
             if (nueva) cargar(nueva);
             if (hayImagen && (nueva || otra) && m_visible) {
                 pintar();
                 if (m_oculta) { uchar b[4]; f->glReadPixels(m_mon.w / 2, m_mon.h / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b); centro = qRgb(b[0], b[1], b[2]); }
+#ifdef Q_OS_LINUX
+                { const QMutexLocker c(&m_mu); m_cuadro = pedirCuadro(this, [](void *y) { static_cast<Pantalla *>(y)->otroCuadro(); }, this); }
+#endif
                 m_gl->swapBuffers(this);
             }
         }
@@ -276,6 +364,11 @@ void Pantalla::trabajar()
         }
         if (!std::exchange(avisada, true)) QMetaObject::invokeMethod(this, [this] { Q_EMIT primera(); }, Qt::QueuedConnection);
     }
+    av_frame_free(&pendiente);
+#ifdef Q_OS_WIN
     if (gl) { prog.reset(); f->glDeleteTextures(3, tex); m_gl->doneCurrent(); }
+#else
+    if (gl) m_gl->doneCurrent(); // sin ventana no se puede borrar una a una: se van con el contexto
+#endif
     m_gl.reset(); // en el mismo hilo que lo ha usado
 }

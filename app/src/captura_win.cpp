@@ -185,6 +185,7 @@ private:
 }
 
 bool Captura::hay() { return true; }
+bool Captura::avisaDosCtrl() { return true; }
 std::unique_ptr<Captura> Captura::crear() { return std::make_unique<CapturaWin>(); }
 
 QList<Monitor> Captura::monitores()

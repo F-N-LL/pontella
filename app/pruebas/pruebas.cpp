@@ -1,3 +1,8 @@
+#ifdef PUENTE_KDE
+#include "wayland-fake-input-client-protocol.h"
+#include <cstring>
+#include <wayland-client.h>
+#endif
 #include "pantalla.h"
 #include "ventana.h"
 #include <QtGlobal>
@@ -56,7 +61,8 @@ struct Lado {
 // Sistema de mentira: apunta lo que le piden
 struct DestinoFalso : Destino {
     QStringList *hecho;
-    explicit DestinoFalso(QStringList *h) : hecho(h) {}
+    const bool seguido; // la misma imagen cien veces por segundo
+    explicit DestinoFalso(QStringList *h, bool s = false) : hecho(h), seguido(s) {}
     bool permiso() override { return true; }
     bool abrir(const QList<Monitor> &l, QString *e) override { *hecho << QString("abrir %1").arg(l.size()); *e = "no quiero"; return l[0].w != 666; }
     void cerrar() override { *hecho << "cerrar"; }
@@ -65,7 +71,12 @@ struct DestinoFalso : Destino {
         *hecho << QString("ver %1").arg(n);
         QFile f(QFINDTESTDATA("color.h264"));
         // Solo la primera imagen: hasta el segundo trozo que empieza una
-        if (f.open(QIODevice::ReadOnly)) { const auto d = f.readAll(); Q_EMIT paquete(n, true, d.left(d.indexOf(QByteArray("\0\0\1\x41", 4)))); }
+        if (f.open(QIODevice::ReadOnly)) {
+            const auto d = f.readAll();
+            const auto una = d.left(d.indexOf(QByteArray("\0\0\1\x41", 4)));
+            Q_EMIT paquete(n, true, una);
+            if (seguido) { auto *t = new QTimer(this); connect(t, &QTimer::timeout, this, [this, n, una] { Q_EMIT paquete(n, true, una); }); t->start(10); }
+        }
     }
     void parar(int n) override { *hecho << QString("parar %1").arg(n); }
     void pausar(int n, bool si) override { *hecho << QString("pausar %1 %2").arg(n).arg(si); }
@@ -222,10 +233,91 @@ class Pruebas : public QObject
         for (const int c : {VK_LCONTROL, VK_RCONTROL, int('A'), VK_LBUTTON}) QVERIFY2(!(GetAsyncKeyState(c) & 0x8000), "ha quedado algo pulsado");
     }
 #else
-    void probarVisible(Sesion &, int) {}
+    // En Wayland nadie puede teclear por otro: PUENTE_TECLEA es una tubería a un teclado y un ratón simulados (pruebas/teclea.py)
+    // PUENTE_TECLEA=kwin: en un KWin de prueba, por fake_input
+    static void teclear(int tipo, int codigo, int valor)
+    {
+#ifdef PUENTE_KDE
+        if (qEnvironmentVariable("PUENTE_TECLEA") == "kwin") {
+            static org_kde_kwin_fake_input *mano = nullptr;
+            static auto *d = wl_display_connect(nullptr); // aparte de la de Qt, como si fuera otro programa
+            if (!mano) {
+                static const wl_registry_listener rl = {[](void *, wl_registry *r, uint32_t id, const char *i, uint32_t) { if (!std::strcmp(i, org_kde_kwin_fake_input_interface.name)) mano = static_cast<org_kde_kwin_fake_input *>(wl_registry_bind(r, id, &org_kde_kwin_fake_input_interface, 4)); }, [](void *, wl_registry *, uint32_t) {}};
+                wl_registry_add_listener(wl_display_get_registry(d), &rl, nullptr);
+                wl_display_roundtrip(d);
+                if (!mano) return;
+                org_kde_kwin_fake_input_authenticate(mano, "Puente", "pruebas");
+            }
+            if (tipo == 1 && codigo < 256) org_kde_kwin_fake_input_keyboard_key(mano, uint32_t(codigo), uint32_t(valor));
+            else if (tipo == 1) org_kde_kwin_fake_input_button(mano, uint32_t(codigo), uint32_t(valor));
+            else if (codigo == 0) org_kde_kwin_fake_input_pointer_motion(mano, wl_fixed_from_int(valor), 0);
+            else org_kde_kwin_fake_input_axis(mano, 0, wl_fixed_from_int(-valor * 10));
+            wl_display_flush(d);
+            return;
+        }
+#endif
+        static QFile f(qEnvironmentVariable("PUENTE_TECLEA")); if (!f.isOpen() && !f.open(QIODevice::WriteOnly | QIODevice::Unbuffered)) return; f.write(QByteArray::number(tipo) + ' ' + QByteArray::number(codigo) + ' ' + QByteArray::number(valor) + '\n');
+    }
+    static void pulsarDos(bool alReves) { const int a = alReves ? 97 : 29, b = alReves ? 29 : 97; for (const auto &[c, v] : {std::pair(a, 1), {b, 1}, {b, 0}, {a, 0}}) { teclear(1, c, v); QTest::qWait(30); } }
+    void probarVisible(Sesion &s, int segundos)
+    {
+        QVERIFY2(qEnvironmentVariableIsSet("PUENTE_TECLEA"), "falta PUENTE_TECLEA");
+        for (const auto &m : Captura::monitores()) qInfo("monitor %s: %dx%d en %d,%d", qPrintable(m.nombre), m.w, m.h, m.x, m.y);
+        const auto dejar = qScopeGuard([&] { s.cambiar(false); QTest::qWait(150); });
+        QTRY_VERIFY_WITH_TIMEOUT(s.alla(), 15000);
+        for (auto *v : s.pantallas()) {
+            QTRY_VERIFY_WITH_TIMEOUT(v->isExposed() && v->medida().tam.isValid(), 12000);
+            QCOMPARE(v->visibility(), QWindow::FullScreen);
+        }
+        QTest::qWait(4500); // la pregunta de GNOME: más de lo que se espera sin ella
+        if (!QGuiApplication::focusWindow()) { qInfo("el escritorio pregunta; se le dice que sí"); for (const int v : {1, 0}) { teclear(1, 28, v); QTest::qWait(30); } }
+        QTRY_VERIFY(QGuiApplication::focusWindow());
+        QTest::qWait(1000);
+        const auto ms = Captura::monitores();
+        for (int i = 0; i < ms.size(); ++i) {
+            const auto *v = s.pantallas()[i];
+            const auto t = QSizeF(v->size()) * v->devicePixelRatio();
+            qInfo("%s en %s: %.0fx%.0f píxeles", qPrintable(v->title()), qPrintable(v->screen()->name()), t.width(), t.height());
+            QCOMPARE(v->screen()->name(), ms[i].nombre);
+            QVERIFY(qAbs(t.width() - ms[i].w) <= 2 && qAbs(t.height() - ms[i].h) <= 2);
+        }
+        for (auto *v : s.pantallas()) v->medida();
+        for (int i = 0; i < segundos * 100; ++i) { teclear(2, 0, i % 100 < 50 ? 6 : -6); QTest::qWait(10); }
+        for (auto *v : s.pantallas()) { const auto m = v->medida(); qInfo("%s: %d img/s, %.1f ms, %dx%d x%.2f", qPrintable(v->title()), m.imagenes / qMax(1, segundos), m.ms, v->width(), v->height(), v->devicePixelRatio()); }
+        QVERIFY(s.alla());
+        for (const int v : {1, 0}) { teclear(1, 272, v); QTest::qWait(30); }
+        QTest::qWait(400);
+        for (const int v : {1, 0}) { teclear(1, 30, v); QTest::qWait(30); }
+        teclear(2, 8, -1);
+        QTest::qWait(400);
+        for (const int v : {1, 0}) { teclear(1, 125, v); QTest::qWait(30); } // la tecla Windows, que el escritorio se quedaría
+        QTest::qWait(500);
+        QVERIFY2(s.alla(), "la tecla Windows ha sacado del otro equipo");
+        for (int vez = 0; vez < 3; ++vez) {
+            pulsarDos(vez % 2);
+            QTRY_VERIFY(!s.alla());
+            QTest::qWait(700);
+            QVERIFY2(!s.alla(), "vuelve solo");
+            for (auto *v : s.pantallas()) QVERIFY(!v->isVisible());
+            // fake_input no pasa por el núcleo, que es donde escucha puente-dosctrl: se vuelve como con el botón de la ventana
+            if (qEnvironmentVariable("PUENTE_TECLEA") == "kwin") s.cambiar(true); else pulsarDos(!(vez % 2));
+            QTRY_VERIFY2(s.alla(), "puente-dosctrl no avisa");
+            for (auto *v : s.pantallas()) QTRY_VERIFY(v->isExposed());
+            QTRY_VERIFY(QGuiApplication::focusWindow());
+            QTest::qWait(700);
+            QVERIFY2(s.alla(), "vuelve solo");
+        }
+        qInfo("los dos Ctrl cambian de equipo, seis veces seguidas");
+    }
 #endif
 
 private Q_SLOTS:
+    void initTestCase()
+    {
+        if (!qEnvironmentVariableIsSet("PUENTE_VISIBLE")) return;
+        qunsetenv("QT_QTESTLIB_RUNNING"); // con ella, Qt pone un fondo suyo en la ventana mientras pinta el otro hilo, y Mesa se queda sin búferes
+        QGuiApplication::setDesktopFileName("org.puente.Puente"); // GNOME recuerda la respuesta por programa
+    }
     void identidadSeConserva()
     {
         QTemporaryDir d;
@@ -870,6 +962,11 @@ private Q_SLOTS:
             Sesion s(&a.red, p);
             connect(&s, &Sesion::fallo, this, [&](const QString &t) { fallo = t; });
             if (sirve) { QTRY_VERIFY_WITH_TIMEOUT(!a.fines.isEmpty() || !fallo.isEmpty(), real * 1000 + 20000); QCOMPARE(fallo, QString()); }
+            else if (qEnvironmentVariableIsSet("PUENTE_QUIETO")) { // con la captura de verdad, pero con el mando aquí: para probar desde fuera los aparatos y el portapapeles
+                QTRY_VERIFY_WITH_TIMEOUT(s.alla(), 15000);
+                s.cambiar(false);
+                QTest::qWait(real * 1000);
+            }
             else if (visible) probarVisible(s, real);
             else {
                 QTRY_VERIFY_WITH_TIMEOUT(s.alla(), 15000);
@@ -913,8 +1010,16 @@ private Q_SLOTS:
     // PUENTE_APARATOS=1: enciende de verdad la cámara y el micrófono unos segundos y da un tono suave. Solo mide: no guarda nada
     void aparatos()
     {
-        const auto que = qEnvironmentVariable("PUENTE_APARATOS"); // camara, sonido
+        const auto que = qEnvironmentVariable("PUENTE_APARATOS"); // camara, sonido, virtual
         if (que.isEmpty()) QSKIP("solo a propósito: enciende la cámara y el micrófono");
+        if (que == "virtual") { // la cámara virtual, sesión tras sesión: hay versiones de v4l2loopback que no la sueltan bien
+            for (int i = 0; i < 5; ++i) {
+                QTemporaryDir t;
+                QVERIFY2(CamaraVirtual::crear(t.path()), qPrintable(QString("a la %1.ª").arg(i + 1)));
+                QTest::qWait(300);
+            }
+            return;
+        }
         if (que == "camara") {
         QString id;
         for (const auto &c : Camara::lista()) {
@@ -997,7 +1102,7 @@ private Q_SLOTS:
         casar(presta, usa);
         QStringList hecho;
         Sesion::Piezas pu;
-        pu.destino = [&] { return std::make_unique<DestinoFalso>(&hecho); };
+        pu.destino = [&] { return std::make_unique<DestinoFalso>(&hecho, true); };
         std::unique_ptr<Sesion> su;
         connect(&usa.red, &Red::abierta, this, [&] { su = std::make_unique<Sesion>(&usa.red, pu); });
         presta.red.conectar(usa.yo.huella(), Papel::Prestar);

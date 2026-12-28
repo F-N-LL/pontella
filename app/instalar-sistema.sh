@@ -2,15 +2,16 @@
 # Linux, con sudo y una sola vez: lo que Puente no puede hacer como usuario normal. Uso: sudo ./instalar-sistema.sh [quitar]
 #  - la cámara virtual (v4l2loopback, /dev/video10)
 #  - puente-wifi, que quita el ahorro del wifi mientras se usa y no puede hacer nada más
+#  - puente-dosctrl, que avisa de los dos Ctrl a la vez para pasar al otro equipo; lee el teclado, pero no puede decir nada más
 #  - el puerto 47810 en ufw, solo para la red local y solo si ufw está activo
 set -e; cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] || { echo "Hay que ejecutarlo con sudo desde tu usuario."; exit 1; }
-M=/etc/modprobe.d/puente.conf L=/etc/modules-load.d/puente.conf U=/etc/udev/rules.d/70-puente.rules W=/usr/local/bin/puente-wifi
+M=/etc/modprobe.d/puente.conf L=/etc/modules-load.d/puente.conf U=/etc/udev/rules.d/70-puente.rules W=/usr/local/bin/puente-wifi C=/usr/local/bin/puente-dosctrl
 activo() { command -v ufw >/dev/null && ufw status | grep -q '^Status: active\|^Estado: activo'; }
 redes() { ip -o -4 route show scope link | awk '$1 ~ /^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\./ && $3 !~ /^(docker|virbr|veth|br-|tun|wg)/ {print $1}' | sort -u; }
 
 if [ "$1" = quitar ]; then
-  rm -f "$M" "$L" "$U" "$W"
+  rm -f "$M" "$L" "$U" "$W" "$C"
   if activo; then for r in $(redes); do for p in tcp udp; do ufw delete allow from "$r" to any port 47810 proto $p; done; done; fi
   echo "Quitado. La cámara virtual desaparece al reiniciar; el paquete v4l2loopback se queda, por si lo usa otro programa."
   exit
@@ -27,6 +28,8 @@ else echo "Instala a mano v4l2loopback y gcc, y vuelve a ejecutarlo."; modinfo v
 T=$(mktemp); trap 'rm -f "$T"' EXIT
 gcc -O2 -Wall -o "$T" src/wifi.c
 install -m755 "$T" "$W"; setcap cap_net_admin=ep "$W"
+gcc -O2 -Wall -o "$T" src/dosctrl.c
+install -m2755 -g input "$T" "$C"
 
 # Si otro programa ya la tiene configurada (el Puente anterior, OBS), no se pisa: solo admite una configuración
 otra=$(grep -ls '^options v4l2loopback' /etc/modprobe.d/*.conf | grep -v "^$M$" || true)

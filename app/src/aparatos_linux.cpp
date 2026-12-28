@@ -1,4 +1,4 @@
-// Altavoces y micrófono virtuales (PipeWire) y cámara virtual (v4l2loopback). Prestar los de Linux aún no está hecho.
+// Altavoces y micrófono virtuales (PipeWire) y cámara virtual (v4l2loopback). Los de verdad, en aparatos_linux_presta.cpp.
 #include "aparatos.h"
 #include "pantalla.h"
 #include <QCoreApplication>
@@ -216,7 +216,18 @@ public:
         x.bytesperline = An * 2;
         x.sizeimage = An * Al * 2;
         x.colorspace = V4L2_COLORSPACE_SRGB;
-        if (m_fd < 0 || ioctl(m_fd, VIDIOC_S_FMT, &f) < 0) { qWarning("cámara: no se puede abrir %s", qPrintable(m_ruta)); if (m_fd >= 0) ::close(m_fd); m_fd = -1; return false; }
+        // v4l2loopback 0.12 (Ubuntu 24.04) no se da por libre al cerrar si solo se ha usado write(): se arregla apuntándose como escritor y cerrando
+        // Y solo se entera de que vuelve a estar libre cuando se le pregunta qué sabe hacer
+        const auto formato = [&] { auto g = f; v4l2_capability q{}; if (m_fd >= 0) ioctl(m_fd, VIDIOC_QUERYCAP, &q); if (m_fd < 0 || ioctl(m_fd, VIDIOC_S_FMT, &g) < 0) return false; f = g; return true; };
+        bool bien = formato();
+        if (!bien && m_fd >= 0) {
+            int sale = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+            ioctl(m_fd, VIDIOC_STREAMON, &sale);
+            ::close(m_fd);
+            m_fd = ::open(qPrintable(m_ruta), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+            bien = formato();
+        }
+        if (!bien) { qWarning("cámara: no se puede abrir %s (%s)", qPrintable(m_ruta), strerror(errno)); if (m_fd >= 0) ::close(m_fd); m_fd = -1; return false; }
         m_dec = std::make_unique<Descompresor>(false); // la gráfica no compensa: hay que recortar y escribir en memoria
         negro();
         anunciar(m_ruta);
@@ -343,10 +354,6 @@ private:
 };
 }
 
-std::unique_ptr<Altavoces> Altavoces::crear() { return nullptr; }
-std::unique_ptr<Microfono> Microfono::crear() { return nullptr; }
-std::unique_ptr<Camara> Camara::crear(const QString &) { return nullptr; }
-QList<Camara::Una> Camara::lista() { return {}; }
 std::unique_ptr<SonidoVirtual> SonidoVirtual::crear(const QString &c) { return std::make_unique<SonidoPw>(c); }
 std::unique_ptr<CamaraVirtual> CamaraVirtual::crear(const QString &c) { return std::make_unique<CamaraV4l>(c); }
 #include "aparatos_linux.moc"

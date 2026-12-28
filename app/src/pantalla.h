@@ -10,6 +10,7 @@
 #include <memory>
 #include <thread>
 struct AVFrame;
+struct wl_callback;
 
 // H.264 a imágenes, con la gráfica si puede. No guarda imágenes por adelantado: entra una y sale esa misma.
 class Descompresor
@@ -40,17 +41,21 @@ Q_SIGNALS:
     void primera();      // ya hay algo que enseñar
     void pideCompleta(); // no se entiende lo que llega: hace falta una imagen completa
 protected:
+    void exposeEvent(QExposeEvent *) override;
     bool nativeEvent(const QByteArray &tipo, void *mensaje, qintptr *resultado) override;
 private:
     void trabajar();
+    void otroCuadro();
+    void aSuMonitor();
     struct Trozo { bool completa; QByteArray datos; };
     const int m_n;
     const Monitor m_mon;
     const bool m_oculta;
     std::atomic<bool> m_visible = false, m_fin = false;
-    bool m_repintar = false, m_espera = true;
-    QMutex m_mu;
+    bool m_repintar = false, m_libre = false, m_debe = false, m_espera = true;
+    QMutex m_mu, m_pintando; // el segundo: que no desaparezca la ventana a medio pintar
     QWaitCondition m_hay;
+    wl_callback *m_cuadro = nullptr; // en Wayland, el siguiente cuadro que ha de pedir el escritorio
     std::deque<Trozo> m_cola;
     Medida m_medida;
     std::unique_ptr<class QOpenGLContext> m_gl;

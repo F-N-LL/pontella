@@ -112,9 +112,22 @@ struct Estado {
     }
 };
 
+QStringList tipos(const QVariantMap &o)
+{
+    QStringList l;
+    const auto v = o["mime-types"];
+    // Viene como «(as)»
+    if (v.userType() == qMetaTypeId<QDBusArgument>()) {
+        const auto a = v.value<QDBusArgument>();
+        if (a.currentType() == QDBusArgument::StructureType) { a.beginStructure(); a >> l; a.endStructure(); } else a >> l;
+    } else l = v.toStringList();
+    return l;
+}
+
 // GNOME no deja mirar el portapapeles a quien no está delante, salvo al escritorio remoto
 class CopiasGnome : public SistemaCopias
 {
+    Q_OBJECT
 public:
     explicit CopiasGnome(const QString &sesion) : m_sesion(sesion) {}
     void ofrecen(const QStringList &l, bool mia) { m_hay = mia ? QStringList() : l; if (!mia) Q_EMIT cambia(); }
@@ -184,6 +197,26 @@ private:
     QStringList m_hay;
     std::unique_ptr<QMimeData> m_puesto;
     int m_vez = 0;
+};
+
+// Quien presta no tiene sesión de escritorio remoto: se abre una solo para el portapapeles
+class CopiasSolas : public CopiasGnome
+{
+    Q_OBJECT
+public:
+    explicit CopiasSolas(const QString &s) : CopiasGnome(s), m_s(s)
+    {
+        bus().connect(Remoto, s, Remoto + ".Session", "SelectionOwnerChanged", this, SLOT(copiado(QVariantMap)));
+        bus().connect(Remoto, s, Remoto + ".Session", "SelectionTransfer", this, SLOT(pegan(QString, uint)));
+        bus().call(orden(Remoto, s, Remoto + ".Session", "Start"), QDBus::Block, 5000);
+        bus().call(orden(Remoto, s, Remoto + ".Session", "EnableClipboard", {QVariantMap()}), QDBus::Block, 5000);
+    }
+    ~CopiasSolas() override { bus().call(orden(Remoto, m_s, Remoto + ".Session", "Stop"), QDBus::Block, 2000); }
+private Q_SLOTS:
+    void copiado(const QVariantMap &o) { ofrecen(tipos(o), o["session-is-owner"].toBool()); }
+    void pegan(const QString &formato, uint serie) { piden(formato, serie); }
+private:
+    const QString m_s;
 };
 
 class DestinoGnome;
@@ -303,18 +336,7 @@ private Q_SLOTS:
         m_colocado = false;
         QMetaObject::invokeMethod(this, [this] { if (!m_mano.isEmpty()) Q_EMIT perdido(tr("GNOME ha quitado las pantallas.")); }, Qt::QueuedConnection);
     }
-    void copiado(const QVariantMap &o)
-    {
-        if (!m_copias) return;
-        QStringList l;
-        const auto v = o["mime-types"];
-        // Viene como «(as)»
-        if (v.userType() == qMetaTypeId<QDBusArgument>()) {
-            const auto a = v.value<QDBusArgument>();
-            if (a.currentType() == QDBusArgument::StructureType) { a.beginStructure(); a >> l; a.endStructure(); } else a >> l;
-        } else l = v.toStringList();
-        m_copias->ofrecen(l, o["session-is-owner"].toBool());
-    }
+    void copiado(const QVariantMap &o) { if (m_copias) m_copias->ofrecen(tipos(o), o["session-is-owner"].toBool()); }
     void piden(const QString &formato, uint serie) { if (m_copias) m_copias->piden(formato, serie); }
 
 private:
@@ -429,6 +451,18 @@ bool hayGnome()
 {
     auto *i = bus().interface();
     return i && i->isServiceRegistered(Graba) && i->isServiceRegistered(Remoto) && qEnvironmentVariable("XDG_SESSION_TYPE", "wayland") == "wayland";
+}
+std::unique_ptr<SistemaCopias> copiasGnome()
+{
+    const QDBusReply<QDBusObjectPath> r = bus().call(orden(Remoto, "/org/gnome/Mutter/RemoteDesktop", Remoto, "CreateSession"), QDBus::Block, 5000);
+    if (!r.isValid()) { qWarning("portapapeles: %s", qPrintable(r.error().message())); return nullptr; }
+    return std::make_unique<CopiasSolas>(r.value().path());
+}
+QString principalGnome()
+{
+    const auto e = Estado::leer(bus().call(orden(Coloca, "/org/gnome/Mutter/DisplayConfig", Coloca, "GetCurrentState"), QDBus::Block, 2000));
+    for (const auto &l : e.logicos) if (l.principal && !l.de.isEmpty()) return l.de[0].salida;
+    return {};
 }
 std::unique_ptr<Destino> destinoGnome(const QString &carpeta) { return std::make_unique<DestinoGnome>(carpeta); }
 #include "destino_gnome.moc"

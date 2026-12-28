@@ -67,6 +67,7 @@ private:
     std::unique_ptr<SonidoVirtual> m_sonidoVirtual;
     std::unique_ptr<CamaraVirtual> m_camaraVirtual;
     std::unique_ptr<Portapapeles> m_portapapeles;
+    std::shared_ptr<void> m_despierto; // en Linux, mientras exista no se apaga la pantalla
     bool m_pausa[Monitor::Max] = {};
     bool m_alla = false, m_fin = false, m_camOn = false, m_micOn = false, m_camSalta = false;
 };

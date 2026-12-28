@@ -3,6 +3,9 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QProcess>
+#ifdef Q_OS_LINUX
+#include "destino_linux.h"
+#endif
 #include <QtEndian>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -81,9 +84,10 @@ void Sesion::prestar()
         if (m_piezas.oculta) p->mostrar(true);
         connect(p, &Pantalla::pideCompleta, this, [this, i] { if (m_video[i]) m_video[i]->enviar('r'); });
     }
+    m_captura->ventanas(QList<QWindow *>(m_pantallas.begin(), m_pantallas.end()));
     // Hasta que no hay algo que enseñar, este equipo sigue siendo de su dueño
     connect(m_pantallas[0], &Pantalla::primera, this, [this] {
-        if (!m_captura->empezar(m_mons[0])) { fallar(tr("Windows no deja usar el teclado y el ratón.")); return; }
+        if (!m_captura->empezar(m_mons[0])) { fallar(tr("El sistema no deja usar el teclado y el ratón.")); return; }
         m_captura->cambiar(true);
     });
     if (m_piezas.altavoces) m_altavoces = m_piezas.altavoces();
@@ -103,6 +107,8 @@ void Sesion::prestar()
     }
 #ifdef Q_OS_WIN
     SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+#elif defined(Q_OS_LINUX)
+    m_despierto = Despierto::mantener();
 #endif
     m_enlace->mandar('d', QJsonDocument(Monitor::aJson(m_mons)).toJson(QJsonDocument::Compact));
     abrirCanales();
@@ -245,7 +251,7 @@ void Sesion::tomarCamara(Canal *c)
 void Sesion::tomarCopias(Canal *c)
 {
     if (!m_portapapeles) {
-        m_portapapeles = std::make_unique<Portapapeles>(m_destino ? m_destino->copias() : nullptr);
+        m_portapapeles = std::make_unique<Portapapeles>(m_destino ? m_destino->copias() : m_captura ? m_captura->copias() : nullptr);
         connect(m_portapapeles.get(), &Portapapeles::copiado, this, [this](const QByteArray &d) { if (m_copias) m_copias->enviar('p', d); });
     }
     connect(c, &Canal::mensaje, this, [this](char t, const QByteArray &d) { if (t == 'p') m_portapapeles->recibir(d); });

@@ -36,7 +36,7 @@ static void poner(QMimeData *m) { QGuiApplication::clipboard()->setMimeData(m); 
 static QByteArray huella(const Portapapeles::Copia &c)
 {
     QCryptographicHash h(QCryptographicHash::Sha256);
-    for (const auto &p : c.partes) { h.addData(p.tipo.toUtf8()); h.addData(p.datos); }
+    for (const auto &p : c.partes) { for (const auto &d : {p.tipo.toUtf8(), p.nombre.toUtf8(), QByteArray::number(p.datos.size()), p.datos}) { h.addData(d); h.addData("\n"); } }
     return h.result();
 }
 

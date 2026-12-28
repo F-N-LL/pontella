@@ -6,6 +6,7 @@
 // En píxeles de verdad, con el principal en 0,0 y el primero de la lista
 struct Monitor {
     int x = 0, y = 0, w = 0, h = 0;
+    QString nombre = {}; // cómo lo llama este equipo; no se manda
     bool operator==(const Monitor &) const = default;
     static constexpr int Max = 4;
     static QJsonArray aJson(const QList<Monitor> &l)

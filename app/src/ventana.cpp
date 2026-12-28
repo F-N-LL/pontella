@@ -1,4 +1,5 @@
 #include "ventana.h"
+#include "captura.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
@@ -310,7 +311,7 @@ void Ventana::conectados()
     QString t = !n ? tr("Preparando los monitores…") : presto ? tr("Este equipo presta %n monitor(es).", nullptr, n) : tr("Este equipo usa %n monitor(es) del otro.", nullptr, n);
     if (m_sesion->camaraEncendida()) t += "\n" + tr("Cámara encendida.");
     if (m_sesion->microAbierto()) t += "\n" + tr("Micrófono abierto.");
-    if (n && presto) t += "\n" + tr("Pulsa a la vez Ctrl izquierdo y Ctrl derecho para cambiar de equipo.");
+    if (n && presto) t += "\n" + (alla || Captura::avisaDosCtrl() ? tr("Pulsa a la vez Ctrl izquierdo y Ctrl derecho para cambiar de equipo.") : tr("Para volver, pulsa a la vez Ctrl izquierdo y Ctrl derecho."));
     mostrar(tr("Conectado a «%1»").arg(m_llamando), t, n && presto && !alla ? tr("Pasar a «%1»").arg(m_llamando) : QString(), tr("Desconectar"));
     m_alSi = [this] { if (m_sesion) m_sesion->cambiar(true); };
 }
