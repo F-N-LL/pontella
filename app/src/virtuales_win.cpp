@@ -37,7 +37,7 @@ public:
         DISPLAY_DEVICEW d{};
         d.cb = sizeof d;
         for (DWORD i = 0; EnumDisplayDevicesW(nullptr, i, &d, 0); ++i)
-            if ((d.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) && !QString::fromWCharArray(d.DeviceID).compare(QString::fromWCharArray(PUENTE_CONTROLADOR), Qt::CaseInsensitive)) l << QString::fromWCharArray(d.DeviceName);
+            if ((d.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) && !QString::fromWCharArray(d.DeviceID).compare(QString::fromWCharArray(PONTELLA_CONTROLADOR), Qt::CaseInsensitive)) l << QString::fromWCharArray(d.DeviceName);
         if (l.size() == m_cuantos) return l;
         // Si Windows estaba en «duplicar» o en «solo una pantalla», las nuevas no salen aparte: se extiende
         if (++m_mirado == 12) SetDisplayConfig(0, nullptr, 0, nullptr, SDC_APPLY | SDC_TOPOLOGY_EXTEND);
@@ -48,7 +48,7 @@ private:
     void pedir(const QByteArray &q)
     {
         for (int i = 0; i < 100 && !m_fin; ++i, Sleep(100)) {
-            m_tubo = CreateFileW(PUENTE_TUBO, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+            m_tubo = CreateFileW(PONTELLA_TUBO, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
             if (m_tubo != INVALID_HANDLE_VALUE) break;
             if (GetLastError() == ERROR_FILE_NOT_FOUND) arrancar();
         }
@@ -64,7 +64,7 @@ private:
     static void arrancar()
     {
         if (const SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)) {
-            if (const SC_HANDLE s = OpenServiceW(m, PUENTE_SERVICIO, SERVICE_START)) { StartServiceW(s, 0, nullptr); CloseServiceHandle(s); }
+            if (const SC_HANDLE s = OpenServiceW(m, PONTELLA_SERVICIO, SERVICE_START)) { StartServiceW(s, 0, nullptr); CloseServiceHandle(s); }
             CloseServiceHandle(m);
         }
     }
@@ -80,7 +80,7 @@ bool Virtuales::hay()
 {
     bool si = false;
     if (const SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)) {
-        if (const SC_HANDLE s = OpenServiceW(m, PUENTE_SERVICIO, SERVICE_START)) { si = true; CloseServiceHandle(s); }
+        if (const SC_HANDLE s = OpenServiceW(m, PONTELLA_SERVICIO, SERVICE_START)) { si = true; CloseServiceHandle(s); }
         CloseServiceHandle(m);
     }
     return si;

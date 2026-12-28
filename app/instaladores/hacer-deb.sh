@@ -4,27 +4,27 @@
 set -e; umask 022
 S=$(realpath "${1:-.}"); cd "$(dirname "$0")"
 . /etc/os-release
-V=$(sed -n 's/^project(puente VERSION \([0-9.]*\).*/\1/p' ../CMakeLists.txt)+$ID$VERSION_ID
+V=$(sed -n 's/^project(pontella VERSION \([0-9.]*\).*/\1/p' ../CMakeLists.txt)+$ID$VERSION_ID
 A=$(dpkg --print-architecture)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-R=$T/puente; mkdir -p "$R/DEBIAN" "$T/debian"
+R=$T/pontella; mkdir -p "$R/DEBIAN" "$T/debian"
 
-cmake -S .. -B "$T/c" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPUENTE_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON >/dev/null
-ninja -C "$T/c" puente
+cmake -S .. -B "$T/c" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPONTELLA_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON >/dev/null
+ninja -C "$T/c" pontella
 CFLAGS="-O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong" LDFLAGS="-Wl,-z,relro,-z,now" ./montar.sh "$T/c" "$R"
-strip --strip-unneeded "$R/usr/bin/puente" "$R"/usr/lib/puente/puente-{wifi,dosctrl,camara}
+strip --strip-unneeded "$R/usr/bin/pontella" "$R"/usr/lib/pontella/pontella-{wifi,dosctrl,camara}
 
 # Las bibliotecas enlazadas las averigua dpkg-shlibdeps; a mano va lo que se carga o se llama en marcha
-printf 'Source: puente\n\nPackage: puente\nArchitecture: any\n' > "$T/debian/control"
-D=$(cd "$T" && dpkg-shlibdeps -O puente/usr/bin/puente puente/usr/lib/puente/puente-{wifi,dosctrl,camara} | sed -n 's/^shlibs:Depends=//p')
+printf 'Source: pontella\n\nPackage: pontella\nArchitecture: any\n' > "$T/debian/control"
+D=$(cd "$T" && dpkg-shlibdeps -O pontella/usr/bin/pontella pontella/usr/lib/pontella/pontella-{wifi,dosctrl,camara} | sed -n 's/^shlibs:Depends=//p')
 [ -n "$D" ] || { echo "No se han podido averiguar las dependencias."; exit 1; }
 N=v4l2loopback-dkms
 if [[ $D = *kpipewire* ]]; then N+=", libkscreen-bin"; else echo "Aviso: sin las piezas de KDE; en Plasma podrá prestar, pero no usar."; fi
 cat > "$R/DEBIAN/control" <<A
-Package: puente
+Package: pontella
 Version: $V
 Architecture: $A
-Maintainer: Puente <puente@localhost>
+Maintainer: Pontella <pontella@localhost>
 Installed-Size: $(du -sk "$R/usr" | cut -f1)
 Section: net
 Priority: optional
@@ -37,12 +37,12 @@ A
 cat > "$R/DEBIAN/postinst" <<'A'
 #!/bin/sh
 set -e
-if [ "$1" = configure ]; then /usr/lib/puente/puente-sistema poner; fi
+if [ "$1" = configure ]; then /usr/lib/pontella/pontella-sistema poner; fi
 A
 cat > "$R/DEBIAN/prerm" <<'A'
 #!/bin/sh
 set -e
-if [ "$1" = remove ]; then /usr/lib/puente/puente-sistema quitar; fi
+if [ "$1" = remove ]; then /usr/lib/pontella/pontella-sistema quitar; fi
 A
 cat > "$R/DEBIAN/postrm" <<'A'
 #!/bin/sh
@@ -50,4 +50,4 @@ set -e
 if [ "$1" = remove ]; then udevadm control --reload 2>/dev/null || true; fi
 A
 chmod 755 "$R"/DEBIAN/{postinst,prerm,postrm}
-dpkg-deb --root-owner-group --build "$R" "$S/puente_${V}_$A.deb"
+dpkg-deb --root-owner-group --build "$R" "$S/pontella_${V}_$A.deb"

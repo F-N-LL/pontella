@@ -148,7 +148,7 @@ void Sesion::usar(const QList<Monitor> &l)
     m_mons = l;
     if (m_modo != Modo::Extender) {
         auto propios = m_piezas.monitores();
-        propios.removeIf([](const Monitor &m) { return m.nombre.isEmpty() || m.nombre.contains("Puente-") || m.nombre.startsWith("Meta-"); }); // las virtuales que aún no se hayan ido
+        propios.removeIf([](const Monitor &m) { return m.nombre.isEmpty() || m.nombre.contains("Pontella-") || m.nombre.startsWith("Meta-"); }); // las virtuales que aún no se hayan ido
         if (propios.isEmpty()) { fallar(tr("Este equipo no tiene ninguna pantalla encendida que se pueda replicar. Prueba a extender.")); return; }
         if (m_modo == Modo::Mixto) {
             // Los demás, puestos junto a este como estaban junto al del otro equipo
@@ -316,7 +316,7 @@ void Sesion::tomarCopias(Canal *c)
 void Sesion::wifi(bool rapido)
 {
 #ifdef Q_OS_LINUX
-    for (const char *p : {"/usr/lib/puente/puente-wifi", "/usr/local/bin/puente-wifi", "/usr/local/bin/tahoe-wifi"})
+    for (const char *p : {"/usr/lib/pontella/pontella-wifi", "/usr/local/bin/pontella-wifi", "/usr/local/bin/tahoe-wifi"})
         if (QFile::exists(p)) { QProcess::startDetached(p, {rapido ? "rapido" : "normal"}); return; }
 #else
     Q_UNUSED(rapido);

@@ -24,11 +24,12 @@ struct Virtual {
     PipeWireEncodedStream *video = nullptr;
     bool pedida = false;
     bool replica() const { return !m.nombre.isEmpty(); }
-    QString nombre() const { return replica() ? m.nombre : QStringLiteral("Puente-%1").arg(n + 1); }
+    QString nombre() const { return replica() ? m.nombre : QStringLiteral("Pontella-%1").arg(n + 1); }
 };
 
 class DestinoKwin : public Destino
 {
+    Q_DECLARE_TR_FUNCTIONS(DestinoKwin)
 public:
     explicit DestinoKwin(const QString &carpeta) : m_sitios(carpeta)
     {
@@ -45,7 +46,7 @@ public:
     bool abrir(const QList<Monitor> &l, QString *error) override
     {
         cerrar();
-        if (!permisos()) { *error = tr("KDE no da permiso a Puente para crear pantallas. Hay que instalarlo, no solo abrirlo."); return false; }
+        if (!permisos()) { *error = tr("KDE no da permiso a Pontella para crear pantallas. Hay que instalarlo, no solo abrirlo."); return false; }
         static zkde_screencast_stream_unstable_v1_listener oye{};
         oye.closed = [](void *d, auto *) { auto *y = static_cast<Virtual *>(d)->dueno; QMetaObject::invokeMethod(y, [y] { if (!y->m_l.empty()) Q_EMIT y->perdido(tr("KDE ha quitado la pantalla.")); }, Qt::QueuedConnection); };
         oye.created = [](void *, auto *, uint32_t) {};
@@ -119,7 +120,7 @@ private:
     {
         m_porCentrar = false;
         for (auto *s : QGuiApplication::screens()) {
-            if (m_aqui || m_l[0]->replica() ? s != pantalla(*m_l[0]) : s->name().contains("Puente-")) continue;
+            if (m_aqui || m_l[0]->replica() ? s != pantalla(*m_l[0]) : s->name().contains("Pontella-")) continue;
             m_corral.centro();
             const QPoint c = s->geometry().center();
             org_kde_kwin_fake_input_pointer_motion_absolute(m_mano, wl_fixed_from_int(c.x()), wl_fixed_from_int(c.y()));
@@ -175,7 +176,7 @@ private:
         wl_display_roundtrip(d);
         wl_registry_destroy(r); // que no llame a este objeto cuando ya no esté
         if (!m_cast || !m_mano) return false;
-        org_kde_kwin_fake_input_authenticate(m_mano, "Puente", "Teclado y ratón de otro equipo");
+        org_kde_kwin_fake_input_authenticate(m_mano, "Pontella", "Teclado y ratón de otro equipo");
         return true;
     }
     void quitarVideo(Virtual &p)
@@ -211,7 +212,7 @@ private:
         if (m_l.empty()) return;
         int hay = 0;
         const QScreen *propia = nullptr;
-        for (auto *s : QGuiApplication::screens()) { if (s->name().contains("Puente-")) ++hay; else if (!propia) propia = s; }
+        for (auto *s : QGuiApplication::screens()) { if (s->name().contains("Pontella-")) ++hay; else if (!propia) propia = s; }
         if (hay < nuevas()) { if (++m_intentos < 12) m_colocar.start(); return; }
         if (!nuevas()) { if (m_porCentrar) centrar(); return; }
         const auto g = m_sitios.de(firma());
@@ -224,7 +225,7 @@ private:
             QList<QRect> suyas;
             QList<QPair<QString, QPoint>> donde{{en->name(), en->geometry().topLeft()}};
             for (const auto &p : m_l) l << p->m;
-            for (auto *s : QGuiApplication::screens()) if (!s->name().contains("Puente-")) { suyas << s->geometry(); if (s != en) donde << qMakePair(s->name(), s->geometry().topLeft()); }
+            for (auto *s : QGuiApplication::screens()) if (!s->name().contains("Pontella-")) { suyas << s->geometry(); if (s != en) donde << qMakePair(s->name(), s->geometry().topLeft()); }
             const auto sitios = Sitios::alLado(l, en->geometry(), suyas);
             for (qsizetype i = 0; i < sitios.size(); ++i) donde << qMakePair("Virtual-" + m_l[size_t(l.size() - sitios.size() + i)]->nombre(), sitios[i]);
             QPoint menor = donde[0].second;

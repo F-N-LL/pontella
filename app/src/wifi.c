@@ -1,4 +1,4 @@
-// puente-wifi rapido|normal: quita o pone el ahorro de energía del wifi. Lleva el permiso cap_net_admin y no hace nada más.
+// pontella-wifi rapido|normal: quita o pone el ahorro de energía del wifi. Lleva el permiso cap_net_admin y no hace nada más.
 #include <dirent.h>
 #include <linux/wireless.h>
 #include <stdio.h>

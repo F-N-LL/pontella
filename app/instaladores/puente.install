@@ -1,4 +1,0 @@
-post_install() { /usr/lib/puente/puente-sistema poner; }
-post_upgrade() { /usr/lib/puente/puente-sistema poner; }
-pre_remove() { /usr/lib/puente/puente-sistema quitar; }
-post_remove() { udevadm control --reload 2>/dev/null || true; }

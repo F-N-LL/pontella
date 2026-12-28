@@ -412,7 +412,7 @@ private:
 
 static QString delSistema(const QString &s) { return s.isEmpty() ? QString() : s == "windows" ? QStringLiteral("Windows") : QStringLiteral("Linux"); }
 static QString esteSistema() { const auto s = QSysInfo::prettyProductName(); return s.left(s.indexOf(" Version ")); } // «Windows 11 Version 25H2»
-static QString entre(const QString &n) { return QStringLiteral("«%1»").arg(n); }
+static QString entre(const QString &n) { return Ventana::tr("«%1»").arg(n); }
 static QString monitores(qsizetype n) { return n == 1 ? Ventana::tr("1 monitor") : Ventana::tr("%1 monitores").arg(n); }
 static QString nombreModo(Modo m) { return m == Modo::Extender ? Ventana::tr("Extender") : m == Modo::Replicar ? Ventana::tr("Replicar") : Ventana::tr("Replicar y extender"); }
 static QString aTexto(Papel p) { return p == Papel::Prestar ? QStringLiteral("prestar") : QStringLiteral("usar"); }
@@ -433,7 +433,7 @@ Ventana::Ficha Ventana::ficha(const QString &etiqueta, const QString &nombre, co
 
 Ventana::Ventana(Identidad *yo, Red *red, const Sesion::Piezas &piezas) : m_yo(yo), m_red(red), m_piezas(piezas)
 {
-    setWindowTitle("Puente");
+    setWindowTitle("Pontella");
     m_hojas = new QStackedWidget;
     caja(this, QBoxLayout::TopToBottom, 0)->addWidget(m_hojas);
     hacerInicio();
@@ -530,7 +530,7 @@ void Ventana::hacerInicio()
     auto *vv = caja(m_vacio = new QWidget, QBoxLayout::TopToBottom, 12, {10, 10, 10, 10});
     vv->addStretch();
     vv->addWidget(new Dibujo(Dibujo::Vacio, {84, 44}), 0, Qt::AlignCenter);
-    for (auto *l : {new Letrero(tr("Aún no hay equipos en tu lista"), 18, true), new Letrero(tr("Abre Puente en el otro equipo, en esta misma red, y aparecerá aquí para emparejarlos una vez. Si no aparece, escribe su dirección IP."), 14, false, &Colores::suave)}) { l->setAlignment(Qt::AlignCenter); vv->addWidget(l); }
+    for (auto *l : {new Letrero(tr("Aún no hay equipos en tu lista"), 18, true), new Letrero(tr("Abre Pontella en el otro equipo, en esta misma red, y aparecerá aquí para emparejarlos una vez. Si no aparece, escribe su dirección IP."), 14, false, &Colores::suave)}) { l->setAlignment(Qt::AlignCenter); vv->addWidget(l); }
     vv->addStretch();
     h->c->addWidget(m_vacio, 1);
     h->c->addStretch();
@@ -822,12 +822,12 @@ void Ventana::rehacerListas()
             if (m_red->enlace()) return;
             m_llamando = v.nombre;
             m_paraSesion = false;
-            esperar(tr("Llamando a «%1»…").arg(v.nombre), tr("En el otro equipo tiene que estar abierto Puente."), v.sistema);
+            esperar(tr("Llamando a «%1»…").arg(v.nombre), tr("En el otro equipo tiene que estar abierto Pontella."), v.sistema);
             m_red->emparejar(v.direccion, v.puerto);
         });
         poner(f, b, "emparejar" + v.id, tr("Emparejar con «%1»").arg(v.nombre));
     }
-    if (!otros) m_otros->addWidget(new Letrero(tr("Buscando… Puente tiene que estar abierto en el otro equipo."), 13, false, &Colores::suave));
+    if (!otros) m_otros->addWidget(new Letrero(tr("Buscando… Pontella tiene que estar abierto en el otro equipo."), 13, false, &Colores::suave));
     m_cuantosMios->setText(mios == 1 ? tr("1 emparejado") : tr("%1 emparejados").arg(mios));
     m_cuantosOtros->setText(!otros ? QString() : otros == 1 ? tr("1 equipo nuevo") : tr("%1 equipos nuevos").arg(otros));
     m_cajaMios->setVisible(mios);
@@ -847,7 +847,7 @@ void Ventana::aMano()
     if (d.protocol() != QAbstractSocket::IPv4Protocol || partes.size() > 2 || !bien || !puerto) { inicio(tr("Esa dirección no es válida. Tiene que ser como 192.168.1.20."), true); m_direccion->setFocus(); return; }
     m_llamando = d.toString();
     m_paraSesion = false;
-    esperar(tr("Llamando a %1…").arg(m_llamando), tr("En el otro equipo tiene que estar abierto Puente."));
+    esperar(tr("Llamando a %1…").arg(m_llamando), tr("En el otro equipo tiene que estar abierto Pontella."));
     m_red->emparejar(m_llamando, puerto);
 }
 
@@ -1104,7 +1104,7 @@ void Ventana::cerrada(Enlace::Fin f)
 
 QString Ventana::porque(Enlace::Fin f, const QString &nombre)
 {
-    const QString n = nombre.isEmpty() ? tr("el otro equipo") : QStringLiteral("«%1»").arg(nombre);
+    const QString n = nombre.isEmpty() ? tr("el otro equipo") : entre(nombre);
     switch (f) {
     case Enlace::Fin::Usuario: return {};
     case Enlace::Fin::Rechazado: return tr("No se ha aceptado la conexión en %1.").arg(n);
@@ -1112,9 +1112,9 @@ QString Ventana::porque(Enlace::Fin f, const QString &nombre)
     case Enlace::Fin::NoEmparejado: return tr("%1 ya no recuerda este equipo. Olvídalo aquí y emparéjalos otra vez.").arg(n);
     case Enlace::Fin::OtroEquipo: return tr("En la dirección de %1 ha contestado un equipo distinto. No se ha conectado.").arg(n);
     case Enlace::Fin::YoMismo: return tr("Esa es la dirección de este mismo equipo.");
-    case Enlace::Fin::Version: return tr("Las versiones de Puente no coinciden. Actualiza los dos equipos.");
+    case Enlace::Fin::Version: return tr("Las versiones de Pontella no coinciden. Actualiza los dos equipos.");
     case Enlace::Fin::Caducado: return tr("%1 no ha contestado a tiempo.").arg(n);
-    case Enlace::Fin::Cortado: return tr("No hay conexión con %1. Comprueba que Puente está abierto y que el cortafuegos lo permite.").arg(n);
+    case Enlace::Fin::Cortado: return tr("No hay conexión con %1. Comprueba que Pontella está abierto y que el cortafuegos lo permite.").arg(n);
     case Enlace::Fin::NoPuede: return tr("%1 todavía no puede hacer esa parte en su sistema.").arg(n);
     case Enlace::Fin::Protocolo: return tr("La conexión con %1 ha fallado: se ha recibido algo que no se esperaba.").arg(n);
     }

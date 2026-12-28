@@ -61,7 +61,7 @@ public:
         for (const auto &m : l) if (m.nombre.isEmpty()) nuevos << m;
         m_rep = l.size() - nuevos.size();
         if (m_rep < l.size()) m_virtuales = Virtuales::crear();
-        if (m_rep < l.size() && (!m_virtuales || !m_virtuales->poner(nuevos, error))) { m_virtuales.reset(); if (error->isEmpty()) *error = tr("Falta el controlador de pantallas virtuales. Vuelve a instalar Puente, o elige replicar."); return false; }
+        if (m_rep < l.size() && (!m_virtuales || !m_virtuales->poner(nuevos, error))) { m_virtuales.reset(); if (error->isEmpty()) *error = tr("Falta el controlador de pantallas virtuales. Vuelve a instalar Pontella, o elige replicar."); return false; }
         for (const auto &m : l) m_l.emplace_back(new Virtual{m, m.nombre, nullptr, false});
         SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
         m_aqui = m_colocado = false;

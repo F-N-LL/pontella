@@ -1,0 +1,129 @@
+# Building Pontella
+
+[← Back to the README](../README.md) · Spanish: [app/LEEME.md](../app/LEEME.md), [app/instaladores/LEEME.md](../app/instaladores/LEEME.md)
+
+The application lives in [`app/`](../app). `arch/` and `windows/` hold the original version, which it replaces. All commands below run from `app/`.
+
+- [Requirements](#requirements)
+- [Compile](#compile)
+- [Packages](#packages)
+- [Tests](#tests)
+- [Translations](#translations)
+- [Code map](#code-map)
+- [Good to know](#good-to-know)
+
+## Requirements
+
+| | Linux | Windows |
+|---|---|---|
+| Compiler | GCC or Clang with C++20 | Visual Studio 2022 with C++ |
+| Qt | 6.4 or later | 6.8, `msvc2022_64` |
+| OpenSSL | 3 | 3 |
+| FFmpeg | libavcodec, libavutil, libswscale | shared LGPL build |
+| Also | PipeWire, wayland-protocols, CMake, Ninja | CMake, Ninja (both come with Visual Studio) |
+
+On Ubuntu:
+
+```bash
+sudo apt install build-essential cmake ninja-build pkg-config qt6-base-dev \
+  qt6-base-private-dev libqt6opengl6-dev qt6-wayland libssl-dev libavcodec-dev \
+  libswscale-dev libpipewire-0.3-dev libwayland-dev wayland-protocols
+```
+
+To let KDE Plasma *use* another computer's monitors you also need KPipeWire, KGuiAddons and plasma-wayland-protocols. On Ubuntu 26.04:
+
+```bash
+sudo apt install extra-cmake-modules libkpipewire-dev libkf6guiaddons-dev plasma-wayland-protocols
+```
+
+## Compile
+
+**Linux**, compiling only:
+
+```bash
+cmake -B ~/.cache/pontella -G Ninja && ninja -C ~/.cache/pontella
+```
+
+Or compile and install for your user, without a package:
+
+```bash
+./instalar.sh
+sudo ./instalar-sistema.sh   # once: virtual camera, Wi-Fi, both Ctrl keys, firewall
+```
+
+> [!IMPORTANT]
+> KWin only lets an *installed* Pontella create displays. Running it straight from the build folder is not enough on KDE.
+
+**Windows**:
+
+```bat
+.\compilar.cmd <Qt> <OpenSSL> <FFmpeg> <output>
+.\empaquetar.cmd <Qt> <OpenSSL> <FFmpeg> <output> <folder>
+```
+
+The second command gathers everything needed to run it into one folder.
+
+## Packages
+
+Run these from `app/instaladores/`.
+
+| System | Command | Notes |
+|---|---|---|
+| Windows | `.\hacer-instalador.cmd <Qt> <OpenSSL> <FFmpeg> <compiled> <output>` | After `compilar.cmd`. Needs Inno Setup 6.3 or later. Not signed |
+| Ubuntu | `./hacer-deb.sh [output]` | Once on each release: the 24.04 package doesn't work on 26.04 |
+| Arch Linux | `BUILDDIR=/tmp/pontella makepkg -s` | The virtual camera needs `v4l2loopback-dkms` and your kernel headers |
+
+If you used `instalar.sh` before, delete `~/.local/bin/pontella` and `~/.local/share/applications/io.github.paell0.Pontella.desktop` first. They hide the packaged ones, and KWin would refuse permission.
+
+## Tests
+
+```bash
+QT_QPA_PLATFORM=offscreen ./pruebas
+```
+
+By default the tests only use 127.0.0.1 and temporary folders. On Windows, add `-o results.txt,txt` to see the output.
+
+| Variable | Effect |
+|---|---|
+| `PONTELLA_CAPTURAS=folder` | Saves pictures of every window, in both themes, sizes and languages |
+| `PONTELLA_SERVIR`, `PONTELLA_CONTRA` | With `pruebas entreEquipos`, pairs two machines through an SSH tunnel |
+| `PONTELLA_REAL=seconds` | Shares real screens, with the windows out of sight and without grabbing input |
+| `PONTELLA_MODO=replicar` or `mixto` | Mirror, or mirror and extend |
+| `PONTELLA_MONITORES=1920x1080,1280x1024` | Pretends these are the monitors being lent |
+| `PONTELLA_TODO=falso` | Simulated camera, microphone and speakers |
+
+> [!WARNING]
+> `PONTELLA_TODO=1` turns on the real camera and microphone and changes your clipboard, which it restores at the end. `PONTELLA_VISIBLE=seconds pruebas visible` takes over your screens, keyboard and mouse. Use a virtual machine.
+
+## Translations
+
+Source strings are in Spanish. English lives in [`app/idiomas/pontella_en.ts`](../app/idiomas/pontella_en.ts), which you can edit with Qt Linguist. After changing any text, run `idiomas/actualizar.sh` (needs the Qt tools, `qt6-tools` on Arch). The compiled `.qm` file is kept in the repository so that building needs nothing else.
+
+Pontella uses the first language in your system's list that it knows, or English if it knows none. `pontella --lang en` or `--lang es` forces one.
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `src/identidad.*` | Own certificate and paired computers |
+| `src/enlace.*` | One connection: greeting, pairing and session |
+| `src/red.*` | Listening, announcements and the current connection |
+| `src/canal.*` | A separate connection for each heavy stream |
+| `src/sesion.*` | What is shared while connected |
+| `src/captura*` | Lending side: keyboard, mouse and monitor list |
+| `src/pantalla.*` | Lending side: decodes with FFmpeg and draws with OpenGL, one thread per monitor |
+| `src/destino*` | Using side: virtual or mirrored displays, video, keyboard and mouse (`_kwin`, `_gnome`, `_win`) |
+| `src/video_linux.*`, `src/video_win.*` | Getting each display's picture and compressing it |
+| `src/servicio_win.*`, `src/virtuales_win.*` | `pontella-pantallas`, the Windows service that creates virtual monitors |
+| `src/aparatos*`, `src/sonido_win.*` | Sound and camera, both real and virtual |
+| `src/camara_dll.cpp` | The Windows 11 virtual camera |
+| `src/portapapeles.*` | Clipboard |
+| `src/dosctrl.c`, `src/wifi.c` | Small Linux helpers: both Ctrl keys, and Wi-Fi power saving |
+| `src/ventana.*`, `src/mesa.*` | Interface and the desk drawing |
+
+## Good to know
+
+- **Firewall.** On Windows, port 47810 is opened on private networks only. On Linux, only if `ufw` is active, and only for the networks connected at install time. For another network, run `sudo /usr/lib/pontella/pontella-sistema poner`.
+- **Virtual monitors on Windows** come from [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) and exist only during a session. Mirroring doesn't need them. Uninstalling removes the service but leaves the driver in the Windows driver store, in case another program uses it.
+- **Sound on Windows.** While using another computer's monitors, sound plays there and is muted here. The microphone needs VB-CABLE: choose *CABLE Output* in your apps, and don't use VB-CABLE as the Windows output.
+- **Wayland.** No program can grab the keyboard from outside, so the windows covering the monitors do it. GNOME asks the first time. If those windows lose focus, for example when the session locks, control returns on its own.

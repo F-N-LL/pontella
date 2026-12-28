@@ -1,0 +1,216 @@
+<div align="center">
+
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-dark.png">
+  <img src="docs/img/logo-light.png" alt="Pontella" width="380">
+</picture>
+</h1>
+
+<b>Borrow another computer's monitors, keyboard, mouse, camera and sound over your own network.</b><br>
+Windows and Linux, in any combination. No account, no cloud, no cables.
+
+<br>
+
+**English** · [Español](README.es.md)
+
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square)
+![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420?style=flat-square&logo=ubuntu&logoColor=white)
+![Arch Linux](https://img.shields.io/badge/Arch%20Linux-Plasma%206-1793D1?style=flat-square&logo=archlinux&logoColor=white)
+![Wayland](https://img.shields.io/badge/Wayland-native-FFBC00?style=flat-square&logo=wayland&logoColor=black)<br>
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?style=flat-square&logo=qt&logoColor=white)
+![TLS 1.3](https://img.shields.io/badge/encryption-TLS%201.3-0F766E?style=flat-square)
+![Status](https://img.shields.io/badge/status-in%20development-F59E0B?style=flat-square)
+
+[Features](#features) · [Display modes](#display-modes) · [Install](#install) · [Getting started](#getting-started) · [Security](#security-and-privacy) · [FAQ](#faq) · [Build](docs/building.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.svg">
+  <img src="docs/img/hero-light.svg" alt="A laptop sends its picture, encrypted, to two monitors that belong to another computer, and gets that computer's keyboard and mouse back" width="100%">
+</picture>
+
+</div>
+
+*Pontella* (pon-TEH-yah) is Galician for a small bridge. You have a good desk with a PC, and a laptop next to it. Open Pontella on both and the laptop can use the PC's monitors as if they were plugged into it, along with its keyboard, mouse, webcam, microphone and speakers. Press both <kbd>Ctrl</kbd> keys and you are back on the PC.
+
+It works both ways, and any supported system can play either part.
+
+> [!NOTE]
+> Pontella is in active development. It has been tested mostly on virtual machines, and there are no published downloads yet: for now you [build the packages yourself](docs/building.md).
+
+## Features
+
+- 🖥️ **Real extra displays.** The other computer's monitors become displays of yours, each with its own video stream. Or [mirror the ones you have](#display-modes).
+- ⌨️ **Keyboard and mouse.** They travel with the picture. Keys go by physical position, so your own layout applies.
+- 🎙️ **Camera, microphone and speakers.** They show up as devices any app can use, and they only turn on while an app is using them.
+- 📋 **One clipboard.** Text, images and files up to 100 MB. Copy on one side, paste on the other.
+- 🔒 **Private by design.** Everything goes straight from one computer to the other, encrypted. Nothing leaves your network.
+- 🤝 **Pair once.** Compare a six-digit code on both screens, and that's it.
+- ⚡ **Hardware video when available.** H.264 on the graphics card, with a fallback to the processor.
+- 🔁 **Picks up where it left off.** If the network drops, Pontella retries for 30 seconds. It also remembers the mode you last used with each computer.
+
+## Display modes
+
+You choose one each time you connect.
+
+<table>
+<tr>
+<th width="33%">Extend</th>
+<th width="33%">Mirror</th>
+<th width="33%">Mirror and extend</th>
+</tr>
+<tr>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/mode-extend-dark.svg"><img src="docs/img/mode-extend-light.svg" alt="Both borrowed monitors show new desktops"></picture></td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/mode-mirror-dark.svg"><img src="docs/img/mode-mirror-light.svg" alt="The monitor shows the same as the laptop"></picture></td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/mode-both-dark.svg"><img src="docs/img/mode-both-light.svg" alt="The first monitor shows the same as the laptop and the second a new desktop"></picture></td>
+</tr>
+<tr>
+<td valign="top">The borrowed monitors are new displays, next to the ones the computer already has.</td>
+<td valign="top">You see and control the screen the computer already has, like a remote desktop.</td>
+<td valign="top">The main monitor mirrors the screen and the rest extend it.</td>
+</tr>
+</table>
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/connect-en-dark.png"><img src="docs/img/connect-en-light.png" alt="Choosing direction and display mode, with a preview of the desk"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/session-en-dark.png"><img src="docs/img/session-en-light.png" alt="A session in progress, with a warning that the camera and microphone are in use"></picture></td>
+</tr>
+<tr>
+<td align="center"><sub>See how your desk will look before connecting</sub></td>
+<td align="center"><sub>Always know when the camera or microphone is on</sub></td>
+</tr>
+</table>
+
+The app follows your system's light or dark theme, and is available in English and Spanish.
+
+## What works where
+
+| | Windows 11 | KDE Plasma 6 | GNOME |
+|---|:---:|:---:|:---:|
+| Lend monitors, keyboard and mouse | ✅ | ✅ | ✅ |
+| Use another computer's, as new displays | ✅ | ✅ | ✅ |
+| Mirror | ✅ | ✅ | ✅ |
+| Speakers | ✅ | ✅ | ✅ |
+| Virtual microphone | ✅ ¹ | ✅ | ✅ |
+| Virtual camera | ✅ | ✅ ² | ✅ ² |
+| Clipboard | ✅ | ✅ | ✅ |
+
+Developed on Arch Linux with Plasma 6, Ubuntu 24.04 and 26.04 with GNOME, and Windows 11. On Linux it needs Wayland. Windows 10 (1809 or later) should work, except for the virtual camera, but has not been tested.
+
+<sub>¹ Needs [VB-CABLE](https://vb-audio.com/Cable/), installed separately. ² Needs `v4l2loopback`. The `.deb` recommends it; on Arch it is optional.</sub>
+
+## Install
+
+Install Pontella on **both** computers. Until there are downloads, [build the package](docs/building.md#packages) for your system first.
+
+**Windows**: run `Pontella-<version>-instalador.exe`. It is not signed yet, so SmartScreen will warn you.
+
+**Ubuntu**
+```bash
+sudo apt install ./pontella_*.deb
+```
+
+**Arch Linux**
+```bash
+sudo pacman -U pontella-*.pkg.tar.zst
+```
+
+To see what your computer can do without connecting to anything (Linux):
+
+```bash
+pontella --check
+```
+
+## Getting started
+
+1. **Open Pontella on both computers**, on the same network. Each one appears in the other's list. If it doesn't, type its IP address.
+2. **Pair them.** Check that both screens show the same six digits and accept on both.
+3. **Connect.** Choose whether to *use its monitors* or *lend it yours*, pick a display mode, and accept on the other computer.
+4. **Switch with both <kbd>Ctrl</kbd> keys.** Press left and right <kbd>Ctrl</kbd> together to move your keyboard and mouse between computers.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph L["Lends its monitors"]
+        direction TB
+        M["Monitors and speakers"]
+        K["Keyboard and mouse"]
+        C["Camera and microphone"]
+    end
+    subgraph U["Uses them"]
+        direction TB
+        D["Virtual or mirrored displays"]
+        A["Your apps"]
+    end
+    D == "H.264 video, sound" ==> M
+    K -- "input" --> A
+    C -. "only while in use" .-> A
+    L <-- "clipboard" --> U
+```
+
+Each heavy stream has its own TLS connection, so a large file doesn't hold up the mouse. Displays are created with KWin and Mutter on Linux, and with [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) on Windows. The details are in the [protocol](docs/protocol.md).
+
+## Security and privacy
+
+- **TLS 1.3 with a certificate on each side.** Each computer creates its own key, and it never leaves that computer.
+- **Pairing resists impostors.** The six digits depend on both certificates. If someone gets in between, the codes don't match.
+- **Only paired computers can connect**, and you are asked each time unless you say otherwise.
+- **Camera and microphone stay off** until an app uses them, and the window shows it in red.
+- **Passwords stay out of clipboard history** when your password manager marks them as secret.
+- **No servers, no accounts, no telemetry.**
+
+Computers announce their name and system on the local network so they can find each other. Pontella uses port **47810**, TCP and UDP.
+
+## FAQ
+
+<details>
+<summary><b>The other computer doesn't show up</b></summary>
+
+Both need to be on the same network with Pontella open. On Windows, the network must be marked as *private*: the installer doesn't open the firewall on public ones. On Linux, the package configures `ufw` if it is active; with any other firewall, open port 47810, TCP and UDP. You can also pair by typing the IP address.
+</details>
+
+<details>
+<summary><b>Can I use it over the internet?</b></summary>
+
+It isn't designed for that. Pontella finds and connects computers on the same network and has no relay servers.
+</details>
+
+<details>
+<summary><b>How is it different from a remote desktop or a software KVM?</b></summary>
+
+A remote desktop shows you a screen that already exists. A software KVM shares the keyboard and mouse, but not the picture. Pontella does both, and can also turn the other computer's monitors into additional displays.
+</details>
+
+<details>
+<summary><b>The keyboard doesn't reach some Windows windows</b></summary>
+
+When Windows is the computer being controlled, input doesn't reach windows running as administrator or the lock screen.
+</details>
+
+<details>
+<summary><b>Does it work on X11 or macOS?</b></summary>
+
+No. On Linux it relies on Wayland, and there is no macOS version.
+</details>
+
+## Documentation
+
+| | |
+|---|---|
+| [Building](docs/building.md) | Compile, package, test and find your way around the code |
+| [Protocol](docs/protocol.md) | Pairing, sessions, modes and channels |
+
+The code and its comments are in Spanish. Everything you need to use or build Pontella is also in English. To improve a translation, edit [`app/idiomas/pontella_en.ts`](app/idiomas/pontella_en.ts).
+
+## License
+
+Not decided yet. Until a license is added, all rights are reserved. The third-party components in the Windows installer keep [their own licenses](app/instaladores/licencias/TERCEROS.txt).
+
+## Acknowledgements
+
+Pontella is built on [Qt](https://www.qt.io/), [FFmpeg](https://ffmpeg.org/), [OpenSSL](https://www.openssl.org/), [PipeWire](https://pipewire.org/), [KPipeWire](https://invent.kde.org/plasma/kpipewire), [v4l2loopback](https://github.com/v4l2loopback/v4l2loopback) and [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver).

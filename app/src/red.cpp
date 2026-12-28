@@ -111,7 +111,7 @@ void Red::anunciarse(bool si)
 
 QByteArray Red::tarjeta(bool respuesta) const
 {
-    QJsonObject o{{"puente", Enlace::Version}, {"id", idDe(m_yo->huella())}, {"nombre", m_yo->nombre()}, {"sistema", Identidad::sistema()}, {"puerto", puerto()}};
+    QJsonObject o{{"pontella", Enlace::Version}, {"id", idDe(m_yo->huella())}, {"nombre", m_yo->nombre()}, {"sistema", Identidad::sistema()}, {"puerto", puerto()}};
     if (respuesta) o["respuesta"] = true;
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
@@ -141,7 +141,7 @@ bool Red::anotar(const QByteArray &d, const QHostAddress &de)
     const auto o = QJsonDocument::fromJson(d).object();
     const int p = o["puerto"].toInt();
     Visto v{o["id"].toString(), Identidad::limpio(o["nombre"].toString()), o["sistema"].toString() == "windows" ? "windows" : "linux", QHostAddress(de.toIPv4Address()).toString(), quint16(p), QDateTime::currentMSecsSinceEpoch()};
-    if (o["puente"].toInt() < 1 || p < 1 || p > 65535 || v.id.size() != 16 || v.nombre.isEmpty() || v.id == idDe(m_yo->huella())) return false;
+    if (o["pontella"].toInt() < 1 || p < 1 || p > 65535 || v.id.size() != 16 || v.nombre.isEmpty() || v.id == idDe(m_yo->huella())) return false;
     const auto i = m_vistos.constFind(v.id);
     if (i == m_vistos.cend() && m_vistos.size() >= MaxVistos) return false;
     const bool nuevo = i == m_vistos.cend() || i->nombre != v.nombre || i->direccion != v.direccion || i->puerto != v.puerto;

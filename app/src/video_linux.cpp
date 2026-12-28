@@ -12,7 +12,7 @@ struct VideoPw::Oyente { spa_hook h{}; };
 VideoPw::VideoPw(quint32 nodo, QSize tam, bool existe, QObject *padre) : QObject(padre), m_tam(tam), m_oye(new Oyente)
 {
     pw_init(nullptr, nullptr);
-    m_hilo = pw_thread_loop_new("puente-video", nullptr);
+    m_hilo = pw_thread_loop_new("pontella-video", nullptr);
     m_ctx = pw_context_new(pw_thread_loop_get_loop(m_hilo), nullptr, 0);
     m_core = m_ctx ? pw_context_connect(m_ctx, nullptr, 0) : nullptr;
     if (!m_core) { qWarning("vídeo: no se puede hablar con PipeWire"); return; }
@@ -28,7 +28,7 @@ VideoPw::VideoPw(quint32 nodo, QSize tam, bool existe, QObject *padre) : QObject
         };
         return e;
     }();
-    auto *s = pw_stream_new(m_core, "puente-pantalla", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "Screen", nullptr));
+    auto *s = pw_stream_new(m_core, "pontella-pantalla", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "Screen", nullptr));
     pw_stream_add_listener(s, &m_oye->h, &ev, this);
     // El tamaño y las imágenes por segundo que se piden aquí son los que tendrá la pantalla
     uint8_t m[1024];

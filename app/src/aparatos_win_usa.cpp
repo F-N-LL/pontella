@@ -119,7 +119,7 @@ public:
     bool microEnUso() const override { return m_enUso; }
 
 private:
-    // Lo que suena ha de oírse en el otro equipo, no en los dos. Se apunta, por si Puente no llega a devolverlo
+    // Lo que suena ha de oírse en el otro equipo, no en los dos. Se apunta, por si Pontella no llega a devolverlo
     void callar(IMMDevice *d)
     {
         ComPtr<IAudioEndpointVolume> v;
@@ -172,7 +172,7 @@ public:
         static const auto f = [] { const HMODULE m = LoadLibraryExW(L"mfsensorgroup.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); return m ? reinterpret_cast<Crear>(GetProcAddress(m, "MFCreateVirtualCamera")) : nullptr; }();
         return f;
     }
-    static bool instalada() { return RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Classes\\CLSID\\" PUENTE_CAMARA L"\\InprocServer32", nullptr, RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS; }
+    static bool instalada() { return RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Classes\\CLSID\\" PONTELLA_CAMARA L"\\InprocServer32", nullptr, RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS; }
     ~CamaraWin11() override
     {
         m_fin = true;
@@ -183,12 +183,12 @@ public:
     bool abrir() override
     {
         // La prueba lee la DLL directamente, sin crear la cámara
-        if (qEnvironmentVariableIsEmpty("PUENTE_CAMARA")) m_hilo = std::thread([this] {
+        if (qEnvironmentVariableIsEmpty("PONTELLA_CAMARA")) m_hilo = std::thread([this] {
             const Com com;
             MFStartup(MF_VERSION, MFSTARTUP_LITE);
             {
                 ComPtr<IMFVirtualCamera> c;
-                HRESULT r = crear()(MFVirtualCameraType_SoftwareCameraSource, MFVirtualCameraLifetime_Session, MFVirtualCameraAccess_CurrentUser, L"Puente", PUENTE_CAMARA, nullptr, 0, &c);
+                HRESULT r = crear()(MFVirtualCameraType_SoftwareCameraSource, MFVirtualCameraLifetime_Session, MFVirtualCameraAccess_CurrentUser, L"Pontella", PONTELLA_CAMARA, nullptr, 0, &c);
                 if (SUCCEEDED(r)) r = c->Start(nullptr);
                 if (FAILED(r)) qWarning("cámara: Windows no deja crear la virtual (0x%08lx)", static_cast<unsigned long>(r));
                 while (!m_fin) Sleep(50);
@@ -258,7 +258,7 @@ private:
 std::unique_ptr<SonidoVirtual> SonidoVirtual::crear(const QString &c) { return std::make_unique<SonidoWin>(c); }
 std::unique_ptr<CamaraVirtual> CamaraVirtual::crear(const QString &)
 {
-    if (qEnvironmentVariableIsEmpty("PUENTE_CAMARA") && (!CamaraWin11::crear() || !CamaraWin11::instalada())) return nullptr;
+    if (qEnvironmentVariableIsEmpty("PONTELLA_CAMARA") && (!CamaraWin11::crear() || !CamaraWin11::instalada())) return nullptr;
     return std::make_unique<CamaraWin11>();
 }
 #include "aparatos_win_usa.moc"

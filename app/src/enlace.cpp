@@ -130,7 +130,7 @@ void Enlace::mensaje(char t, const QByteArray &d)
         }
         if (m_entrante && t == 'N' && !m_compromiso.isEmpty()) {
             // Si el número no es el prometido, alguien intenta forzar que los códigos coincidan
-            if (sha({"puente-compromiso", d}) != m_compromiso) break;
+            if (sha({"pontella-compromiso", d}) != m_compromiso) break;
             calcular(d);
             return;
         }
@@ -195,7 +195,7 @@ void Enlace::saludo(const QJsonObject &o)
     }
     m_numero.resize(32);
     QRandomGenerator::system()->fillRange(reinterpret_cast<quint32 *>(m_numero.data()), 8);
-    if (!m_entrante) enviar('E', sha({"puente-compromiso", m_numero}));
+    if (!m_entrante) enviar('E', sha({"pontella-compromiso", m_numero}));
 }
 
 // Los dos lados calculan el mismo código solo si ven los mismos certificados. Quien se ponga en medio tiene
@@ -203,7 +203,7 @@ void Enlace::saludo(const QJsonObject &o)
 void Enlace::calcular(const QByteArray &suyo)
 {
     const QByteArray yo = m_yo->huella(), el = m_otro.huella;
-    const auto h = m_entrante ? sha({"puente-codigo", el, yo, suyo, m_numero}) : sha({"puente-codigo", yo, el, m_numero, suyo});
+    const auto h = m_entrante ? sha({"pontella-codigo", el, yo, suyo, m_numero}) : sha({"pontella-codigo", yo, el, m_numero, suyo});
     m_fase = Fase::Codigo;
     m_plazo.start(120000);
     Q_EMIT codigo(QStringLiteral("%1").arg(qFromBigEndian<quint64>(h.constData()) % 1000000, 6, 10, QChar('0')));

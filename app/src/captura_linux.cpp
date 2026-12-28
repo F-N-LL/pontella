@@ -1,6 +1,6 @@
 // Quien presta, en Linux con Wayland. Ningún programa puede quedarse con el teclado y el ratón desde fuera, así que se hace desde
 // las propias ventanas que tapan los monitores: el puntero se bloquea y se pide que los atajos del escritorio no se los quede él.
-// Desde este equipo no se ven las teclas; para ir al otro con los dos Ctrl está puente-dosctrl (../instalar-sistema.sh).
+// Desde este equipo no se ven las teclas; para ir al otro con los dos Ctrl está pontella-dosctrl (../instalar-sistema.sh).
 #include "captura.h"
 #include "destino_linux.h"
 #include "portapapeles.h"
@@ -50,7 +50,7 @@ wl_surface *superficie(QWindow *w)
 // El del paquete o el de instalar-sistema.sh
 QString dosCtrl()
 {
-    for (const char *p : {"/usr/lib/puente/puente-dosctrl", "/usr/local/bin/puente-dosctrl"}) if (QFile::exists(p)) return p;
+    for (const char *p : {"/usr/lib/pontella/pontella-dosctrl", "/usr/local/bin/pontella-dosctrl"}) if (QFile::exists(p)) return p;
     return {};
 }
 
@@ -309,7 +309,7 @@ QList<Monitor> Captura::monitores()
     return l;
 }
 
-// Para pintar solo cuando el escritorio lo pide: con la pantalla apagada no devuelve lo pintado, y esperarlo dejaría Puente colgado
+// Para pintar solo cuando el escritorio lo pide: con la pantalla apagada no devuelve lo pintado, y esperarlo dejaría Pontella colgado
 wl_callback *pedirCuadro(QWindow *w, void (*f)(void *), void *y)
 {
     auto *s = pantallaWl() ? superficie(w) : nullptr;

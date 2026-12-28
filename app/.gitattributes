@@ -1,2 +1,5 @@
 *.h264 binary
 *.cmd eol=crlf
+*.qm binary
+*.ts eol=lf
+*.sh eol=lf

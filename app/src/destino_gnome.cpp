@@ -1,5 +1,5 @@
 // Pantallas virtuales, teclado, ratón y portapapeles en GNOME (Mutter en Wayland), con las interfaces de su escritorio remoto.
-// Las pantallas duran lo que dure la sesión de D-Bus: si Puente se cierra de golpe, GNOME las quita solo.
+// Las pantallas duran lo que dure la sesión de D-Bus: si Pontella se cierra de golpe, GNOME las quita solo.
 #include "destino_linux.h"
 #include "portapapeles.h"
 #include "video_linux.h"

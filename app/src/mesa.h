@@ -2,6 +2,7 @@
 // Lo que se dibuja a mano: los colores de los dos temas, los iconos y «Así quedará tu mesa»
 #include "enlace.h"
 #include <QColor>
+#include <QCoreApplication>
 #include <QWidget>
 
 struct Colores {
@@ -34,6 +35,7 @@ private:
 // Los monitores de este equipo se saben; los del otro, solo cuando ya hay sesión: antes no se dice cuántos son
 class Mesa : public QWidget
 {
+    Q_DECLARE_TR_FUNCTIONS(Mesa)
 public:
     Mesa() { setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed); }
     void previa(const QString &yo, const QString &otro, Papel papel, Modo modo, int mios); // los dos equipos

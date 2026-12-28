@@ -16,7 +16,7 @@
 #include <openssl/x509.h>
 
 Identidad::Identidad(const QString &carpeta, QObject *padre)
-    : QObject(padre), m_carpeta(carpeta.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/puente-app" : carpeta)
+    : QObject(padre), m_carpeta(carpeta.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/pontella" : carpeta)
 {
     m_nombre = limpio(QSysInfo::machineHostName());
     if (m_nombre.isEmpty()) m_nombre = tr("Equipo sin nombre");
@@ -74,7 +74,7 @@ bool Identidad::crear(QString *error)
     Suyo<X509_NAME, X509_NAME_free> quien(X509_NAME_new());
     if (!n || !quien || !X509_set_version(x.get(), 2) || !BN_to_ASN1_INTEGER(n.get(), X509_get_serialNumber(x.get()))
         || !X509_gmtime_adj(X509_getm_notBefore(x.get()), -86400L) || !X509_time_adj_ex(X509_getm_notAfter(x.get()), 365 * 30, 0, nullptr)
-        || !X509_NAME_add_entry_by_txt(quien.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("puente"), -1, -1, 0)
+        || !X509_NAME_add_entry_by_txt(quien.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("pontella"), -1, -1, 0)
         || !X509_set_subject_name(x.get(), quien.get()) || !X509_set_issuer_name(x.get(), quien.get())
         || !X509_set_pubkey(x.get(), k.get()) || !X509_sign(x.get(), k.get(), EVP_sha256()))
         return falla();
@@ -88,7 +88,7 @@ bool Identidad::crear(QString *error)
 bool Identidad::preparar(QString *error)
 {
     // El mismo cifrado en todos los sistemas; el de Windows trata de otra forma las claves y los certificados
-    if (QSslSocket::activeBackend() != "openssl" && !QSslSocket::setActiveBackend("openssl")) { *error = tr("Falta OpenSSL. Vuelve a instalar Puente."); return false; }
+    if (QSslSocket::activeBackend() != "openssl" && !QSslSocket::setActiveBackend("openssl")) { *error = tr("Falta OpenSSL. Vuelve a instalar Pontella."); return false; }
     if (!QDir().mkpath(m_carpeta)) { *error = tr("No se puede crear %1.").arg(QDir::toNativeSeparators(m_carpeta)); return false; }
     QFile f(m_carpeta + "/identidad.pem");
     if (!f.exists() && !crear(error)) return false;

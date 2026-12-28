@@ -14,7 +14,7 @@ class SistemaCopias : public QObject
 public:
     using QObject::QObject;
     virtual void poner(std::unique_ptr<QMimeData> m) = 0;
-    virtual void leer(std::function<void(const QMimeData *)> listo) = 0; // nulo si no hay nada o lo ha puesto Puente
+    virtual void leer(std::function<void(const QMimeData *)> listo) = 0; // nulo si no hay nada o lo ha puesto Pontella
 Q_SIGNALS:
     void cambia();
 };

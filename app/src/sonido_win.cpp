@@ -3,7 +3,7 @@
 
 QString porDefecto(EDataFlow que, ERole papel, ComPtr<IMMDevice> *cual)
 {
-    static const QString otro = qEnvironmentVariable("PUENTE_MICRO"); // para las pruebas: su identificador
+    static const QString otro = qEnvironmentVariable("PONTELLA_MICRO"); // para las pruebas: su identificador
     ComPtr<IMMDeviceEnumerator> e;
     ComPtr<IMMDevice> d;
     LPWSTR id = nullptr;

@@ -1,0 +1,218 @@
+<div align="center">
+
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-dark.png">
+  <img src="docs/img/logo-light.png" alt="Pontella" width="380">
+</picture>
+</h1>
+
+<b>Usa los monitores, el teclado, el ratón, la cámara y el sonido de otro equipo por tu propia red.</b><br>
+Windows y Linux, en cualquier combinación. Sin cuentas, sin nube y sin cables.
+
+<br>
+
+[English](README.md) · **Español**
+
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square)
+![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420?style=flat-square&logo=ubuntu&logoColor=white)
+![Arch Linux](https://img.shields.io/badge/Arch%20Linux-Plasma%206-1793D1?style=flat-square&logo=archlinux&logoColor=white)
+![Wayland](https://img.shields.io/badge/Wayland-nativo-FFBC00?style=flat-square&logo=wayland&logoColor=black)<br>
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?style=flat-square&logo=qt&logoColor=white)
+![TLS 1.3](https://img.shields.io/badge/cifrado-TLS%201.3-0F766E?style=flat-square)
+![Estado](https://img.shields.io/badge/estado-en%20desarrollo-F59E0B?style=flat-square)
+
+[Qué hace](#qué-hace) · [Modos](#modos-de-pantalla) · [Instalar](#instalar) · [Primeros pasos](#primeros-pasos) · [Seguridad](#seguridad-y-privacidad) · [Preguntas](#preguntas-frecuentes) · [Compilar](app/LEEME.md#compilar)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.svg">
+  <img src="docs/img/hero-light.svg" alt="Un portátil manda su imagen, cifrada, a dos monitores de otro equipo, y recibe el teclado y el ratón de ese equipo" width="100%">
+</picture>
+
+</div>
+
+*Pontella* es un puente pequeño, en gallego. Tienes una buena mesa con un PC y un portátil al lado. Abre Pontella en los dos y el portátil usará los monitores del PC como si estuvieran enchufados a él, con su teclado, ratón, cámara, micrófono y altavoces. Pulsa los dos <kbd>Ctrl</kbd> a la vez y vuelves al PC.
+
+Funciona en los dos sentidos, y cualquier sistema compatible puede hacer cualquiera de los dos papeles.
+
+> [!NOTE]
+> Pontella está en desarrollo. Se ha probado sobre todo en máquinas virtuales y todavía no hay descargas publicadas: de momento, los paquetes [los haces tú](app/instaladores/LEEME.md).
+
+## Qué hace
+
+- 🖥️ **Pantallas de verdad.** Los monitores del otro equipo pasan a ser pantallas del tuyo, cada una con su propio vídeo. O [replica las que ya tienes](#modos-de-pantalla).
+- ⌨️ **Teclado y ratón.** Van con la imagen. Las teclas viajan por posición física, así que vale tu propia distribución.
+- 🎙️ **Cámara, micrófono y altavoces.** Aparecen como dispositivos para cualquier programa, y solo se encienden mientras alguno los usa.
+- 📋 **Un solo portapapeles.** Texto, imágenes y archivos de hasta 100 MB. Copia en un lado y pega en el otro.
+- 🔒 **Privado.** Todo va cifrado y directo de un equipo al otro. Nada sale de tu red.
+- 🤝 **Se empareja una vez.** Compara un código de seis cifras en las dos pantallas y ya está.
+- ⚡ **Vídeo por la gráfica, si se puede.** H.264 en la tarjeta gráfica y, si no, en el procesador.
+- 🔁 **Sigue donde estaba.** Si se corta la red, lo vuelve a intentar durante 30 segundos. También recuerda el último modo que usaste con cada equipo.
+
+## Modos de pantalla
+
+Eliges uno cada vez que conectas.
+
+<table>
+<tr>
+<th width="33%">Extender</th>
+<th width="33%">Replicar</th>
+<th width="33%">Replicar y extender</th>
+</tr>
+<tr>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/mode-extend-dark.svg"><img src="docs/img/mode-extend-light.svg" alt="Los dos monitores prestados enseñan escritorios nuevos"></picture></td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/mode-mirror-dark.svg"><img src="docs/img/mode-mirror-light.svg" alt="El monitor enseña lo mismo que el portátil"></picture></td>
+<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/mode-both-dark.svg"><img src="docs/img/mode-both-light.svg" alt="El primer monitor enseña lo mismo que el portátil y el segundo un escritorio nuevo"></picture></td>
+</tr>
+<tr>
+<td valign="top">Los monitores prestados son pantallas nuevas, junto a las que el equipo ya tiene.</td>
+<td valign="top">Ves y manejas la pantalla que el equipo ya tiene, como en un escritorio remoto.</td>
+<td valign="top">El monitor principal replica la pantalla y los demás la amplían.</td>
+</tr>
+</table>
+
+## Capturas
+
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/connect-es-dark.png"><img src="docs/img/connect-es-light.png" alt="Elegir la dirección y el modo, con un dibujo de cómo quedará la mesa"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/session-es-dark.png"><img src="docs/img/session-es-light.png" alt="Una sesión en marcha, con el aviso de que se usan la cámara y el micrófono"></picture></td>
+</tr>
+<tr>
+<td align="center"><sub>Ves cómo quedará tu mesa antes de conectar</sub></td>
+<td align="center"><sub>Siempre sabes si la cámara o el micrófono están encendidos</sub></td>
+</tr>
+</table>
+
+La aplicación sigue el tema claro u oscuro del sistema y está en español y en inglés.
+
+## Qué funciona en cada sistema
+
+| | Windows 11 | KDE Plasma 6 | GNOME |
+|---|:---:|:---:|:---:|
+| Prestar monitores, teclado y ratón | ✅ | ✅ | ✅ |
+| Usar los de otro como pantallas nuevas | ✅ | ✅ | ✅ |
+| Replicar | ✅ | ✅ | ✅ |
+| Altavoces | ✅ | ✅ | ✅ |
+| Micrófono virtual | ✅ ¹ | ✅ | ✅ |
+| Cámara virtual | ✅ | ✅ ² | ✅ ² |
+| Portapapeles | ✅ | ✅ | ✅ |
+
+Se desarrolla en Arch Linux con Plasma 6, Ubuntu 24.04 y 26.04 con GNOME, y Windows 11. En Linux necesita Wayland. En Windows 10 (1809 o posterior) debería funcionar todo menos la cámara virtual, pero no se ha probado.
+
+<sub>¹ Necesita [VB-CABLE](https://vb-audio.com/Cable/), que se instala aparte. ² Necesita `v4l2loopback`. El `.deb` lo recomienda; en Arch es opcional.</sub>
+
+## Instalar
+
+Instala Pontella en **los dos** equipos. Mientras no haya descargas, antes hay que [hacer el paquete](app/instaladores/LEEME.md) de tu sistema.
+
+**Windows**: ejecuta `Pontella-<versión>-instalador.exe`. Todavía no va firmado, así que SmartScreen avisará.
+
+**Ubuntu**
+```bash
+sudo apt install ./pontella_*.deb
+```
+
+**Arch Linux**
+```bash
+sudo pacman -U pontella-*.pkg.tar.zst
+```
+
+Para ver qué puede hacer tu equipo sin conectarte a nada (Linux):
+
+```bash
+pontella --comprobar
+```
+
+## Primeros pasos
+
+1. **Abre Pontella en los dos equipos**, en la misma red. Cada uno aparece en la lista del otro. Si no aparece, escribe su dirección IP.
+2. **Emparéjalos.** Comprueba que las dos pantallas enseñan las mismas seis cifras y acepta en las dos.
+3. **Conecta.** Elige si quieres *usar sus monitores* o *prestarle los tuyos*, escoge el modo y acepta en el otro equipo.
+4. **Cambia con los dos <kbd>Ctrl</kbd>.** Pulsa a la vez el izquierdo y el derecho para pasar el teclado y el ratón de un equipo al otro.
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+    subgraph L["Presta sus monitores"]
+        direction TB
+        M["Monitores y altavoces"]
+        K["Teclado y ratón"]
+        C["Cámara y micrófono"]
+    end
+    subgraph U["Los usa"]
+        direction TB
+        D["Pantallas virtuales o replicadas"]
+        A["Tus programas"]
+    end
+    D == "vídeo H.264, sonido" ==> M
+    K -- "pulsaciones y movimientos" --> A
+    C -. "solo mientras se usan" .-> A
+    L <-- "portapapeles" --> U
+```
+
+Lo que pesa va por conexiones TLS separadas, así que un archivo grande no frena el ratón. Las pantallas las crean KWin y Mutter en Linux, y [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) en Windows. Los detalles están en el [protocolo](app/PROTOCOLO.md).
+
+## Seguridad y privacidad
+
+- **TLS 1.3 con certificado en los dos lados.** Cada equipo crea su propia clave, que nunca sale de él.
+- **Emparejado a prueba de intrusos.** Las seis cifras dependen de los dos certificados. Si alguien se pone en medio, los códigos no coinciden.
+- **Solo conectan los equipos emparejados**, y se te pregunta cada vez salvo que digas lo contrario.
+- **La cámara y el micrófono están apagados** hasta que un programa los usa, y la ventana lo avisa en rojo.
+- **Las contraseñas no quedan en el historial del portapapeles** si tu gestor las marca como secretas.
+- **Sin servidores, sin cuentas y sin telemetría.**
+
+Los equipos anuncian su nombre y su sistema en la red local para encontrarse. Pontella usa el puerto **47810**, TCP y UDP.
+
+## Preguntas frecuentes
+
+<details>
+<summary><b>El otro equipo no aparece</b></summary>
+
+Los dos tienen que estar en la misma red y con Pontella abierto. En Windows, la red tiene que estar marcada como *privada*: el instalador no abre el cortafuegos en las públicas. En Linux, el paquete configura `ufw` si está activo; con otro cortafuegos, abre el puerto 47810, TCP y UDP. También puedes emparejar escribiendo la dirección IP.
+</details>
+
+<details>
+<summary><b>¿Sirve para usarlo por internet?</b></summary>
+
+No está pensado para eso. Pontella busca y conecta equipos de la misma red y no tiene servidores intermedios.
+</details>
+
+<details>
+<summary><b>¿En qué se diferencia de un escritorio remoto o de un KVM por software?</b></summary>
+
+Un escritorio remoto enseña una pantalla que ya existe. Un KVM por software comparte el teclado y el ratón, pero no la imagen. Pontella hace las dos cosas y, además, puede convertir los monitores del otro equipo en pantallas nuevas.
+</details>
+
+<details>
+<summary><b>El teclado no llega a algunas ventanas de Windows</b></summary>
+
+Cuando el equipo que se maneja es Windows, el teclado y el ratón no llegan a las ventanas de administrador ni a la pantalla de bloqueo.
+</details>
+
+<details>
+<summary><b>¿Funciona en X11 o en macOS?</b></summary>
+
+No. En Linux depende de Wayland, y no hay versión para macOS.
+</details>
+
+## Documentación
+
+| | |
+|---|---|
+| [Aplicación](app/LEEME.md) | Compilar, probar y situarse en el código |
+| [Instaladores](app/instaladores/LEEME.md) | Hacer los paquetes de cada sistema |
+| [Protocolo](app/PROTOCOLO.md) | Emparejado, sesiones, modos y canales |
+| [Versión original](LEEME.md) | La anterior, a la que sustituye esta |
+
+Los textos de la aplicación están en español en el código, y su traducción al inglés, en [`app/idiomas/pontella_en.ts`](app/idiomas/pontella_en.ts).
+
+## Licencia
+
+Sin decidir. Mientras no haya una, todos los derechos están reservados. Los componentes de terceros que van en el instalador de Windows conservan [sus propias licencias](app/instaladores/licencias/TERCEROS.txt).
+
+## Agradecimientos
+
+Pontella se apoya en [Qt](https://www.qt.io/), [FFmpeg](https://ffmpeg.org/), [OpenSSL](https://www.openssl.org/), [PipeWire](https://pipewire.org/), [KPipeWire](https://invent.kde.org/plasma/kpipewire), [v4l2loopback](https://github.com/v4l2loopback/v4l2loopback) y [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver).

@@ -1,4 +1,4 @@
-// puente-dosctrl: escribe una línea cada vez que se pulsan los dos Ctrl a la vez. Va con el grupo «input» para poder leer los
+// pontella-dosctrl: escribe una línea cada vez que se pulsan los dos Ctrl a la vez. Va con el grupo «input» para poder leer los
 // teclados, y por eso no dice nada más: ni qué otras teclas se pulsan ni cuándo. Acaba al cerrarse la entrada.
 #include <dirent.h>
 #include <errno.h>

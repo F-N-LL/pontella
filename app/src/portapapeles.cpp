@@ -15,17 +15,17 @@
 #include <QThreadPool>
 #include <QUrl>
 #include <QtEndian>
-#ifdef PUENTE_KDE
+#ifdef PONTELLA_KDE
 #include <KSystemClipboard>
 #endif
 
-static const QString Marca = QStringLiteral("application/x-puente");
+static const QString Marca = QStringLiteral("application/x-pontella");
 // Lo que ponen los gestores de contraseñas para que no quede en los historiales
 static const QString SecretoKde = QStringLiteral("x-kde-passwordManagerHint");
 static QString deWindows(const char *n) { return QStringLiteral("application/x-qt-windows-mime;value=\"%1\"").arg(QLatin1String(n)); }
 
 // En Wayland, un programa que no está delante solo ve el portapapeles por la vía de KDE
-#ifdef PUENTE_KDE
+#ifdef PONTELLA_KDE
 static const QMimeData *mirar() { return KSystemClipboard::instance()->mimeData(QClipboard::Clipboard); }
 static void poner(QMimeData *m) { KSystemClipboard::instance()->setMimeData(m, QClipboard::Clipboard); }
 #else
@@ -46,7 +46,7 @@ Portapapeles::Portapapeles(SistemaCopias *sistema, QObject *padre) : QObject(pad
     m_espera.setInterval(120); // algunos programas lo cambian varias veces seguidas
     connect(&m_espera, &QTimer::timeout, this, &Portapapeles::leer);
     if (sistema) { connect(sistema, &SistemaCopias::cambia, this, [this] { m_espera.start(); }); return; }
-#ifdef PUENTE_KDE
+#ifdef PONTELLA_KDE
     connect(KSystemClipboard::instance(), &KSystemClipboard::changed, this, [this](QClipboard::Mode m) { if (m == QClipboard::Clipboard) m_espera.start(); });
 #else
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] { m_espera.start(); });
@@ -155,7 +155,7 @@ void Portapapeles::leer()
 
 void Portapapeles::mandar(const QMimeData *m)
 {
-    if (!m || m->hasFormat(Marca)) return; // lo ha puesto Puente
+    if (!m || m->hasFormat(Marca)) return; // lo ha puesto Pontella
     Copia c;
     c.secreto = m->data(SecretoKde) == "secret" || m->hasFormat(deWindows("ExcludeClipboardContentFromMonitorProcessing")) || m->hasFormat(deWindows("Clipboard Viewer Ignore"));
     QStringList rutas;
@@ -197,7 +197,7 @@ void Portapapeles::mandar(const QMimeData *m)
 
 void Portapapeles::recibir(const QByteArray &d)
 {
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/puente-app/portapapeles";
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/pontella/portapapeles";
     QThreadPool::globalInstance()->start([yo = QPointer<Portapapeles>(this), vez = ++m_vez, d, base] {
         Copia c;
         if (!separar(d, &c)) return;

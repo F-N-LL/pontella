@@ -100,7 +100,7 @@ Pantalla::Pantalla(int n, const Monitor &m, bool oculta) : m_n(n), m_mon(m), m_o
     f.setSwapInterval(0);
     f.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
     setFormat(f);
-    setTitle(QStringLiteral("Puente %1").arg(n + 1));
+    setTitle(QStringLiteral("Pontella %1").arg(n + 1));
 #ifndef Q_OS_WIN
     // En Wayland el sitio lo decide el escritorio: se le pide pantalla completa en ese monitor
     if (!oculta) { setFlags(Qt::Window | Qt::FramelessWindowHint); aSuMonitor(); }

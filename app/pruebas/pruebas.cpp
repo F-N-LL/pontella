@@ -1,9 +1,10 @@
-#ifdef PUENTE_KDE
+#ifdef PONTELLA_KDE
 #include "wayland-fake-input-client-protocol.h"
 #include <cstring>
 #include <wayland-client.h>
 #endif
 #include "pantalla.h"
+#include "idioma.h"
 #include "ventana.h"
 #include "mesa.h"
 #include "sitios.h"
@@ -249,12 +250,12 @@ class Pruebas : public QObject
         for (const int c : {VK_LCONTROL, VK_RCONTROL, int('A'), VK_LBUTTON}) QVERIFY2(!(GetAsyncKeyState(c) & 0x8000), "ha quedado algo pulsado");
     }
 #else
-    // En Wayland nadie puede teclear por otro: PUENTE_TECLEA es una tubería a un teclado y un ratón simulados (pruebas/teclea.py)
-    // PUENTE_TECLEA=kwin: en un KWin de prueba, por fake_input
+    // En Wayland nadie puede teclear por otro: PONTELLA_TECLEA es una tubería a un teclado y un ratón simulados (pruebas/teclea.py)
+    // PONTELLA_TECLEA=kwin: en un KWin de prueba, por fake_input
     static void teclear(int tipo, int codigo, int valor)
     {
-#ifdef PUENTE_KDE
-        if (qEnvironmentVariable("PUENTE_TECLEA") == "kwin") {
+#ifdef PONTELLA_KDE
+        if (qEnvironmentVariable("PONTELLA_TECLEA") == "kwin") {
             static org_kde_kwin_fake_input *mano = nullptr;
             static auto *d = wl_display_connect(nullptr); // aparte de la de Qt, como si fuera otro programa
             if (!mano) {
@@ -262,7 +263,7 @@ class Pruebas : public QObject
                 wl_registry_add_listener(wl_display_get_registry(d), &rl, nullptr);
                 wl_display_roundtrip(d);
                 if (!mano) return;
-                org_kde_kwin_fake_input_authenticate(mano, "Puente", "pruebas");
+                org_kde_kwin_fake_input_authenticate(mano, "Pontella", "pruebas");
             }
             if (tipo == 1 && codigo < 256) org_kde_kwin_fake_input_keyboard_key(mano, uint32_t(codigo), uint32_t(valor));
             else if (tipo == 1) org_kde_kwin_fake_input_button(mano, uint32_t(codigo), uint32_t(valor));
@@ -272,12 +273,12 @@ class Pruebas : public QObject
             return;
         }
 #endif
-        static QFile f(qEnvironmentVariable("PUENTE_TECLEA")); if (!f.isOpen() && !f.open(QIODevice::WriteOnly | QIODevice::Unbuffered)) return; f.write(QByteArray::number(tipo) + ' ' + QByteArray::number(codigo) + ' ' + QByteArray::number(valor) + '\n');
+        static QFile f(qEnvironmentVariable("PONTELLA_TECLEA")); if (!f.isOpen() && !f.open(QIODevice::WriteOnly | QIODevice::Unbuffered)) return; f.write(QByteArray::number(tipo) + ' ' + QByteArray::number(codigo) + ' ' + QByteArray::number(valor) + '\n');
     }
     static void pulsarDos(bool alReves) { const int a = alReves ? 97 : 29, b = alReves ? 29 : 97; for (const auto &[c, v] : {std::pair(a, 1), {b, 1}, {b, 0}, {a, 0}}) { teclear(1, c, v); QTest::qWait(30); } }
     void probarVisible(Sesion &s, int segundos)
     {
-        QVERIFY2(qEnvironmentVariableIsSet("PUENTE_TECLEA"), "falta PUENTE_TECLEA");
+        QVERIFY2(qEnvironmentVariableIsSet("PONTELLA_TECLEA"), "falta PONTELLA_TECLEA");
         for (const auto &m : Captura::monitores()) qInfo("monitor %s: %dx%d en %d,%d", qPrintable(m.nombre), m.w, m.h, m.x, m.y);
         const auto dejar = qScopeGuard([&] { s.cambiar(false); QTest::qWait(150); });
         QTRY_VERIFY_WITH_TIMEOUT(s.alla(), 15000);
@@ -315,9 +316,9 @@ class Pruebas : public QObject
             QTest::qWait(700);
             QVERIFY2(!s.alla(), "vuelve solo");
             for (auto *v : s.pantallas()) QVERIFY(!v->isVisible());
-            // fake_input no pasa por el núcleo, que es donde escucha puente-dosctrl: se vuelve como con el botón de la ventana
-            if (qEnvironmentVariable("PUENTE_TECLEA") == "kwin") s.cambiar(true); else pulsarDos(!(vez % 2));
-            QTRY_VERIFY2(s.alla(), "puente-dosctrl no avisa");
+            // fake_input no pasa por el núcleo, que es donde escucha pontella-dosctrl: se vuelve como con el botón de la ventana
+            if (qEnvironmentVariable("PONTELLA_TECLEA") == "kwin") s.cambiar(true); else pulsarDos(!(vez % 2));
+            QTRY_VERIFY2(s.alla(), "pontella-dosctrl no avisa");
             for (auto *v : s.pantallas()) QTRY_VERIFY(v->isExposed());
             QTRY_VERIFY(QGuiApplication::focusWindow());
             QTest::qWait(700);
@@ -330,9 +331,9 @@ class Pruebas : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
-        if (!qEnvironmentVariableIsSet("PUENTE_VISIBLE")) return;
+        if (!qEnvironmentVariableIsSet("PONTELLA_VISIBLE")) return;
         qunsetenv("QT_QTESTLIB_RUNNING"); // con ella, Qt pone un fondo suyo en la ventana mientras pinta el otro hilo, y Mesa se queda sin búferes
-        QGuiApplication::setDesktopFileName("org.puente.Puente"); // GNOME recuerda la respuesta por programa
+        QGuiApplication::setDesktopFileName("io.github.paell0.Pontella"); // GNOME recuerda la respuesta por programa
     }
     void identidadSeConserva()
     {
@@ -524,7 +525,7 @@ private Q_SLOTS:
     void anuncios()
     {
         Lado a, b;
-        const auto anuncio = [](const QString &id, const QString &n, int p) { return QJsonDocument(QJsonObject{{"puente", 1}, {"id", id}, {"nombre", n}, {"sistema", "linux"}, {"puerto", p}}).toJson(); };
+        const auto anuncio = [](const QString &id, const QString &n, int p) { return QJsonDocument(QJsonObject{{"pontella", 1}, {"id", id}, {"nombre", n}, {"sistema", "linux"}, {"puerto", p}}).toJson(); };
         const QHostAddress de("192.168.1.9");
         a.red.anotar("basura", de);
         a.red.anotar(anuncio(Red::idDe(a.yo.huella()), "yo", 5), de);
@@ -721,13 +722,13 @@ private Q_SLOTS:
         // La misma DLL que carga Windows, leída directamente: ni se registra ni aparece ninguna cámara
         QFETCH(bool, yuy2);
         using Microsoft::WRL::ComPtr;
-        const HMODULE m = LoadLibraryW(L"puente-camara.dll");
+        const HMODULE m = LoadLibraryW(L"pontella-camara.dll");
         QVERIFY(m);
         const auto dame = reinterpret_cast<HRESULT(STDAPICALLTYPE *)(REFCLSID, REFIID, LPVOID *)>(GetProcAddress(m, "DllGetClassObject"));
         QVERIFY(dame);
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
         QVERIFY(SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE)));
-        qputenv("PUENTE_CAMARA", "prueba");
+        qputenv("PONTELLA_CAMARA", "prueba");
         const auto cam = CamaraVirtual::crear({});
         QVERIFY(cam && cam->abrir());
         QSignalSpy falta(cam.get(), &CamaraVirtual::hacefalta);
@@ -779,13 +780,13 @@ private Q_SLOTS:
             QTRY_VERIFY_WITH_TIMEOUT(!cam->enUso(), 3500);
             QCOMPARE(falta.size(), vez * 2 + 2);
         }
-        qunsetenv("PUENTE_CAMARA");
+        qunsetenv("PONTELLA_CAMARA");
         MFShutdown();
     }
-    // PUENTE_GIRO=1: gira de verdad el monitor principal y mira que la copia salga derecha. Solo en una máquina virtual
+    // PONTELLA_GIRO=1: gira de verdad el monitor principal y mira que la copia salga derecha. Solo en una máquina virtual
     void giroWin()
     {
-        if (!qEnvironmentVariableIsSet("PUENTE_GIRO")) QSKIP("solo a propósito: gira la pantalla");
+        if (!qEnvironmentVariableIsSet("PONTELLA_GIRO")) QSKIP("solo a propósito: gira la pantalla");
         const auto m = Captura::monitores()[0];
         const auto n = reinterpret_cast<const wchar_t *>(m.nombre.utf16());
         DEVMODEW antes{};
@@ -1062,15 +1063,15 @@ private Q_SLOTS:
         a.red.conectar(b.yo.huella(), Papel::Usar);
         QTRY_VERIFY(b.peticion);
     }
-    // Entre dos máquinas: PUENTE_SERVIR=puerto en una y PUENTE_CONTRA=puerto en la otra, unidas por un túnel SSH
-    // o, sin túnel, con PUENTE_RED=1 en la que sirve y PUENTE_DIRECCION=ip en la otra
+    // Entre dos máquinas: PONTELLA_SERVIR=puerto en una y PONTELLA_CONTRA=puerto en la otra, unidas por un túnel SSH
+    // o, sin túnel, con PONTELLA_RED=1 en la que sirve y PONTELLA_DIRECCION=ip en la otra
     void entreEquipos()
     {
-        const int sirve = qEnvironmentVariableIntValue("PUENTE_SERVIR"), contra = qEnvironmentVariableIntValue("PUENTE_CONTRA");
+        const int sirve = qEnvironmentVariableIntValue("PONTELLA_SERVIR"), contra = qEnvironmentVariableIntValue("PONTELLA_CONTRA");
         if (!sirve && !contra) QSKIP("solo a mano, con dos máquinas");
         Lado a;
-        if (sirve) { a.red.m_server.close(); QVERIFY(a.red.escuchar(quint16(sirve), !qEnvironmentVariableIsSet("PUENTE_RED"))); }
-        else a.red.emparejar(qEnvironmentVariable("PUENTE_DIRECCION", "127.0.0.1"), quint16(contra));
+        if (sirve) { a.red.m_server.close(); QVERIFY(a.red.escuchar(quint16(sirve), !qEnvironmentVariableIsSet("PONTELLA_RED"))); }
+        else a.red.emparejar(qEnvironmentVariable("PONTELLA_DIRECCION", "127.0.0.1"), quint16(contra));
         QTRY_VERIFY_WITH_TIMEOUT(!a.codigo.isEmpty(), 25000);
         qInfo("código %s con %s (%s)", qPrintable(a.codigo), qPrintable(a.red.enlace()->otro().nombre), qPrintable(a.red.enlace()->otro().sistema));
         a.red.enlace()->codigoIgual();
@@ -1081,41 +1082,41 @@ private Q_SLOTS:
             auto e = a.yo.equipos()[0]; // el puerto del túnel, no el que anuncia
             e.puerto = quint16(contra);
             a.yo.guardar(e);
-            a.red.conectar(e.huella, Papel::Prestar, Monitor::aModo(qEnvironmentVariable("PUENTE_MODO")));
+            a.red.conectar(e.huella, Papel::Prestar, Monitor::aModo(qEnvironmentVariable("PONTELLA_MODO")));
         }
         QTRY_VERIFY(a.abierta);
         QCOMPARE(a.red.enlace()->papel(), sirve ? Papel::Usar : Papel::Prestar);
-        // PUENTE_REAL=segundos: pantallas de verdad, con las ventanas fuera de la vista y sin tocar el teclado de quien presta
-        if (const int real = qEnvironmentVariableIntValue("PUENTE_REAL")) {
+        // PONTELLA_REAL=segundos: pantallas de verdad, con las ventanas fuera de la vista y sin tocar el teclado de quien presta
+        if (const int real = qEnvironmentVariableIntValue("PONTELLA_REAL")) {
             Sesion::Piezas p;
             QString fallo;
             CapturaNula *teclado = nullptr;
-            const bool visible = qEnvironmentVariableIsSet("PUENTE_VISIBLE");
+            const bool visible = qEnvironmentVariableIsSet("PONTELLA_VISIBLE");
             if (!visible) p.captura = [&] { auto c = std::make_unique<CapturaNula>(); teclado = c.get(); return c; };
-            // PUENTE_FOTO=archivo.png: guarda, en grises, lo que se ve en la primera pantalla a los 4 s
+            // PONTELLA_FOTO=archivo.png: guarda, en grises, lo que se ve en la primera pantalla a los 4 s
             Descompresor foto(false);
             QElapsedTimer cuando;
             cuando.start();
             p.destino = [&] {
                 auto d = Destino::crear(a.carpeta.path());
-                if (d && qEnvironmentVariableIsSet("PUENTE_FOTO")) connect(d.get(), &Destino::paquete, this, [&, hecha = false](int n, bool, const QByteArray &h) mutable {
+                if (d && qEnvironmentVariableIsSet("PONTELLA_FOTO")) connect(d.get(), &Destino::paquete, this, [&, hecha = false](int n, bool, const QByteArray &h) mutable {
                     bool error;
                     const auto *f = n || hecha ? nullptr : foto.entra(h, &error);
-                    if (f && cuando.elapsed() > 8000) hecha = QImage(f->data[0], f->width, f->height, f->linesize[0], QImage::Format_Grayscale8).save(qEnvironmentVariable("PUENTE_FOTO"));
+                    if (f && cuando.elapsed() > 8000) hecha = QImage(f->data[0], f->width, f->height, f->linesize[0], QImage::Format_Grayscale8).save(qEnvironmentVariable("PONTELLA_FOTO"));
                 });
                 return d;
             };
-            // PUENTE_MONITORES=1920x1080,1280x1024: los que presta, en fila, aunque no los haya
-            if (const auto l = qEnvironmentVariable("PUENTE_MONITORES"); !l.isEmpty()) p.monitores = [l] {
+            // PONTELLA_MONITORES=1920x1080,1280x1024: los que presta, en fila, aunque no los haya
+            if (const auto l = qEnvironmentVariable("PONTELLA_MONITORES"); !l.isEmpty()) p.monitores = [l] {
                 QList<Monitor> r;
                 int x = 0;
                 for (const auto &q : l.split(',')) { r << Monitor{x, 0, q.section('x', 0, 0).toInt(), q.section('x', 1, 1).toInt()}; x += r.last().w; }
                 return r;
             };
             p.oculta = !visible;
-            // PUENTE_TODO=falso: aparatos simulados, y con QT_QPA_PLATFORM=offscreen tampoco se toca el portapapeles de verdad
-            // PUENTE_TODO=1: además, cámara, micrófono, altavoces y portapapeles de verdad. Solo se mide; no se guarda nada
-            const bool todo = qEnvironmentVariableIsSet("PUENTE_TODO");
+            // PONTELLA_TODO=falso: aparatos simulados, y con QT_QPA_PLATFORM=offscreen tampoco se toca el portapapeles de verdad
+            // PONTELLA_TODO=1: además, cámara, micrófono, altavoces y portapapeles de verdad. Solo se mide; no se guarda nada
+            const bool todo = qEnvironmentVariableIsSet("PONTELLA_TODO");
             AltavozMedidor *medidor = nullptr;
             std::unique_ptr<QMimeData> antes; // lo que tenía copiado el usuario, para devolvérselo
             const auto devolver = qScopeGuard([&] { if (antes) { QGuiApplication::clipboard()->setMimeData(antes.release()); QTest::qWait(200); } });
@@ -1129,7 +1130,7 @@ private Q_SLOTS:
                 p.camara = [id] { return id.isEmpty() ? nullptr : Camara::crear(id); };
                 p.sonidoVirtual = [&] { return SonidoVirtual::crear(a.carpeta.path()); };
                 p.camaraVirtual = [&] { return CamaraVirtual::crear(a.carpeta.path()); };
-                if (qEnvironmentVariable("PUENTE_TODO") == "falso") {
+                if (qEnvironmentVariable("PONTELLA_TODO") == "falso") {
                     p.altavoces = [&] { auto c = std::make_unique<AltavozMedidor>(); medidor = c.get(); return c; };
                     p.microfono = [] { return std::make_unique<MicrofonoTono>(); };
                     p.camara = [] { return std::make_unique<CamaraPatron>(); };
@@ -1143,14 +1144,14 @@ private Q_SLOTS:
                     QGuiApplication::clipboard()->setText(QString::fromUtf8("desde el PC: ñ €"));
                 }
             }
-            // PUENTE_SITIO=archivo: colocación guardada que se usa y se actualiza
-            const QString sitio = qEnvironmentVariable("PUENTE_SITIO"), suyo = a.carpeta.path() + "/sitio.json";
+            // PONTELLA_SITIO=archivo: colocación guardada que se usa y se actualiza
+            const QString sitio = qEnvironmentVariable("PONTELLA_SITIO"), suyo = a.carpeta.path() + "/sitio.json";
             if (!sitio.isEmpty()) QFile::copy(sitio, suyo);
             const auto guardar = qScopeGuard([&] { if (!sitio.isEmpty() && QFile::exists(suyo)) { QFile::remove(sitio); QFile::copy(suyo, sitio); } });
             Sesion s(&a.red, p);
             connect(&s, &Sesion::fallo, this, [&](const QString &t) { fallo = t; });
             if (sirve) { QTRY_VERIFY_WITH_TIMEOUT(!a.fines.isEmpty() || !fallo.isEmpty(), real * 1000 + 20000); QCOMPARE(fallo, QString()); }
-            else if (qEnvironmentVariableIsSet("PUENTE_QUIETO")) { // con la captura de verdad, pero con el mando aquí: para probar desde fuera los aparatos y el portapapeles
+            else if (qEnvironmentVariableIsSet("PONTELLA_QUIETO")) { // con la captura de verdad, pero con el mando aquí: para probar desde fuera los aparatos y el portapapeles
                 QTRY_VERIFY_WITH_TIMEOUT(s.alla(), 15000);
                 s.cambiar(false);
                 QTest::qWait(real * 1000);
@@ -1195,10 +1196,10 @@ private Q_SLOTS:
         if (contra) a.red.terminar();
         QTRY_COMPARE(a.fines, QList{Enlace::Fin::Usuario});
     }
-    // PUENTE_APARATOS=1: enciende de verdad la cámara y el micrófono unos segundos y da un tono suave. Solo mide: no guarda nada
+    // PONTELLA_APARATOS=1: enciende de verdad la cámara y el micrófono unos segundos y da un tono suave. Solo mide: no guarda nada
     void aparatos()
     {
-        const auto que = qEnvironmentVariable("PUENTE_APARATOS"); // camara, sonido, virtual
+        const auto que = qEnvironmentVariable("PONTELLA_APARATOS"); // camara, sonido, virtual
         if (que.isEmpty()) QSKIP("solo a propósito: enciende la cámara y el micrófono");
         if (que == "virtual") { // la cámara virtual, sesión tras sesión: hay versiones de v4l2loopback que no la sueltan bien
             for (int i = 0; i < 5; ++i) {
@@ -1212,7 +1213,7 @@ private Q_SLOTS:
         QString id;
         for (const auto &c : Camara::lista()) {
             qInfo("cámara disponible: %s", qPrintable(c.nombre));
-            if (c.nombre.contains(qEnvironmentVariable("PUENTE_CUAL", "HD 2MP"))) id = c.id;
+            if (c.nombre.contains(qEnvironmentVariable("PONTELLA_CUAL", "HD 2MP"))) id = c.id;
         }
         QVERIFY(!id.isEmpty());
         auto cam = Camara::crear(id);
@@ -1281,10 +1282,10 @@ private Q_SLOTS:
         QCOMPARE(trozos, abierto);
         QVERIFY(trozos > 150);
     }
-    // PUENTE_VISIBLE=segundos: ocupa de verdad las pantallas, el teclado y el ratón de este PC; el otro equipo es de mentira
+    // PONTELLA_VISIBLE=segundos: ocupa de verdad las pantallas, el teclado y el ratón de este PC; el otro equipo es de mentira
     void visible()
     {
-        const int segundos = qEnvironmentVariableIntValue("PUENTE_VISIBLE");
+        const int segundos = qEnvironmentVariableIntValue("PONTELLA_VISIBLE");
         if (!segundos || !Captura::hay()) QSKIP("solo a propósito: ocupa las pantallas");
         Lado presta, usa;
         casar(presta, usa);
@@ -1404,7 +1405,7 @@ private Q_SLOTS:
         p.red.terminar();
     }
 private:
-    // Lo que se ve, en los dos temas y con los dos tamaños: que nada se salga por los lados. Con PUENTE_CAPTURAS, además, fotos
+    // Lo que se ve, en los dos temas y con los dos tamaños: que nada se salga por los lados. Con PONTELLA_CAPTURAS, además, fotos
     // Por dónde pasa el tabulador en la página que se ve
     static QStringList tabulador(Ventana &v)
     {
@@ -1414,13 +1415,14 @@ private:
     }
     void retratar(Ventana &v, const QString &nombre)
     {
-        const auto carpeta = qEnvironmentVariable("PUENTE_CAPTURAS");
+        const auto carpeta = qEnvironmentVariable("PONTELLA_CAPTURAS");
         for (const QSize t : {QSize(480, 480), QSize(680, 520)}) {
             v.resize(t);
             QTest::qWait(30);
             for (auto *r : v.findChildren<QScrollArea *>()) if (r->isVisible()) QVERIFY2(r->widget()->width() <= r->viewport()->width(), qPrintable(QString("%1 a %2: %3 en %4").arg(nombre).arg(t.width()).arg(r->widget()->width()).arg(r->viewport()->width())));
             for (auto *w : v.findChildren<QWidget *>()) if (w->isVisible() && w->parentWidget() != &v && (qobject_cast<QLabel *>(w) || qobject_cast<QAbstractButton *>(w))) {
                 QVERIFY2(w->parentWidget()->rect().contains(w->geometry()), qPrintable(QString("%1 a %2: se sale «%3»").arg(nombre).arg(t.width()).arg(w->accessibleName())));
+                if (nombre.startsWith("en-")) QVERIFY2(!(w->property("text").toString() + w->accessibleName()).contains(QRegularExpression("[áéíóúñ¿¡«»]")), qPrintable(QString("%1: sin traducir «%2»").arg(nombre, w->property("text").toString())));
                 QVERIFY2(!w->hasHeightForWidth() || w->height() >= w->heightForWidth(w->width()), qPrintable(QString("%1 a %2: cortado «%3»").arg(nombre).arg(t.width()).arg(w->property("text").toString())));
             }
             if (!carpeta.isEmpty()) for (const bool oscuro : {false, true}) { v.tema(oscuro); QTest::qWait(10); v.grab().save(QString("%1/%2-%3-%4.png").arg(carpeta, nombre, oscuro ? "oscuro" : "claro").arg(t.width())); }
@@ -1477,8 +1479,11 @@ private Q_SLOTS:
     {
         QTest::addColumn<QString>("deA");
         QTest::addColumn<QString>("deB");
-        QTest::newRow("normal") << "Portátil de Ana" << "PC del salón";
-        QTest::newRow("largo") << "PORTATIL-WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" << "<b>El & ordenador</b> grande del despacho";
+        QTest::addColumn<bool>("ingles");
+        QTest::newRow("normal") << "Portátil de Ana" << "PC del salón" << false;
+        QTest::newRow("largo") << "PORTATIL-WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" << "<b>El & ordenador</b> grande del despacho" << false;
+        QTest::newRow("en") << "Ana's laptop" << "Living room PC" << true;
+        QTest::newRow("en-largo") << "LAPTOP-WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" << "The <b>big</b> & old computer in the office" << true;
     }
     // El recorrido entero pulsando botones
     void ventanas()
@@ -1488,7 +1493,13 @@ private Q_SLOTS:
 #endif
         QFETCH(QString, deA);
         QFETCH(QString, deB);
-        const QString con = QString(QTest::currentDataTag()) == "largo" ? "largo-" : "";
+        QFETCH(bool, ingles);
+        const QString con = QString(QTest::currentDataTag()) == "normal" ? "" : QString(QTest::currentDataTag()) + "-";
+        const bool corto = !con.contains("largo");
+        if (ingles) Idioma::poner("en");
+        const auto quita = qScopeGuard([] { delete qApp->findChild<QTranslator *>(); });
+        QCOMPARE(Ventana::tr("Conectar"), QString(ingles ? "Connect" : "Conectar"));
+        const auto t = [](const char *x) { return Ventana::tr(x); };
         Lado a, b;
         a.yo.m_nombre = deA;
         b.yo.m_nombre = deB;
@@ -1508,25 +1519,25 @@ private Q_SLOTS:
         vb.m_piezas.camara = [] { return std::make_unique<CamaraFalsa>(); };
         vb.m_piezas.microfono = [] { return std::make_unique<MicrofonoFalso>(); };
         for (auto *v : {&va, &vb}) {
-            v->m_camara->addItems({"Logitech C920", "Cámara integrada con un nombre bastante largo (04f2:b6d9)"});
-            v->m_camara->setCurrentIndex(con.isEmpty() ? 0 : 1);
+            v->m_camara->addItems({"Logitech C920", "Integrated camera with a rather long name (04f2:b6d9)"});
+            v->m_camara->setCurrentIndex(corto ? 0 : 1);
             v->m_cajaCamara->show();
             v->show();
         }
         QVERIFY(va.m_vacio->isVisible() && !va.m_cajaMios->isVisible());
         retratar(va, con + "6-vacio");
-        const auto ver = [&](Lado &en, const QByteArray &huella, const QString &nombre, quint16 puerto) { en.red.anotar(QJsonDocument(QJsonObject{{"puente", 1}, {"id", Red::idDe(huella)}, {"nombre", nombre}, {"sistema", "linux"}, {"puerto", puerto}}).toJson(), QHostAddress("127.0.0.1")); };
+        const auto ver = [&](Lado &en, const QByteArray &huella, const QString &nombre, quint16 puerto) { en.red.anotar(QJsonDocument(QJsonObject{{"pontella", 1}, {"id", Red::idDe(huella)}, {"nombre", nombre}, {"sistema", "linux"}, {"puerto", puerto}}).toJson(), QHostAddress("127.0.0.1")); };
         ver(a, b.yo.huella(), deB, b.red.puerto());
         QVERIFY(!va.m_vacio->isVisible() && va.m_cajaOtros->isVisible());
         // Los botones de cada fila dicen de quién son
         const auto pulsar = [](Ventana &v, const QString &t, const QString &voz = {}) { for (auto *q : v.findChildren<QPushButton *>()) if (q->isVisible() && q->text() == t && (voz.isEmpty() || q->accessibleName() == voz)) { q->click(); return true; } return false; };
         // La dirección a mano solo empareja, y si está mal lo dice sin moverse de ahí
         va.m_direccion->setText("esto no es");
-        QVERIFY(pulsar(va, "Emparejar", "Emparejar con esa dirección IP"));
+        QVERIFY(pulsar(va, t("Emparejar"), t("Emparejar con esa dirección IP")));
         QVERIFY(va.m_aviso->isVisible() && !a.red.enlace());
         retratar(va, con + "1b-inicio-aviso");
         va.m_direccion->clear();
-        QVERIFY(pulsar(va, "Emparejar", QString("Emparejar con «%1»").arg(Identidad::limpio(deB))));
+        QVERIFY(pulsar(va, t("Emparejar"), t("Emparejar con «%1»").arg(Identidad::limpio(deB))));
         QVERIFY(va.m_hojas->currentIndex() == Ventana::Mensaje && va.m_cara == Ventana::Cara::Llamando);
         QTRY_VERIFY(!a.codigo.isEmpty() && !b.codigo.isEmpty());
         QCOMPARE(va.m_codigo->text(), vb.m_codigo->text());
@@ -1535,21 +1546,21 @@ private Q_SLOTS:
         QVERIFY(vb.focusWidget() == vb.m_no);
         QCOMPARE(va.m_texto->textFormat(), Qt::PlainText);
         retratar(va, con + "3-emparejar");
-        QVERIFY(pulsar(va, "Sí, es el mismo"));
+        QVERIFY(pulsar(va, t("Sí, es el mismo")));
         QVERIFY(!va.m_si->isEnabled());
         retratar(va, con + "3b-esperando");
-        QVERIFY(pulsar(vb, "Sí, es el mismo"));
+        QVERIFY(pulsar(vb, t("Sí, es el mismo")));
         QTRY_VERIFY(a.emparejado && b.emparejado);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        ver(a, QByteArray(32, 'x'), con.isEmpty() ? "Portátil del estudio" : deA, 1234);
-        a.yo.guardar({QByteArray(32, 'y'), con.isEmpty() ? "Sobremesa de Marta" : deB, "windows", "127.0.0.1", 1});
+        ver(a, QByteArray(32, 'x'), corto ? ingles ? "Studio laptop" : "Portátil del estudio" : deA, 1234);
+        a.yo.guardar({QByteArray(32, 'y'), corto ? ingles ? "Marta's desktop" : "Sobremesa de Marta" : deB, "windows", "127.0.0.1", 1});
         retratar(va, con + "1-inicio");
         {
             const QString uno = a.yo.equipos()[0].nombre, dos = a.yo.equipos()[1].nombre, tres = a.red.vistos()[0].id == Red::idDe(QByteArray(32, 'x')) ? a.red.vistos()[0].nombre : a.red.vistos()[1].nombre;
-            const QStringList ip{"Dirección IP del otro equipo", "Emparejar con esa dirección IP"}, lista{"Olvidar «" + uno + "»", "Conectar con «" + uno + "»", "Olvidar «" + dos + "»", "Conectar con «" + dos + "»", "Emparejar con «" + tres + "»"};
-            QCOMPARE(tabulador(va), QStringList("Cámara que prestas") + ip + lista);
+            const QStringList ip{t("Dirección IP del otro equipo"), t("Emparejar con esa dirección IP")}, lista{t("Olvidar «%1»").arg(uno), t("Conectar con «%1»").arg(uno), t("Olvidar «%1»").arg(dos), t("Conectar con «%1»").arg(dos), t("Emparejar con «%1»").arg(tres)};
+            QCOMPARE(tabulador(va), QStringList(t("Cámara que prestas")) + ip + lista);
             va.resize(480, 480);
-            QTRY_COMPARE(tabulador(va), QStringList("Cámara que prestas") + lista + ip);
+            QTRY_COMPARE(tabulador(va), QStringList(t("Cámara que prestas")) + lista + ip);
             va.resize(680, 520);
             // La lista se rehace sola y el foco sigue en el mismo equipo
             for (auto *q : va.findChildren<QPushButton *>()) if (q->isVisible() && q->accessibleName() == lista[3]) q->setFocus();
@@ -1564,24 +1575,24 @@ private Q_SLOTS:
         QCOMPARE(colores().fondo.name(), QString("#111926"));
 #endif
         // Olvidar pregunta antes, y no deja el foco en el sí
-        QVERIFY(pulsar(va, "Olvidar", QString("Olvidar «%1»").arg(a.yo.equipos()[1].nombre)));
+        QVERIFY(pulsar(va, t("Olvidar"), t("Olvidar «%1»").arg(a.yo.equipos()[1].nombre)));
         QVERIFY(va.focusWidget() == va.m_no);
         QCOMPARE(a.yo.equipos().size(), 2);
         retratar(va, con + "8-olvidar");
-        QVERIFY(pulsar(va, "Olvidar"));
+        QVERIFY(pulsar(va, t("Olvidar")));
         QCOMPARE(a.yo.equipos().size(), 1);
         QCOMPARE(va.m_hojas->currentIndex(), int(Ventana::Inicio));
 
         // Dirección y modo: solo lo que se puede, y lo que se eligió la última vez
-        const auto conectar = [&] { return pulsar(va, "Conectar", QString("Conectar con «%1»").arg(a.yo.equipos()[0].nombre)); };
+        const auto conectar = [&] { return pulsar(va, t("Conectar"), t("Conectar con «%1»").arg(a.yo.equipos()[0].nombre)); };
         a.red.puede(true, false);
         QVERIFY(conectar());
         QVERIFY(va.m_dir[1]->isVisible() && va.m_dir[1]->isChecked() && !va.m_dir[0]->isVisible());
-        QVERIFY(pulsar(va, "← Volver"));
+        QVERIFY(pulsar(va, t("← Volver")));
         a.red.puede(true, true);
         QVERIFY(conectar());
         QVERIFY(va.m_dir[0]->isChecked() && va.m_modo[0]->isChecked() && va.m_modo[0]->isVisible() && !va.m_ultima->isVisible());
-        QCOMPARE(tabulador(va), (QStringList{"Volver", "Usar sus monitores", "Prestarle los míos", "Extender", "Replicar", "Replicar y extender", "Conectar ahora"}));
+        QCOMPARE(tabulador(va), (QStringList{t("Volver"), t("Usar sus monitores"), t("Prestarle los míos"), t("Extender"), t("Replicar"), t("Replicar y extender"), t("Conectar ahora")}));
         const char *const modos[] = {"extender", "replicar", "mixto"};
         for (const int d : {0, 1}) for (int m = 0; m < 3; ++m) {
             va.m_dir[d]->click();
@@ -1591,7 +1602,7 @@ private Q_SLOTS:
         }
         cuantos = 1;
         va.verMesa();
-        QVERIFY(va.m_explica->text().contains("Solo tienes un monitor"));
+        QVERIFY(va.m_explica->text().contains(ingles ? "You only have one monitor" : "Solo tienes un monitor"));
         retratar(va, con + "2-prestar-mixto-1");
         cuantos = 4;
         va.verMesa();
@@ -1599,7 +1610,7 @@ private Q_SLOTS:
         va.m_dir[0]->click();
         retratar(va, con + "2-usar-mixto-4");
         cuantos = 2;
-        QVERIFY(pulsar(va, "Conectar ahora"));
+        QVERIFY(pulsar(va, t("Conectar ahora")));
         QCOMPARE(va.m_cara, Ventana::Cara::Llamando);
         retratar(va, con + "7c-llamando");
         QTRY_VERIFY(b.peticion);
@@ -1608,7 +1619,7 @@ private Q_SLOTS:
         QVERIFY(vb.focusWidget() == vb.m_no);
         retratar(vb, con + "4-peticion");
         vb.m_siempre->setChecked(true);
-        QVERIFY(pulsar(vb, "Aceptar"));
+        QVERIFY(pulsar(vb, t("Aceptar")));
         QTRY_VERIFY(a.abierta && b.abierta);
         QVERIFY(b.yo.equipos()[0].automatico);
         // Lo elegido se recuerda, también después de conectar y de volver a abrir la aplicación
@@ -1631,7 +1642,7 @@ private Q_SLOTS:
         Q_EMIT camara->hacefalta(false);
         Q_EMIT sonido->micro(false);
         QTRY_VERIFY(!vb.m_enUso->isVisible() && !va.m_enUso->isVisible());
-        QVERIFY(pulsar(vb, "Desconectar"));
+        QVERIFY(pulsar(vb, t("Desconectar")));
         QTRY_VERIFY(!a.red.enlace());
         QTRY_COMPARE(va.m_hojas->currentIndex(), 0);
         QVERIFY(conectar());
@@ -1650,7 +1661,7 @@ private Q_SLOTS:
         va.cerrada(Enlace::Fin::Cortado);
         QCOMPARE(va.m_cara, Ventana::Cara::Fallo);
         retratar(va, con + "7b-error");
-        QVERIFY(pulsar(va, "Volver al inicio"));
+        QVERIFY(pulsar(va, t("Volver al inicio")));
         QCOMPARE(va.m_hojas->currentIndex(), int(Ventana::Inicio));
     }
 };

@@ -29,6 +29,7 @@ constexpr uint32_t Hz = 48000, Espera = Hz * 2 * 40 / 1000; // 40 ms
 
 class SonidoPw : public SonidoVirtual
 {
+    Q_DECLARE_TR_FUNCTIONS(SonidoPw)
 public:
     explicit SonidoPw(const QString &carpeta) : m_marca(carpeta + "/sonido-elegido") { pw_init(nullptr, nullptr); }
     ~SonidoPw() override
@@ -44,7 +45,7 @@ public:
     bool abrir(const QString &otro) override
     {
         spa_ringbuffer_init(&m_anillo);
-        m_hilo = pw_thread_loop_new("puente-sonido", nullptr);
+        m_hilo = pw_thread_loop_new("pontella-sonido", nullptr);
         m_ctx = pw_context_new(pw_thread_loop_get_loop(m_hilo), nullptr, 0);
         m_core = m_ctx ? pw_context_connect(m_ctx, nullptr, 0) : nullptr;
         if (!m_core) { qWarning("sonido: no se puede hablar con PipeWire"); return false; }
@@ -67,8 +68,8 @@ public:
             if (pw_stream_connect(s, dir, PW_ID_ANY, PW_STREAM_FLAG_MAP_BUFFERS, p, 1) < 0) qWarning("sonido: no se puede crear %s", nombre);
             return s;
         };
-        m_alt = crear("puente_altavoces", tr("Altavoces de %1").arg(otro), "Audio/Sink", "audio-speakers", &ea, &m_oyeAlt, PW_DIRECTION_INPUT, 2);
-        m_mic = crear("puente_micro", tr("Micrófono de %1").arg(otro), "Audio/Source", "audio-input-microphone", &em, &m_oyeMic, PW_DIRECTION_OUTPUT, 1);
+        m_alt = crear("pontella_altavoces", tr("Altavoces de %1").arg(otro), "Audio/Sink", "audio-speakers", &ea, &m_oyeAlt, PW_DIRECTION_INPUT, 2);
+        m_mic = crear("pontella_micro", tr("Micrófono de %1").arg(otro), "Audio/Source", "audio-input-microphone", &em, &m_oyeMic, PW_DIRECTION_OUTPUT, 1);
         // Sale unos 100 ms después que la imagen: se avisa y los reproductores atrasan el vídeo
         uint8_t m[256];
         spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
@@ -159,7 +160,7 @@ constexpr int An = 1280, Al = 720;
 // PipeWire solo mira qué es el dispositivo cuando aparece: se le anuncia otra vez para que ofrezca (o retire) la cámara
 void anunciar(const QString &ruta)
 {
-    if (const QString p = "/usr/lib/puente/puente-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; } // con el paquete, lo hace él
+    if (const QString p = "/usr/lib/pontella/pontella-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; } // con el paquete, lo hace él
     const auto decir = [f = "/sys/devices/virtual/video4linux/" + QFileInfo(ruta).fileName() + "/uevent"](const char *que) {
         QFile u(f);
         if (!u.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || u.write(que) < 0) qWarning("cámara: no se puede anunciar a PipeWire");
@@ -198,12 +199,12 @@ public:
     }
     bool abrir() override
     {
-        m_ruta = qEnvironmentVariable("PUENTE_CAMARA");
+        m_ruta = qEnvironmentVariable("PONTELLA_CAMARA");
         if (m_ruta.isEmpty()) for (const auto &v : QDir("/sys/devices/virtual/video4linux").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
             QFile f("/sys/devices/virtual/video4linux/" + v + "/name");
             if (!f.open(QIODevice::ReadOnly)) continue;
             const auto n = f.readAll();
-            if (n.contains("Puente") || n.contains("(PC)")) m_ruta = "/dev/" + v; // «(PC)»: la que creó el Puente anterior
+            if (n.contains("Pontella") || n.contains("(PC)")) m_ruta = "/dev/" + v; // «(PC)»: la que creó el Puente anterior
         }
         if (m_ruta.isEmpty()) { qWarning("cámara: falta la cámara virtual (v4l2loopback)"); return false; }
         m_fd = ::open(qPrintable(m_ruta), O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -302,7 +303,7 @@ Q_SIGNALS:
     Q_SCRIPTABLE void Cambia(const QString &json);
 
 private:
-    static constexpr const char *Nombres[] = {"org.puente.Puente", "org.tahoe.Puente"};
+    static constexpr const char *Nombres[] = {"io.github.paell0.Pontella", "org.tahoe.Puente"};
     QJsonObject local() const { return {{"zoom", m_zoom}, {"x", m_x}, {"y", m_y}, {"byn", m_byn}}; }
     void zona(const QJsonObject &o)
     {

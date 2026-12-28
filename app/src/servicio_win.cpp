@@ -1,5 +1,5 @@
 // Servicio de Windows (y programa que lo instala, junto con la cámara virtual) que crea y quita los monitores virtuales (hace falta ser administrador, y así solo se pide al instalar).
-// Puente le escribe «1920x1080 1080x1920» y los monitores existen mientras no cuelgue: si Puente se cierra o falla, desaparecen.
+// Pontella le escribe «1920x1080 1080x1920» y los monitores existen mientras no cuelgue: si Pontella se cierra o falla, desaparecen.
 // Los pone Virtual Display Driver (MIT), que lee los tamaños de un archivo solo al arrancar su dispositivo.
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -84,10 +84,10 @@ public:
         SW_DEVICE_CREATE_INFO c{};
         c.cbSize = sizeof c;
         c.pszInstanceId = L"Pantallas";
-        c.pszzHardwareIds = c.pszzCompatibleIds = PUENTE_CONTROLADOR L"\0";
-        c.pszDeviceDescription = L"Pantallas de Puente";
+        c.pszzHardwareIds = c.pszzCompatibleIds = PONTELLA_CONTROLADOR L"\0";
+        c.pszDeviceDescription = L"Pantallas de Pontella";
         c.CapabilityFlags = SWDeviceCapabilitiesRemovable | SWDeviceCapabilitiesSilentInstall | SWDeviceCapabilitiesDriverRequired;
-        HRESULT r = SwDeviceCreate(L"Puente", L"HTREE\\ROOT\\0", &c, 0, nullptr, &creado, this, &m_dev);
+        HRESULT r = SwDeviceCreate(L"Pontella", L"HTREE\\ROOT\\0", &c, 0, nullptr, &creado, this, &m_dev);
         if (FAILED(r)) return r;
         const HANDLE q[] = {m_listo, fin};
         return WaitForMultipleObjects(2, q, FALSE, 20000) == WAIT_OBJECT_0 ? m_como : HRESULT_FROM_WIN32(ERROR_TIMEOUT);
@@ -121,13 +121,13 @@ DWORD atender()
     // Solo quien tiene la sesión abierta en este equipo, nunca por la red
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, FALSE};
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)", SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr)) return GetLastError();
-    const HANDLE t = CreateNamedPipeW(PUENTE_TUBO, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 256, 256, 0, &sa);
+    const HANDLE t = CreateNamedPipeW(PONTELLA_TUBO, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 256, 256, 0, &sa);
     LocalFree(sa.lpSecurityDescriptor);
     if (t == INVALID_HANDLE_VALUE) return GetLastError();
     OVERLAPPED o{};
     o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     DWORD n = 0;
-    // Sin nadie durante un rato, se apaga: Puente lo vuelve a arrancar cuando haga falta
+    // Sin nadie durante un rato, se apaga: Pontella lo vuelve a arrancar cuando haga falta
     while (esperar(t, o, ConnectNamedPipe(t, &o), 60000, &n)) {
         char b[128]{};
         if (esperar(t, o, ReadFile(t, b, sizeof b - 1, nullptr, &o), 5000, &n)) {
@@ -158,7 +158,7 @@ DWORD WINAPI manda(DWORD c, DWORD, LPVOID, LPVOID)
 }
 void WINAPI servicio(DWORD, LPWSTR *)
 {
-    estado = RegisterServiceCtrlHandlerExW(PUENTE_SERVICIO, &manda, nullptr);
+    estado = RegisterServiceCtrlHandlerExW(PONTELLA_SERVICIO, &manda, nullptr);
     if (!estado) return;
     decir(SERVICE_RUNNING);
     decir(SERVICE_STOPPED, atender());
@@ -220,12 +220,12 @@ void parar(SC_HANDLE s)
     for (int i = 0; i < 100 && QueryServiceStatus(s, &e) && e.dwCurrentState != SERVICE_STOPPED; ++i) Sleep(100);
 }
 
-const wchar_t *Camara = L"SOFTWARE\\Classes\\CLSID\\" PUENTE_CAMARA;
+const wchar_t *Camara = L"SOFTWARE\\Classes\\CLSID\\" PONTELLA_CAMARA;
 
 int instalar()
 {
-    // La cámara virtual no necesita más que esto: Puente la crea al conectar (solo en Windows 11)
-    const auto dll = carpeta() + L"\\puente-camara.dll", en = std::wstring(Camara) + L"\\InprocServer32";
+    // La cámara virtual no necesita más que esto: Pontella la crea al conectar (solo en Windows 11)
+    const auto dll = carpeta() + L"\\pontella-camara.dll", en = std::wstring(Camara) + L"\\InprocServer32";
     if (RegSetKeyValueW(HKEY_LOCAL_MACHINE, en.c_str(), nullptr, REG_SZ, dll.c_str(), DWORD((dll.size() + 1) * sizeof(wchar_t))) || RegSetKeyValueW(HKEY_LOCAL_MACHINE, en.c_str(), L"ThreadingModel", REG_SZ, L"Both", 10)) fwprintf(stderr, L"La cámara virtual no se ha podido registrar.\n");
     const auto c = carpeta() + L"\\controlador\\";
     {
@@ -235,12 +235,12 @@ int instalar()
     }
     const SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE);
     if (!m) return falla(L"Los servicios");
-    const auto ruta = L"\"" + carpeta() + L"\\puente-pantallas.exe\"";
-    SC_HANDLE s = OpenServiceW(m, PUENTE_SERVICIO, SERVICE_ALL_ACCESS);
+    const auto ruta = L"\"" + carpeta() + L"\\pontella-pantallas.exe\"";
+    SC_HANDLE s = OpenServiceW(m, PONTELLA_SERVICIO, SERVICE_ALL_ACCESS);
     if (s) { parar(s); ChangeServiceConfigW(s, SERVICE_NO_CHANGE, SERVICE_DEMAND_START, SERVICE_NO_CHANGE, ruta.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr); }
-    else s = CreateServiceW(m, PUENTE_SERVICIO, L"Pantallas de Puente", SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL, ruta.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
+    else s = CreateServiceW(m, PONTELLA_SERVICIO, L"Pantallas de Pontella", SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL, ruta.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
     if (!s) return falla(L"El servicio");
-    wchar_t d[] = L"Crea los monitores virtuales de Puente mientras se usan los de otro equipo.";
+    wchar_t d[] = L"Crea los monitores virtuales de Pontella mientras se usan los de otro equipo.";
     SERVICE_DESCRIPTIONW t{d};
     ChangeServiceConfig2W(s, SERVICE_CONFIG_DESCRIPTION, &t);
     // Como cualquier otro, y además quien tiene la sesión abierta lo puede arrancar
@@ -256,7 +256,7 @@ int quitar()
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, Camara);
     const SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!m) return falla(L"Los servicios");
-    if (const SC_HANDLE s = OpenServiceW(m, PUENTE_SERVICIO, SERVICE_ALL_ACCESS)) {
+    if (const SC_HANDLE s = OpenServiceW(m, PONTELLA_SERVICIO, SERVICE_ALL_ACCESS)) {
         parar(s);
         DeleteService(s);
         CloseServiceHandle(s);
@@ -273,9 +273,9 @@ int wmain(int n, wchar_t **v)
     if (que == L"--instalar") return instalar();
     if (que == L"--quitar") return quitar();
     fin = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    wchar_t nombre[] = PUENTE_SERVICIO;
+    wchar_t nombre[] = PONTELLA_SERVICIO;
     const SERVICE_TABLE_ENTRYW t[] = {{nombre, &servicio}, {nullptr, nullptr}};
     if (StartServiceCtrlDispatcherW(t)) return 0;
-    fwprintf(stderr, L"Es el servicio de pantallas de Puente. Uso: puente-pantallas --instalar | --quitar\n");
+    fwprintf(stderr, L"Es el servicio de pantallas de Pontella. Uso: pontella-pantallas --instalar | --quitar\n");
     return 1;
 }

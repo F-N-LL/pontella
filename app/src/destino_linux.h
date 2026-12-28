@@ -7,7 +7,7 @@
 #include <QDBusReply>
 #include <QDBusUnixFileDescriptor>
 
-#ifdef PUENTE_KDE
+#ifdef PONTELLA_KDE
 bool hayKwin();
 std::unique_ptr<Destino> destinoKwin(const QString &carpeta);
 #endif
@@ -20,7 +20,7 @@ QString principalGnome(); // el nombre de su monitor principal
 inline QDBusUnixFileDescriptor noDormir()
 {
     QDBusInterface lg("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", QDBusConnection::systemBus());
-    const QDBusReply<QDBusUnixFileDescriptor> r = lg.call("Inhibit", "sleep:idle", "Puente", Destino::tr("Se están usando los monitores de otro equipo"), "block");
+    const QDBusReply<QDBusUnixFileDescriptor> r = lg.call("Inhibit", "sleep:idle", "Pontella", Destino::tr("Se están usando los monitores de otro equipo"), "block");
     return r.isValid() ? r.value() : QDBusUnixFileDescriptor();
 }
 
@@ -30,7 +30,7 @@ struct Despierto {
     uint n = 0;
     Despierto()
     {
-        const QDBusReply<uint> r = pantalla().call("Inhibit", "Puente", Destino::tr("Se están prestando los monitores"));
+        const QDBusReply<uint> r = pantalla().call("Inhibit", "Pontella", Destino::tr("Se están prestando los monitores"));
         if (r.isValid()) n = r.value();
     }
     ~Despierto() { if (n) pantalla().call(QDBus::NoBlock, "UnInhibit", n); }

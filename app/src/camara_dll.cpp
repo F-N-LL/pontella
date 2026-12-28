@@ -1,4 +1,4 @@
-// La cámara virtual de Windows 11: una fuente de Media Foundation que enseña lo que Puente deja en memoria compartida.
+// La cámara virtual de Windows 11: una fuente de Media Foundation que enseña lo que Pontella deja en memoria compartida.
 // La carga el servicio de cámaras de Windows (sesión 0, con pocos permisos), y solo da imágenes mientras un programa la usa.
 #include "camara_win.h"
 #include <initguid.h>
@@ -62,7 +62,7 @@ protected:
     ComPtr<IMFAttributes> m_a;
 };
 
-// Lo que Puente deja y lo que ve quien usa la cámara
+// Lo que Pontella deja y lo que ve quien usa la cámara
 class Memoria
 {
 public:

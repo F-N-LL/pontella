@@ -29,17 +29,17 @@ public:
     Flujo(bool sale, uint32_t canales, spa_audio_format f, const char *nombre, bool sinEco, std::function<void(void *, uint32_t)> tanda) : m_sale(sale), m_paso(canales * (f == SPA_AUDIO_FORMAT_F32_LE ? 4 : 2)), m_tanda(std::move(tanda))
     {
         pw_init(nullptr, nullptr);
-        m_hilo = pw_thread_loop_new("puente-aparato", nullptr);
+        m_hilo = pw_thread_loop_new("pontella-aparato", nullptr);
         m_ctx = pw_context_new(pw_thread_loop_get_loop(m_hilo), nullptr, 0);
         // Quita del micrófono lo que esté sonando por los altavoces por defecto
         if (m_ctx && sinEco) sinEco = pw_context_load_module(m_ctx, "libpipewire-module-echo-cancel",
-            "{ monitor.mode = true  audio.channels = 1  audio.position = [ MONO ]  capture.props = { node.name = \"puente_eco_micro\" }  source.props = { node.name = \"puente_sin_eco\"  node.description = \"Puente, sin eco\" } }", nullptr);
+            "{ monitor.mode = true  audio.channels = 1  audio.position = [ MONO ]  capture.props = { node.name = \"pontella_eco_micro\" }  source.props = { node.name = \"pontella_sin_eco\"  node.description = \"Pontella, sin eco\" } }", nullptr);
         m_core = m_ctx ? pw_context_connect(m_ctx, nullptr, 0) : nullptr;
         if (!m_core) { qWarning("sonido: no se puede hablar con PipeWire"); return; }
         if (!sale) qInfo("micrófono abierto, %s", sinEco ? "sin eco" : "con eco");
         auto *p = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, sale ? "Playback" : "Capture", PW_KEY_MEDIA_ROLE, "Communication", PW_KEY_NODE_NAME, nombre,
-            PW_KEY_APP_NAME, "Puente", PW_KEY_NODE_LATENCY, "480/48000", nullptr);
-        if (sinEco && !sale) pw_properties_set(p, "target.object", "puente_sin_eco");
+            PW_KEY_APP_NAME, "Pontella", PW_KEY_NODE_LATENCY, "480/48000", nullptr);
+        if (sinEco && !sale) pw_properties_set(p, "target.object", "pontella_sin_eco");
         m_s = pw_stream_new(m_core, nombre, p);
         static const pw_stream_events ev = [] { pw_stream_events e{}; e.version = PW_VERSION_STREAM_EVENTS; e.process = [](void *y) { static_cast<Flujo *>(y)->procesar(); }; return e; }();
         pw_stream_add_listener(m_s, &m_oye, &ev, this);
@@ -98,7 +98,7 @@ public:
     void poner(const QByteArray &pcm) override { m_colchon.meter(pcm); }
 private:
     Colchon m_colchon;
-    Flujo m_f{true, 2, SPA_AUDIO_FORMAT_F32_LE, "puente-suena", false, [this](void *d, uint32_t n) { m_colchon.sacar(static_cast<float *>(d), int(n)); }};
+    Flujo m_f{true, 2, SPA_AUDIO_FORMAT_F32_LE, "pontella-suena", false, [this](void *d, uint32_t n) { m_colchon.sacar(static_cast<float *>(d), int(n)); }};
 };
 
 class MicrofonoPw : public Microfono
@@ -109,7 +109,7 @@ public:
         if (si == bool(m_f)) return;
         if (!si) { m_f.reset(); return; }
         m_junto.clear();
-        m_f = std::make_unique<Flujo>(false, 1, SPA_AUDIO_FORMAT_S16_LE, "puente-escucha", true, [this](void *d, uint32_t n) {
+        m_f = std::make_unique<Flujo>(false, 1, SPA_AUDIO_FORMAT_S16_LE, "pontella-escucha", true, [this](void *d, uint32_t n) {
             m_junto.append(static_cast<char *>(d), n * 2);
             for (; m_junto.size() >= 1920; m_junto.remove(0, 1920)) QMetaObject::invokeMethod(this, [this, t = m_junto.left(1920)] { if (m_f) Q_EMIT trozo(t); }, Qt::QueuedConnection);
         });
@@ -141,8 +141,8 @@ QList<Una2> camaras()
         const bool vale = pide(f, VIDIOC_QUERYCAP, &c) == 0 && (c.device_caps & V4L2_CAP_VIDEO_CAPTURE) && (c.device_caps & V4L2_CAP_STREAMING) && pide(f, VIDIOC_ENUM_FMT, &d) == 0;
         ::close(f);
         const auto nombre = QString::fromUtf8(reinterpret_cast<char *>(c.card));
-        // La virtual de Puente no se presta: daría vueltas
-        if (vale && !(!qstrcmp(reinterpret_cast<char *>(c.driver), "v4l2 loopback") && (nombre == "Puente" || nombre.endsWith("(PC)")))) l << Una2{r, QString::fromUtf8(reinterpret_cast<char *>(c.bus_info)) + "/" + nombre, nombre};
+        // La virtual de Pontella no se presta: daría vueltas
+        if (vale && !(!qstrcmp(reinterpret_cast<char *>(c.driver), "v4l2 loopback") && (nombre == "Pontella" || nombre.endsWith("(PC)")))) l << Una2{r, QString::fromUtf8(reinterpret_cast<char *>(c.bus_info)) + "/" + nombre, nombre};
     }
     return l;
 }
