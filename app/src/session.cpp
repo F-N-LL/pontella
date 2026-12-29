@@ -169,14 +169,14 @@ void Session::showMonitors(const QList<Monitor> &remote)
     if (remote.isEmpty() || remote.size() > m_mons.size()) { m_link->close(Link::CloseReason::Protocol); return; }
     m_mons.resize(remote.size()); // any extra ones stay with this computer
     for (int i = 0; i < m_mons.size(); ++i) {
-        auto *p = new Display(i, m_mons[i], m_parts.hidden);
+        auto *p = new DisplayWindow(i, m_mons[i], m_parts.hidden);
         m_displays << p;
         if (m_parts.hidden) p->setShown(true);
-        connect(p, &Display::keyframeNeeded, this, [this, i] { if (m_video[i]) m_video[i]->send('r'); });
+        connect(p, &DisplayWindow::keyframeNeeded, this, [this, i] { if (m_video[i]) m_video[i]->send('r'); });
     }
     m_capture->setWindows(QList<QWindow *>(m_displays.begin(), m_displays.end()));
     // Until there is something to show, this computer stays with its owner
-    connect(m_displays[0], &Display::firstFrame, this, [this] {
+    connect(m_displays[0], &DisplayWindow::firstFrame, this, [this] {
         if (!m_capture->start(m_mons[0])) { fail(tr("The system won't allow the keyboard and mouse to be used.")); return; }
         m_capture->switchControl(true);
     });

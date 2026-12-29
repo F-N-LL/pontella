@@ -10,7 +10,7 @@
 #include <QSet>
 #include <QTimer>
 #include <functional>
-class Display;
+class DisplayWindow;
 
 class Session : public QObject
 {
@@ -57,7 +57,7 @@ public:
     static constexpr int LocalGraceMs = 3000;                         // how long until control returns to the peer
     bool cameraActive() const { return m_camOn; }
     bool micActive() const { return m_micOn; }
-    QList<Display *> displays() const { return m_displays; }
+    QList<DisplayWindow *> displays() const { return m_displays; }
 Q_SIGNALS:
     void changed();
     void failed(const QString &reason); // already asked to close the connection
@@ -91,7 +91,7 @@ private:
     QList<Monitor> m_mons;
     std::unique_ptr<Capture> m_capture;
     std::unique_ptr<Target> m_target;
-    QList<Display *> m_displays;
+    QList<DisplayWindow *> m_displays;
     QPointer<Channel> m_video[Monitor::Max], m_audioCh, m_camCh, m_clipCh, m_filesCh;
     std::unique_ptr<AudioOutput> m_speakers;
     std::unique_ptr<AudioInput> m_mic;

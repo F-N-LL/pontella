@@ -27,12 +27,12 @@ private:
     bool m_hw = false;
 };
 
-class Display : public QWindow
+class DisplayWindow : public QWindow
 {
     Q_OBJECT
 public:
-    Display(int n, const Monitor &m, bool hidden);
-    ~Display() override;
+    DisplayWindow(int n, const Monitor &m, bool hidden);
+    ~DisplayWindow() override;
     void pushFrame(bool keyframe, const QByteArray &h264);
     void setShown(bool on);
     QSize videoSize() const { return {m_vw, m_vh}; } // size of the incoming video; empty if nothing has arrived yet

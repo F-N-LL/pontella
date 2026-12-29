@@ -93,7 +93,7 @@ const AVFrame *Decoder::decode(const QByteArray &h264, bool *error)
     return out;
 }
 
-Display::Display(int n, const Monitor &m, bool hidden) : m_n(n), m_mon(m), m_hidden(hidden)
+DisplayWindow::DisplayWindow(int n, const Monitor &m, bool hidden) : m_n(n), m_mon(m), m_hidden(hidden)
 {
     setSurfaceType(QSurface::OpenGLSurface);
     QSurfaceFormat f;
@@ -123,19 +123,19 @@ Display::Display(int n, const Monitor &m, bool hidden) : m_n(n), m_mon(m), m_hid
 }
 
 // Qt requests fullscreen where it thinks the window is: without geometry, all would land on the first monitor
-void Display::moveToMonitor()
+void DisplayWindow::moveToMonitor()
 {
     for (auto *s : QGuiApplication::screens()) if (s->name() == m_mon.name) { setScreen(s); setGeometry(s->geometry()); }
 }
 
-void Display::exposeEvent(QExposeEvent *)
+void DisplayWindow::exposeEvent(QExposeEvent *)
 {
     const QMutexLocker lock(&m_mu);
     m_repaint = true;
     m_cond.wakeAll();
 }
 
-bool Display::nativeEvent(const QByteArray &type, void *message, qintptr *result)
+bool DisplayWindow::nativeEvent(const QByteArray &type, void *message, qintptr *result)
 {
 #ifdef Q_OS_WIN
     if (static_cast<MSG *>(message)->message == WM_SETCURSOR) { SetCursor(nullptr); *result = TRUE; return true; }
@@ -143,7 +143,7 @@ bool Display::nativeEvent(const QByteArray &type, void *message, qintptr *result
     return QWindow::nativeEvent(type, message, result);
 }
 
-Display::~Display()
+DisplayWindow::~DisplayWindow()
 {
     { const QMutexLocker lock(&m_mu); m_stop = true; }
     m_cond.wakeAll();
@@ -154,7 +154,7 @@ Display::~Display()
 }
 
 // On the window thread
-void Display::requestFrame()
+void DisplayWindow::requestFrame()
 {
 #ifdef Q_OS_LINUX
     const QMutexLocker lock(&m_mu); // and not m_painting: the render thread may be waiting for this window to service the compositor
@@ -164,7 +164,7 @@ void Display::requestFrame()
 #endif
 }
 
-void Display::pushFrame(bool keyframe, const QByteArray &h264)
+void DisplayWindow::pushFrame(bool keyframe, const QByteArray &h264)
 {
     const QMutexLocker lock(&m_mu);
     if (m_waiting && !keyframe) return;
@@ -175,7 +175,7 @@ void Display::pushFrame(bool keyframe, const QByteArray &h264)
     m_cond.wakeAll();
 }
 
-void Display::setShown(bool on)
+void DisplayWindow::setShown(bool on)
 {
     if (on) {
 #ifdef Q_OS_WIN
@@ -203,7 +203,7 @@ void Display::setShown(bool on)
     m_cond.wakeAll();
 }
 
-Display::Stats Display::stats()
+DisplayWindow::Stats DisplayWindow::stats()
 {
     const QMutexLocker lock(&m_mu);
     auto m = m_stats;
@@ -217,7 +217,7 @@ static const char *const VertexShader = "attribute vec2 p; varying vec2 t; unifo
 static const char *const FragmentShader = "varying vec2 t; uniform sampler2D ty, tu, tv; uniform bool nv12; uniform mat3 m; uniform vec3 o;"
                                           "void main() { vec3 c = vec3(texture2D(ty, t).r, nv12 ? texture2D(tu, t).rg : vec2(texture2D(tu, t).r, texture2D(tv, t).r)); gl_FragColor = vec4(m * (c - o), 1.0); }";
 
-void Display::run()
+void DisplayWindow::run()
 {
     m_gl->moveToThread(QThread::currentThread());
     auto dec = std::make_unique<Decoder>();
@@ -353,7 +353,7 @@ void Display::run()
                 paint();
                 if (m_hidden) { uchar b[4]; f->glReadPixels(m_mon.w / 2, m_mon.h / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b); center = qRgb(b[0], b[1], b[2]); }
 #ifdef Q_OS_LINUX
-                { const QMutexLocker lock(&m_mu); m_frameCb = requestWaylandFrame(this, [](void *y) { static_cast<Display *>(y)->requestFrame(); }, this); }
+                { const QMutexLocker lock(&m_mu); m_frameCb = requestWaylandFrame(this, [](void *y) { static_cast<DisplayWindow *>(y)->requestFrame(); }, this); }
 #endif
                 m_gl->swapBuffers(this);
             }
