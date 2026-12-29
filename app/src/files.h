@@ -29,9 +29,9 @@ public:
     ~FileTransfer() override;
     void setChannel(Channel *c, bool ready = false); // null on disconnect
     void setEnabled(bool on);        // otherwise neither sends nor receives
-    void offer(const QStringList &paths); // copied here
-    void clearOffer();               // something else was copied here
-    void sendPending();              // what is waiting
+    void offer(const QStringList &paths);
+    void clearOffer();
+    void sendPending();
     void cancelSend();
     void cancelReceive();
     void pasteAside();               // what arrived after something else was copied here
@@ -43,7 +43,7 @@ public:
     const Progress &receiving() const { return m_receiving; }
     Notice notice() const { return m_notice; }
     const Summary &noticeItem() const { return m_noticeItem; }
-    bool remoteError() const { return m_remoteError; } // the error came from the peer's disk
+    bool remoteError() const { return m_remoteError; }
     int skipped() const { return m_skipped; }
     bool wasSlow() const { return m_slow; } // the last arrival took a while: worth a system notification
 
@@ -54,13 +54,13 @@ public:
     std::function<int()> clipboardSeq = [] { return 0; }; // changes every time something is copied
 Q_SIGNALS:
     void changed();
-    void readyFiles(const QStringList &paths); // for the clipboard
+    void readyFiles(const QStringList &paths);
     void finished(); // there is a new notification
 private:
     void onMessage(char t, const QByteArray &d);
     void startSending();
-    void stopSending(bool notifyPeer); // outgoing
-    void stopReceiving();              // incoming
+    void stopSending(bool notifyPeer);
+    void stopReceiving();
     void notify(Notice n, const Summary &s, bool remote = false);
     void updateProgress(Progress &p, qint64 done);
     void sendPacket(char t, quint32 id, const QByteArray &d = {}) const;
@@ -72,7 +72,7 @@ private:
     DiskWorker *m_disk;
     std::shared_ptr<Listing> m_listing;         // last copied, while not yet sent
     std::shared_ptr<Listing> m_nextListing;     // copied while something else that was requested is being sent
-    std::shared_ptr<std::atomic<bool>> m_cancelScan; // walk in progress
+    std::shared_ptr<std::atomic<bool>> m_cancelScan;
     Progress m_sending, m_receiving;
     QElapsedTimer m_sendClock, m_recvClock;
     QTimer m_refresh;
@@ -110,13 +110,11 @@ private:
     bool openEntry(const QByteArray &header);
     bool closeEntry();
     const QString m_base;
-    // Outgoing
     std::shared_ptr<FileTransfer::Listing> m_listing;
     quint32 m_sendId = 0;
     qsizetype m_index = 0;
     QFile m_inFile;
     qint64 m_remaining = 0;
-    // Incoming
     quint32 m_recvId = 0;
     QString m_destDir;
     QHash<QString, QString> m_dirs; // its name on the peer, and its path here

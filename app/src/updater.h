@@ -16,13 +16,13 @@ class Updater : public QObject
 public:
     enum class State { Idle, Available, Downloading, Installing };
     enum class Error { None, Network, Signature, Install };
-    static constexpr int RestartExitCode = 85; // exit code so main relaunches the app
+    static constexpr int RestartExitCode = 85;
     static constexpr qint64 MaxBytes = 500 << 20;
     explicit Updater(const QString &system = installedPackage(), QObject *parent = nullptr);
     static QString installedPackage(); // package kind: windows, ubuntu24.04, ubuntu26.04, arch; empty if not installed from a package
     bool available() const { return !m_system.isEmpty(); }
     void setEnabled(bool on); // now and daily
-    void install();           // downloads the available one, verifies and installs it
+    void install();           // downloads, verifies and installs
     void cancel();            // the download
     State state() const { return m_state; }
     Error error() const { return m_error; }
@@ -48,7 +48,7 @@ private:
     QPointer<QNetworkReply> m_reply;
     QFile m_file;
     QCryptographicHash m_hash{QCryptographicHash::Sha256};
-    QTimer m_daily, m_retry; // daily, and retry sooner if it failed
+    QTimer m_daily, m_retry;
     int m_failures = 0;
     State m_state = State::Idle;
     Error m_error = Error::None;

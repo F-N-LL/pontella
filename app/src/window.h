@@ -35,7 +35,7 @@ private:
     void buildMessage();
     void buildConnected();
     void applyTheme(bool dark);
-    void updateTabOrder(); // Tab order on the home screen
+    void updateTabOrder();
     void rebuildLists();
     void showHome(const QString &banner = {}, bool isError = false);
     void showWaiting(const QString &title, const QString &text, const QString &system = {});
@@ -43,10 +43,10 @@ private:
     void promptRequest();
     void onOpened();
     void refreshConnected();
-    void refreshUpdate(); // new version, if any
+    void refreshUpdate();
     void refreshFiles();
     void notifyFiles();
-    QString fileStatusText() const; // with files
+    QString fileStatusText() const;
     void onClosed(Link::CloseReason r);
     void openSetup(const QByteArray &fingerprint); // direction and mode
     void refreshDesk();
@@ -57,7 +57,6 @@ private:
     static QString reasonText(Link::CloseReason r, const QString &name);
     QString peerName() const;
     QString peerSystem() const;
-    // A message page: peer, title, text, optional code and two buttons
     void showMessage(Kind kind, const QString &title, const QString &text, const QString &yes, const QString &no, const QString &system = {}, const QString &code = {});
 
     struct Card { QWidget *box; QLabel *label, *name, *detail; };
@@ -70,7 +69,6 @@ private:
     QString m_dialingName, m_errorText;
     Session::Parts m_parts;
     std::unique_ptr<Session> m_session;
-    // Home
     QWidget *m_banner, *m_camBox, *m_pairedBox, *m_nearbyBox, *m_empty;
     QLabel *m_bannerText, *m_pairedCount, *m_nearbyCount;
     QVBoxLayout *m_pairedList, *m_nearbyList;
@@ -79,13 +77,11 @@ private:
     QPushButton *m_pairBtn;
     Updater *m_updater;
     QCheckBox *m_autoCheck = nullptr;
-    // Direction and mode
     QByteArray m_selected;
     QLabel *m_setupPeer, *m_lastUsed, *m_explain;
     QRadioButton *m_dirRadio[2], *m_modeRadio[3];
     Desk *m_desk;
     QPushButton *m_connectBtn;
-    // Message
     Kind m_kind = Kind::Calling;
     Card m_statusCard, m_selfCard, m_peerCard, m_selfBottomCard;
     QWidget *m_whoBox, *m_codeBox;
@@ -96,7 +92,6 @@ private:
     QCheckBox *m_rememberCheck;
     QPushButton *m_yesBtn, *m_noBtn;
     std::function<void()> m_onYes;
-    // Connected
     QWidget *m_inUseBox, *m_camRow, *m_micRow, *m_layoutBox, *m_shortcutBox, *m_keysBox, *m_controlBox;
     Card m_modeCard, m_displaysCard;
     QLabel *m_connectedPeer, *m_stateLabel, *m_camText, *m_micText, *m_camWhich, *m_summaryLabel, *m_controlLabel, *m_switchHint, *m_controlTitle, *m_controlNote;

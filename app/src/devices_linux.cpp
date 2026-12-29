@@ -162,8 +162,8 @@ constexpr int OutW = 1280, OutH = 720;
 // PipeWire only inspects the device when it appears: re-announce it so it offers (or hides) the camera
 void announceCamera(const QString &path)
 {
-    // Installed system helper path kept for compatibility
-    if (const QString p = "/usr/lib/pontella/pontella-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; } // with the package, the helper does it
+    // Installed helper path kept for compatibility; when packaged, it does the re-announce
+    if (const QString p = "/usr/lib/pontella/pontella-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; }
     const auto tell = [f = "/sys/devices/virtual/video4linux/" + QFileInfo(path).fileName() + "/uevent"](const char *what) {
         QFile u(f);
         if (!u.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || u.write(what) < 0) qWarning("camera: cannot announce to PipeWire");
@@ -270,7 +270,6 @@ public:
         const AVFrame *f = m_dec->decode(h264, &error);
         if (!f || f->format == AV_PIX_FMT_NV12) return;
         m_filler.stop();
-        // Zoom: use only a slice of the frame
         const int fw = int(f->width / m_zoom) & ~1, fh = int(f->height / m_zoom) & ~1;
         const int ox = int((f->width - fw) * m_x) & ~1, oy = int((f->height - fh) * m_y) & ~1;
         const uint8_t *in[4] = {f->data[0] + oy * f->linesize[0] + ox, f->data[1] + oy / 2 * f->linesize[1] + ox / 2, f->data[2] + oy / 2 * f->linesize[2] + ox / 2};
@@ -329,7 +328,6 @@ private:
         for (qsizetype i = 0; i < m_yuyv.size(); i += 2) { m_yuyv[i] = 16; m_yuyv[i + 1] = char(128); }
     }
     void writeBlack() { fillBlack(); if (m_fd >= 0) (void)!::write(m_fd, m_yuyv.constData(), size_t(m_yuyv.size())); }
-    // Does any program besides this one have it open?
     void pollUsers()
     {
         bool used = false;

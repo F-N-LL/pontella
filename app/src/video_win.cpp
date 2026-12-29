@@ -99,10 +99,10 @@ void WinVideo::run()
     std::unique_ptr<Encoder> enc;
     std::unique_ptr<Duplicator> dup;
     CursorShape cursor;
-    bool hasFrame = false, dirty = false; // have a frame; have unsent changes
+    bool hasFrame = false, dirty = false;
     int emptyCount = 0;
     std::vector<uint8_t> savedRows, upright;
-    QSize encSize; // enc's
+    QSize encSize;
     while (!m_stop) {
         if (!m_active) { dup.reset(); hasFrame = false; Sleep(20); continue; }
         if (!dup) {

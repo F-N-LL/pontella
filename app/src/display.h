@@ -35,12 +35,12 @@ public:
     ~DisplayWindow() override;
     void pushFrame(bool keyframe, const QByteArray &h264);
     void setShown(bool on);
-    QSize videoSize() const { return {m_vw, m_vh}; } // size of the incoming video; empty if nothing has arrived yet
+    QSize videoSize() const { return {m_vw, m_vh}; } // empty until first frame
     struct Stats { int frames = 0; double ms = 0; bool hw = false; QRgb center = 0; QSize size; };
     Stats stats(); // since last time
 Q_SIGNALS:
-    void firstFrame();     // there is something to show
-    void keyframeNeeded(); // incoming stream isn't understood: need a keyframe
+    void firstFrame();
+    void keyframeNeeded();
 protected:
     void exposeEvent(QExposeEvent *) override;
     bool nativeEvent(const QByteArray &type, void *message, qintptr *result) override;

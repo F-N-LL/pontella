@@ -14,7 +14,7 @@ std::unique_ptr<Target> createKwinTarget(const QString &dir);
 bool hasGnome();
 std::unique_ptr<Target> createGnomeTarget(const QString &dir);
 std::unique_ptr<ClipboardBackend> createGnomeClipboard(); // for the lending side; null if unavailable
-QString gnomePrimaryMonitor(); // name of its primary monitor
+QString gnomePrimaryMonitor();
 
 // While the returned object is held, the computer won't suspend
 inline QDBusUnixFileDescriptor inhibitSleep()

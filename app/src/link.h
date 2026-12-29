@@ -23,8 +23,8 @@ public:
     Link(Identity *self, const QString &address, quint16 port, const QByteArray &expected, Role role, Mode mode, quint16 localPort, QObject *parent);
 
     void start();
-    void confirmCode();          // user confirms both computers show the same code
-    void reply(bool accept);     // to a session request
+    void confirmCode();
+    void reply(bool accept);
     void skipPrompt() { m_skipPrompt = true; } // returning after a drop
     void close(CloseReason r = CloseReason::User);
     void sendSession(char t, const QByteArray &d) { if (m_phase == Phase::Open) send(t, d); } // lowercase: session messages
@@ -32,7 +32,7 @@ public:
     Phase phase() const { return m_phase; }
     bool incoming() const { return m_incoming; }
     bool isSession() const { return m_session; }
-    bool confirmed() const { return m_localOk; } // local user already approved the code
+    bool confirmed() const { return m_localOk; }
     bool wasEverOpen() const { return m_heard.isValid(); }
     Role role() const { return m_role; }
     Mode mode() const { return m_mode; } // chosen by the caller

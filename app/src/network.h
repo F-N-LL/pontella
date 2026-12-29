@@ -28,7 +28,7 @@ public:
     static constexpr quint16 Port = 47810;
     explicit Network(Identity *self, QObject *parent = nullptr);
     ~Network() override;
-    bool listen(quint16 port = Port, bool loopbackOnly = false); // loopbackOnly: tests, loopback only
+    bool listen(quint16 port = Port, bool loopbackOnly = false);
     quint16 port() const { return m_server.serverPort(); }
     void announce(bool on);
     QList<Discovered> discovered() const { return m_discovered.values(); }

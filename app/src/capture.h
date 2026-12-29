@@ -19,7 +19,7 @@ public:
     static QList<Monitor> monitors();
     virtual bool start(const Monitor &primary) = 0;
     virtual void stop() = 0;
-    virtual void switchControl(bool remote) = 0; // to the other peer, or back
+    virtual void switchControl(bool remote) = 0;
     virtual void hideCursor() {}
     virtual void setWindows(const QList<QWindow *> &) {}     // the windows covering the monitors
     virtual ClipboardBackend *clipboardBackend() { return nullptr; } // if the clipboard runs on its own; valid until stop()

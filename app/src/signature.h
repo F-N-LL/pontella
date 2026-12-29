@@ -13,7 +13,7 @@
 #define PONTELLA_PUBLIC_KEY "41327cec2c6df360b0f4a56c3144cdd46c02dfd86cfee9f5139f089cb6a4c0d7"
 #endif
 #endif
-enum { PontellaSigBytes = 64, PontellaHashHex = 64 }; /* bytes; hex digits */
+enum { PontellaSigBytes = 64, PontellaHashHex = 64 };
 
 /* Exactly n lowercase hex bytes */
 static inline int pontella_hex(const char *s, unsigned char *d, size_t n)

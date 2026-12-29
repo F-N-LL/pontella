@@ -245,7 +245,7 @@ void Link::open()
     m_peer.autoAccept = known->autoAccept;
     m_peer.mode = known->mode; // and keep the last choice so it isn't lost
     m_peer.role = known->role;
-    m_self->save(m_peer); // remember the name and last address
+    m_self->save(m_peer);
     if (m_incoming) send('R');
     m_phase = Phase::Open;
     m_timeout.stop();

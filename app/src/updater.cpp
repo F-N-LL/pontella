@@ -124,7 +124,7 @@ void Updater::install()
     connect(m_reply, &QNetworkReply::readyRead, this, take);
     connect(m_reply, &QNetworkReply::finished, this, [this, q = m_reply.data(), take] {
         q->deleteLater();
-        if (q != m_reply) return; // stopped
+        if (q != m_reply) return;
         if (q->error() == QNetworkReply::NoError) take();
         m_reply = nullptr;
         m_file.close();

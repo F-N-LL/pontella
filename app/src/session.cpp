@@ -105,7 +105,6 @@ void Session::updateRules()
     Q_EMIT changed();
 }
 
-// --- lending side
 void Session::startLending()
 {
     if (!m_link) return;
@@ -185,7 +184,6 @@ void Session::showMonitors(const QList<Monitor> &remote)
     Q_EMIT changed();
 }
 
-// --- using side
 void Session::startUsing(const QList<Monitor> &l)
 {
     if (l.isEmpty() || !m_mons.isEmpty()) { m_link->close(Link::CloseReason::Protocol); return; }

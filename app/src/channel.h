@@ -12,7 +12,6 @@ class Channel : public QObject
 public:
     // Incoming: already verified by Network
     Channel(QSslSocket *s, const QString &type, int n, QObject *parent);
-    // Outgoing
     Channel(Identity *self, const QString &address, quint16 port, const QByteArray &expected, const QString &type, int n, QObject *parent);
     ~Channel() override;
     QString type() const { return m_type; }

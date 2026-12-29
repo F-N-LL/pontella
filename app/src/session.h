@@ -29,15 +29,15 @@ public:
         std::function<std::unique_ptr<VirtualCamera>()> virtualCamera;
         std::function<std::unique_ptr<LocalInput>()> localInput; // on the using side
         bool clipboard = false;
-        QString receiveDir = FileTransfer::defaultDir(); // where incoming files are placed
-        std::function<void(const QString &title, const QString &text)> notify; // a system notification
+        QString receiveDir = FileTransfer::defaultDir();
+        std::function<void(const QString &title, const QString &text)> notify;
         bool fastWifi = false; // disable Wi-Fi power saving while active
         bool hidden = false;   // keep windows off-screen
     };
     Session(Network *net, const Parts &p, QObject *parent = nullptr);
     ~Session() override;
     Role role() const { return m_role; }
-    QByteArray peerFingerprint() const { return m_peerFp; } // peer's fingerprint
+    QByteArray peerFingerprint() const { return m_peerFp; }
     int monitorCount() const { return int(m_role == Role::Lend ? m_displays.size() : m_mons.size()); }
     Mode mode() const { return m_mode; }
     bool remoteControl() const { return m_remote; } // lender's keyboard and mouse are routed to the peer
@@ -46,9 +46,9 @@ public:
     void allowInput(bool mouse, bool keyboard);
     bool allowMouse() const { return m_allowMouse; }
     bool allowKeyboard() const { return m_allowKeyboard; }
-    bool peerAllowsMouse() const { return m_peerAllows & 1; } // what the peer allows
+    bool peerAllowsMouse() const { return m_peerAllows & 1; }
     bool peerAllowsKeyboard() const { return m_peerAllows & 2; }
-    void setShareClipboard(bool on); // clipboard, in both directions
+    void setShareClipboard(bool on); // in both directions
     bool shareClipboard() const { return m_shareClip; }
     bool peerSharesClipboard() const { return m_peerShareClip; }
     FileTransfer *fileTransfer() const { return m_files.get(); } // null if no clipboard
@@ -67,7 +67,7 @@ private:
     void onMouseMoved(int x, int y);
     void startUsing(const QList<Monitor> &l);
     void onData(char t, const QByteArray &d);
-    bool isAllowed(char t, quint16 c = 0, bool pressed = true); // is this allowed through?
+    bool isAllowed(char t, quint16 c = 0, bool pressed = true);
     bool mouseAllowed() const { return m_allowMouse && !localInputActive(); }
     bool keyboardAllowed() const { return m_allowKeyboard && !localInputActive(); }
     void updateRules(); // changed: release anything held and notify the peer
@@ -103,7 +103,7 @@ private:
     std::shared_ptr<void> m_awake; // on Linux, keeps the screen awake while alive
     std::unique_ptr<LocalInput> m_localInput;
     QTimer m_localTimer;
-    QSet<quint16> m_heldKeys, m_heldButtons; // what is held down on the other side
+    QSet<quint16> m_heldKeys, m_heldButtons;
     bool m_allowMouse = true, m_allowKeyboard = true, m_shareClip = true, m_peerShareClip = true;
     int m_peerAllows = 3;
     bool m_paused[Monitor::Max] = {};

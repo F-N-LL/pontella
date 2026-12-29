@@ -80,7 +80,7 @@ else()
     message(STATUS "KDE support: yes (KPipeWire: ${KPipeWire_FOUND})")
   endif()
 endif()
-# Where new versions are downloaded from. The host doesn't matter: only packages signed with the key in src/signature.h are accepted
+# Host doesn't matter: only packages signed with src/signature.h are accepted
 set(PONTELLA_RELEASES_URL "https://github.com/paell0/pontella/releases" CACHE STRING "Where to check for new versions")
 qt_add_resources(base i18n PREFIX / FILES i18n/pontella_es.qm)
 target_include_directories(base PUBLIC src)
@@ -92,12 +92,12 @@ if(WIN32)
   target_sources(pontella PRIVATE pontella.rc)
   set_source_files_properties(pontella.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pontella.ico) # otherwise changing the icon doesn't trigger a rebuild
   # The service that creates virtual monitors. No Qt or custom DLLs: runs as administrator
-  # Installed binary name kept for compatibility with existing installations
+  # Binary name kept for compatibility with existing installations
   add_executable(pontella-pantallas src/service_win.cpp)
   set_target_properties(pontella-pantallas PROPERTIES AUTOMOC OFF MSVC_RUNTIME_LIBRARY MultiThreaded)
   target_link_libraries(pontella-pantallas PRIVATE swdevice advapi32 crypt32)
   # The virtual camera, loaded by the Windows 11 camera service
-  # Installed DLL name kept for compatibility with existing installations
+  # DLL name kept for compatibility with existing installations
   add_library(pontella-camara MODULE src/camera_dll.cpp src/camera_dll.def)
   set_target_properties(pontella-camara PROPERTIES AUTOMOC OFF MSVC_RUNTIME_LIBRARY MultiThreaded)
   target_link_libraries(pontella-camara PRIVATE advapi32 mfplat mfuuid mfsensorgroup ole32 strmiids runtimeobject)

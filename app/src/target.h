@@ -11,9 +11,9 @@ class Target : public QObject
     Q_OBJECT
 public:
     using QObject::QObject;
-    static bool available();                    // can this computer do it?
+    static bool available();
     static std::unique_ptr<Target> create(const QString &dir);
-    virtual bool hasPermission() = 0;           // the desktop allows it
+    virtual bool hasPermission() = 0;
     // Named ones already exist and are mirrored: they go first. The rest are created
     virtual bool open(const QList<Monitor> &l, QString *error) = 0;
     virtual void close() = 0;

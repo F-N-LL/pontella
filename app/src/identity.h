@@ -18,7 +18,7 @@ struct Peer {
     quint16 port = 0;
     // Can connect without asking, depending on this computer's role: lending monitors is not giving away control
     std::array<bool, 2> autoAccept = {};
-    Mode mode = Mode::Extend; // last choice made when calling it
+    Mode mode = Mode::Extend; // last chosen when calling
     QString role = {}; // and what this computer did: prestar, usar; empty if not chosen yet
 };
 
@@ -34,7 +34,7 @@ public:
     QString dir() const { return m_dir; }
     QString camera() const { return m_camera; } // chosen camera to lend; empty means the first
     void selectCamera(const QString &id) { m_camera = id; saveSettings(); }
-    bool checkUpdates() const { return m_checkUpdates; } // check for new versions
+    bool checkUpdates() const { return m_checkUpdates; }
     void setCheckUpdates(bool on) { m_checkUpdates = on; saveSettings(); }
     QString name() const { return m_name; }
     bool autoAccept(const QByteArray &fingerprint, Role r) const { const auto *p = peer(fingerprint); return p && p->autoAccept[int(r)]; }

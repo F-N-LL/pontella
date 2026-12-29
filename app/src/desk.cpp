@@ -96,7 +96,6 @@ void Icon::paintEvent(QPaintEvent *)
     }
 }
 
-// --- the desk
 void Desk::setSlots(bool preview, Role role, const QList<Slot> &top, const QList<Slot> &bottom)
 {
     m_preview = preview;
@@ -204,7 +203,6 @@ void Desk::paintEvent(QPaintEvent *)
     const QRectF topRect((w - topW) / 2, 4, topW, 70), botRect(1, 120, w - 2, 114);
     box(topRect, m_topLabel, false);
     drawRow(p, {topRect.x() + 10, topRect.y() + 29, topRect.width() - 20, 32}, m_top, 104);
-    // The link
     const qreal x = w / 2;
     p.setPen(QPen(c.accent, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);

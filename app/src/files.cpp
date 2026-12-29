@@ -10,7 +10,6 @@
 #include <QThreadPool>
 #include <QtEndian>
 
-// Why the receiver rejects it
 enum RejectReason : char { ByUser = 1, NoSpace, DiskError, Disabled };
 
 // Cache folder path kept for compatibility with existing installations
@@ -390,7 +389,7 @@ void FileTransfer::startSending()
     Q_EMIT changed();
 }
 
-// Outgoing: copied items remain available in case they are sent again
+// Keep copied items available in case they are sent again
 void FileTransfer::stopSending(bool notifyPeer)
 {
     if (!m_sending.active) return;

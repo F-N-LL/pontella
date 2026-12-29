@@ -65,7 +65,6 @@ private:
     std::thread m_thread;
 };
 
-// Where the echo canceller writes its output
 class EchoBuffer : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IMediaBuffer>
 {
 public:
@@ -164,7 +163,7 @@ public:
         m_stop = false;
         m_thread = std::thread([this] {
             QByteArray pending;
-            bool manual = false, canAec = true; // cancel echo here
+            bool manual = false, canAec = true;
             const auto emitPcm = [&](const char *b, int n) {
                 pending.append(b, n);
                 for (; pending.size() >= 1920; pending.remove(0, 1920)) QMetaObject::invokeMethod(this, [this, t = pending.left(1920)] { if (m_thread.joinable()) Q_EMIT chunk(t); }, Qt::QueuedConnection);

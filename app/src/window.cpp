@@ -142,7 +142,6 @@ private:
     bool m_dot;
 };
 
-// A keycap, for displaying a shortcut
 class Keycap : public QLabel
 {
 public:
@@ -504,12 +503,10 @@ void Window::resizeEvent(QResizeEvent *e)
     updateTabOrder();
 }
 
-// --- the pages
 void Window::buildHome()
 {
     auto *h = new Sheet(226, false);
     m_sheets << h;
-    // This computer
     auto *selfCard = new CardBox;
     auto *vy = boxLayout(selfCard, QBoxLayout::TopToBottom, 4, {12, 11, 12, 11});
     vy->addWidget(new Label(tr("This computer"), 13, true, &Colors::muted));
@@ -517,7 +514,6 @@ void Window::buildHome()
     auto *badge = new Badge(localSystem(), &Colors::accentText, &Colors::accentSoft, false, &Colors::accentBorder);
     vy->addWidget(badge);
     h->topLayout->addWidget(selfCard);
-    // Camera
     auto *vc = boxLayout(m_camBox = new QWidget, QBoxLayout::TopToBottom, 6);
     vc->addWidget(new Label(tr("Camera you lend"), 13, true, &Colors::muted));
     vc->addWidget(m_camCombo = new ComboBox, 1);
@@ -527,12 +523,10 @@ void Window::buildHome()
     m_camBox->setVisible(m_camCombo->count() > 1);
     connect(m_camCombo, &QComboBox::activated, this, [this] { m_self->selectCamera(m_camCombo->currentData().toString()); });
     h->topLayout->addWidget(m_camBox);
-    // Lists
     auto *vb = boxLayout(m_banner = new CardBox, QBoxLayout::LeftToRight, 10, {12, 10, 12, 10});
     vb->addWidget(m_bannerText = new Label({}, 13, false));
     m_banner->hide();
     h->bodyLayout->addWidget(m_banner);
-    // New version
     if (m_updater && m_updater->available()) {
         auto *t = new CardBox(&Colors::accentSoft, &Colors::accentBorder);
         boxLayout(t, QBoxLayout::TopToBottom, 0, {12, 12, 12, 12})->addWidget(buildStatusRow(m_updateRow, new Button({}, Button::Primary)));
@@ -558,7 +552,6 @@ void Window::buildHome()
     };
     addSection(m_pairedBox, tr("My computers"), m_pairedCount, m_pairedList);
     addSection(m_nearbyBox, tr("On this network"), m_nearbyCount, m_nearbyList);
-    // None yet
     auto *ve = boxLayout(m_empty = new QWidget, QBoxLayout::TopToBottom, 12, {10, 10, 10, 10});
     ve->addStretch();
     ve->addWidget(new Icon(Icon::Empty, {84, 44}), 0, Qt::AlignCenter);
@@ -566,7 +559,6 @@ void Window::buildHome()
     ve->addStretch();
     h->bodyLayout->addWidget(m_empty, 1);
     h->bodyLayout->addStretch();
-    // Manual address
     auto *sep = new CardBox(&Colors::border, &Colors::border);
     sep->setFixedHeight(1);
     h->bottomLayout->addWidget(sep);
@@ -676,7 +668,6 @@ void Window::buildMessage()
     h->topLayout->addWidget(m_arrowIcon = new Icon(Icon::Arrow, {20, 20}), 0, Qt::AlignCenter);
     h->topLayout->addWidget(m_peerCard.box, 1);
     h->bottomLayout->addWidget(m_selfBottomCard.box);
-    // Just the other computer, large
     auto *vq = boxLayout(m_whoBox = new QWidget, QBoxLayout::TopToBottom, 14);
     vq->addWidget(new Icon(Icon::Computer, {60, 60}), 0, Qt::AlignCenter);
     vq->addWidget(m_whoName = new Label({}, 16, true), 1);
@@ -809,7 +800,6 @@ void Window::buildConnected()
     connect(m_disconnectBtn, &QPushButton::clicked, this, [this] { if (m_net->link()) m_net->closeLink(); else showHome(); });
 }
 
-// --- home
 void Window::updateTabOrder()
 {
     // Visual order: in two-pane mode, left pane first; in one column, manual address goes last
@@ -963,7 +953,6 @@ void Window::showHome(const QString &banner, bool isError)
     m_addrEdit->setFocus();
 }
 
-// --- messages
 void Window::showMessage(Kind kind, const QString &title, const QString &text, const QString &yes, const QString &no, const QString &system, const QString &code)
 {
     m_onYes = nullptr;
@@ -1057,7 +1046,6 @@ void Window::promptRequest()
     activateWindow();
 }
 
-// --- direction and mode
 Role Window::chosenRole() const { return m_dirRadio[1]->isChecked() ? Role::Lend : Role::Use; }
 Mode Window::chosenMode() const { return m_modeRadio[1]->isChecked() ? Mode::Mirror : m_modeRadio[2]->isChecked() ? Mode::Mixed : Mode::Extend; }
 
@@ -1114,7 +1102,6 @@ void Window::dialPeer(const QByteArray &fingerprint, Role role, Mode mode)
     m_net->connectTo(fingerprint, role, mode);
 }
 
-// --- the session
 void Window::onOpened()
 {
     m_dropClock.invalidate();
@@ -1138,7 +1125,6 @@ void Window::onOpened()
     refreshFiles();
 }
 
-// --- copied files
 static QString itemsLabel(const FileTransfer::Summary &q) { return q.count < 1 ? Window::tr("what you copied") : q.count == 1 ? quote(q.name) : q.count == 2 ? Window::tr("%1 and 1 more").arg(quote(q.name)) : Window::tr("%1 and %2 more").arg(quote(q.name)).arg(q.count - 1); }
 static QString formatSize(qint64 b) { return QLocale().formattedDataSize(b, b < 10 << 20 ? 1 : 0, QLocale::DataSizeTraditionalFormat); }
 
@@ -1216,7 +1202,6 @@ void Window::refreshConnected()
     const int mirrors = mode == Mode::Extend ? 0 : mode == Mode::Mirror ? n : qMin(1, n), extras = n - mirrors;
     const QString r = mirrors == 1 ? tr("1 mirror") : tr("%1 mirrors").arg(mirrors), x = extras == 1 ? tr("1 extra") : tr("%1 extras").arg(extras);
     m_displaysCard.detail->setText(!n ? QString() : mirrors && extras ? r + " + " + x : mirrors ? r : x);
-    // What is shown
     QString t = lending ? tr("This computer lends %1.").arg(monitorCountText(n)) : tr("This computer uses %1 from the other one.").arg(monitorCountText(n));
     if (mode == Mode::Mirror) t = lending ? tr("The other computer's screen is shown here, on %1.").arg(monitorCountText(n)) : tr("This computer's screen is shown on %1 of the other one.").arg(monitorCountText(n));
     if (mode == Mode::Mixed) t = (lending ? tr("The other computer's screen is shown here") : tr("This computer's screen is shown on the other one")) + (n > 1 ? tr(", plus %1 extending it.").arg(monitorCountText(n - 1)) : QStringLiteral("."));
@@ -1224,7 +1209,6 @@ void Window::refreshConnected()
     m_activeDesk->showActive(m_session->role(), mode, n);
     m_activeDesk->setAccessibleName(t);
     m_summaryLabel->setText(t);
-    // What is on, and whose it is
     m_inUseBox->setVisible(cam || mic);
     m_camRow->setVisible(cam);
     m_micRow->setVisible(mic);
@@ -1232,7 +1216,6 @@ void Window::refreshConnected()
     m_micText->setText(lending ? tr("Microphone open") : tr("The other computer's microphone is open"));
     m_camWhich->setText(m_camCombo->currentText());
     m_camWhich->setVisible(cam && lending && m_camCombo->count());
-    // Who is in control and how to switch
     m_shortcutBox->setVisible(n);
     m_keysBox->setVisible(lending);
     m_switchHint->setVisible(lending);
@@ -1240,7 +1223,6 @@ void Window::refreshConnected()
     m_controlLabel->setText(lending ? remote ? tr("Your keyboard and mouse are controlling %1.").arg(peer) : tr("Your keyboard and mouse are controlling this computer.")
         : remote ? tr("The keyboard and mouse of %1 are controlling this computer.").arg(peer) : tr("The keyboard and mouse of %1 are now on their own computer.").arg(peer));
     if (!lending && m_session->localInputActive()) m_controlLabel->setText(tr("You're in control: the other computer can't move anything."));
-    // What control is allowed
     m_controlBox->setVisible(n);
     m_controlTitle->setText(lending ? tr("What is sent to %1").arg(peer) : tr("What %1 can control here").arg(peer));
     m_mouseCheck->setChecked(m_session->allowMouse());

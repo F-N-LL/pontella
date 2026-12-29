@@ -28,7 +28,7 @@ public:
     void read(); // sends whatever is currently copied
     void resend(); // fresh connection: what was sent on the previous one may not have arrived
     void setMuted(bool on) { m_muted = on; } // anything copied meanwhile will never be sent, not even later
-    void receive(const QByteArray &d); // copied on the other peer
+    void receive(const QByteArray &d);
     void setFiles(const QStringList &paths);
     int changes() const { return m_changes; } // how many times distinct content was copied, here or there
     static constexpr qint64 MaxSize = 100 << 20;
@@ -41,7 +41,7 @@ public:
 Q_SIGNALS:
     void copied(const QByteArray &d);
     void files(const QStringList &paths); // files and folders
-    void otherContent(); // copied content is not files
+    void otherContent();
 private:
     void sendMime(const QMimeData *m);
     bool isNew(const QByteArray &hash);
@@ -49,8 +49,8 @@ private:
     const bool m_customBackend;
     QPointer<ClipboardBackend> m_backend;
     QTimer m_debounce;
-    QByteArray m_lastHash; // hash of the last transfer, to prevent bounce-back
-    QByteArray m_filesHash, m_mutedHash; // hash of the last files, and of what was copied while muted
+    QByteArray m_lastHash; // prevents bounce-back
+    QByteArray m_filesHash, m_mutedHash;
     QElapsedTimer m_since;
     int m_seq = 0, m_changes = 0;
     bool m_muted = false, m_resend = false;

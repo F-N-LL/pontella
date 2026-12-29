@@ -227,7 +227,7 @@ class StreamWatcher : public QObject
     Q_OBJECT
 public:
     StreamWatcher(GnomeTarget *d, int n) : m_target(d), m_n(n) {}
-    int retries = 0; // requested again
+    int retries = 0;
 public Q_SLOTS:
     void onNode(uint id);
 private:
@@ -520,12 +520,12 @@ private:
     }
 
     const Layouts m_layouts;
-    QString m_rdSession; // remote desktop session
+    QString m_rdSession;
     std::vector<std::unique_ptr<Slot>> m_slots;
     std::unique_ptr<GnomeClipboard> m_clip;
     QList<quint16> m_keys, m_buttons;
     QTimer m_arrangeTimer, m_changeTimer;
-    QString m_castSession; // screencast session
+    QString m_castSession;
     QDBusUnixFileDescriptor m_inhibitFd;
     int m_mirrorCount = 0; // how many are mirrors; they go first
     double m_scale = 1;

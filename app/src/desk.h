@@ -23,7 +23,7 @@ class Icon : public QWidget
 public:
     enum Kind { Computer, Empty, Warning, Camera, Mic, Arrow };
     Icon(Kind k, QSize size, ColorMember color = &Colors::accent) : m_kind(k), m_color(color) { setFixedSize(size); }
-    void setHorizontal(bool on) { m_horizontal = on; update(); } // horizontal arrow
+    void setHorizontal(bool on) { m_horizontal = on; update(); }
 protected:
     void paintEvent(QPaintEvent *) override;
 private:

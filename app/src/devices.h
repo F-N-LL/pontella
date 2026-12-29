@@ -8,7 +8,7 @@
 #include <memory>
 #include <vector>
 
-// --- lending side. Audio always at 48 kHz, 16-bit: stereo for output, mono for mic
+// Lending side: 48 kHz, 16-bit PCM (stereo output, mono mic)
 class AudioOutput : public QObject
 {
     Q_OBJECT
@@ -43,7 +43,6 @@ Q_SIGNALS:
     void report(const QJsonObject &o); // {error} or {nueva, capacidades, valores, fabrica}
 };
 
-// --- using side
 class VirtualAudio : public QObject
 {
     Q_OBJECT
@@ -69,7 +68,7 @@ public:
     virtual bool inUse() const = 0;
 Q_SIGNALS:
     void needed(bool on);
-    void setControls(const QJsonObject &o); // controls for the real camera
+    void setControls(const QJsonObject &o);
 };
 
 // Audio jitter buffer: grows if the network stutters, and playback rate nudges slightly to avoid building up lag

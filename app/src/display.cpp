@@ -169,7 +169,7 @@ void DisplayWindow::pushFrame(bool keyframe, const QByteArray &h264)
     const QMutexLocker lock(&m_mu);
     if (m_waiting && !keyframe) return;
     m_waiting = false;
-    if (keyframe) m_queue.clear(); // the previous one is no longer needed
+    if (keyframe) m_queue.clear();
     m_queue.push_back({keyframe, h264});
     if (m_queue.size() > 240) { m_queue.clear(); m_waiting = true; QMetaObject::invokeMethod(this, [this] { Q_EMIT keyframeNeeded(); }, Qt::QueuedConnection); }
     m_cond.wakeAll();
