@@ -1,10 +1,10 @@
-// En Wayland ningún programa ve lo que se toca fuera de sus ventanas: lo dice pontella-dosctrl, que lee los aparatos de verdad.
-// Lo que llega del otro equipo entra por el escritorio y no pasa por ellos.
+// On Wayland no app sees input outside its windows: pontella-dosctrl reads the real devices and reports it.
+// Input from the peer enters through the compositor and bypasses them.
 #include "propio.h"
 #include <QFile>
 #include <QProcess>
 
-// El del paquete o el de instalar-sistema.sh
+// From the package or from instalar-sistema.sh
 QString dosCtrl()
 {
     for (const char *p : {"/usr/lib/pontella/pontella-dosctrl", "/usr/local/bin/pontella-dosctrl"}) if (QFile::exists(p)) return p;

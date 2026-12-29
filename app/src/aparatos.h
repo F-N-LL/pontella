@@ -1,6 +1,6 @@
 #pragma once
-// Sonido y cámara. Quien presta pone los aparatos de verdad; quien usa, unos virtuales que ven todos sus programas.
-// Cada sistema tiene los suyos; crear() da nulo si aquí no se puede.
+// Sound and camera. The lending side provides real devices; the using side creates virtual ones visible to all apps.
+// Each system provides its own; crear() returns null if unsupported here.
 #include <QJsonObject>
 #include <QMutex>
 #include <QObject>
@@ -8,7 +8,7 @@
 #include <memory>
 #include <vector>
 
-// --- quien presta. Sonido siempre a 48 kHz y 16 bits: estéreo el que suena, un canal el micrófono
+// --- lending side. Audio always at 48 kHz, 16-bit: stereo for output, mono for mic
 class Altavoces : public QObject
 {
     Q_OBJECT
@@ -23,7 +23,7 @@ class Microfono : public QObject
 public:
     using QObject::QObject;
     static std::unique_ptr<Microfono> crear();
-    virtual void abrir(bool si) = 0; // solo mientras alguien escucha en el otro equipo
+    virtual void abrir(bool si) = 0; // only while someone is listening on the other peer
 Q_SIGNALS:
     void trozo(const QByteArray &pcm);
 };
@@ -33,17 +33,17 @@ class Camara : public QObject
 public:
     using QObject::QObject;
     struct Una { QString id, nombre; };
-    static QList<Una> lista(); // no enciende ninguna
+    static QList<Una> lista(); // turns none on
     static std::unique_ptr<Camara> crear(const QString &id = {});
     virtual void encender(bool si) = 0;
     virtual void ajustar(const QJsonObject &o) = 0;
     virtual void pedirCompleta() = 0;
 Q_SIGNALS:
     void imagen(bool completa, const QByteArray &h264);
-    void informe(const QJsonObject &o); // {error} o {nueva, capacidades, valores, fabrica}
+    void informe(const QJsonObject &o); // {error} or {nueva, capacidades, valores, fabrica}
 };
 
-// --- quien usa
+// --- using side
 class SonidoVirtual : public QObject
 {
     Q_OBJECT
@@ -69,19 +69,19 @@ public:
     virtual bool enUso() const = 0;
 Q_SIGNALS:
     void hacefalta(bool si);
-    void poner(const QJsonObject &o); // ajustes para la cámara de verdad
+    void poner(const QJsonObject &o); // controls for the real camera
 };
 
-// Colchón de lo que suena: crece si la red da tirones, y la velocidad se ajusta un pelo para no acumular retraso
+// Audio jitter buffer: grows if the network stutters, and playback rate nudges slightly to avoid building up lag
 class Colchon
 {
 public:
     void meter(const QByteArray &pcm);
-    void sacar(float *estereo, int n); // n muestras por canal; silencio si no hay
+    void sacar(float *estereo, int n); // n frames per channel; silence if empty
     struct Medida { int cortes; double ms, meta; };
     Medida medida() const;
 private:
-    static constexpr int Tam = 1 << 16; // muestras por canal
+    static constexpr int Tam = 1 << 16; // frames per channel
     mutable QMutex m_mu;
     std::vector<float> m_b = std::vector<float>(Tam * 2);
     qint64 m_w = 0, m_r = 0, m_reloj = 0, m_vacio = -1;
@@ -90,12 +90,12 @@ private:
     bool m_suena = false;
 };
 
-// Imágenes NV12 a H.264, sin guardar ninguna por adelantado
+// NV12 frames to H.264, without buffering ahead
 class Compresor
 {
 public:
-    Compresor(int w, int h, int porSegundo, int bits, const QString &solo = {}); // «solo»: ese y no otro, para las pruebas
-    struct Pantalla {}; // para una pantalla: sin tope de caudal, y con la gráfica si se puede
+    Compresor(int w, int h, int porSegundo, int bits, const QString &solo = {}); // "solo": that encoder and no other, for tests
+    struct Pantalla {}; // for a display: no bitrate cap, and hardware-accelerated if available
     Compresor(int w, int h, Pantalla, const QString &solo = {});
     ~Compresor();
     bool vale() const;

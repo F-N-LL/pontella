@@ -11,7 +11,7 @@
 
 namespace {
 class CapturaWin;
-CapturaWin *g_yo = nullptr; // los ganchos de Windows no llevan datos propios
+CapturaWin *g_yo = nullptr; // Windows hooks don't take user data
 
 class CapturaWin : public Captura
 {
@@ -19,7 +19,7 @@ public:
     CapturaWin()
     {
         m_vigia.setInterval(300);
-        // Con la sesión bloqueada o pidiendo permiso de administrador no llegan las teclas: se devuelve el mando
+        // When the session is locked or a UAC prompt is up, keys don't arrive: return control
         connect(&m_vigia, &QTimer::timeout, this, [this] {
             if (HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS)) CloseDesktop(d);
             else cambiar(false);
@@ -34,17 +34,17 @@ public:
         m_centro = {p.x + p.w / 2, p.y + p.h / 2};
         HANDLE listo = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         bool bien = false;
-        // En un hilo propio: que una ventana ocupada no retrase el ratón
+        // On its own thread: a busy window must not delay the mouse
         m_hilo = std::thread([&, this] {
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
             m_id = GetCurrentThreadId();
             HHOOK k = SetWindowsHookExW(WH_KEYBOARD_LL, [](int n, WPARAM w, LPARAM l) -> LRESULT { return n >= 0 && g_yo->alTeclear(*reinterpret_cast<KBDLLHOOKSTRUCT *>(l)) ? 1 : CallNextHookEx(nullptr, n, w, l); }, GetModuleHandleW(nullptr), 0);
             HHOOK r = SetWindowsHookExW(WH_MOUSE_LL, [](int n, WPARAM w, LPARAM l) -> LRESULT { return n >= 0 && g_yo->alMover(w, *reinterpret_cast<MSLLHOOKSTRUCT *>(l)) ? 1 : CallNextHookEx(nullptr, n, w, l); }, GetModuleHandleW(nullptr), 0);
             MSG m;
-            PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); // crea la cola de mensajes del hilo
+            PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); // creates the thread's message queue
             const bool si = k && r;
             bien = si;
-            SetEvent(listo); // desde aquí ya no se toca nada de la función
+            SetEvent(listo); // nothing from this function is touched past this point
             while (si && GetMessageW(&m, nullptr, 0, 0) > 0) {}
             if (k) UnhookWindowsHookEx(k);
             if (r) UnhookWindowsHookEx(r);
@@ -73,7 +73,7 @@ public:
         const QMutexLocker c(&m_mu);
         if (g_yo == this) cambiarYa(alla);
     }
-    // Windows solo quita la flecha cuando el ratón se mueve sobre la ventana: se mueve un píxel
+    // Windows only hides the cursor once the mouse moves over the window: nudge it by one pixel
     void esconderFlecha() override
     {
         const QMutexLocker c(&m_mu);
@@ -86,7 +86,7 @@ public:
 private:
     struct Suceso { enum { Mover, Boton, Rueda, Tecla, Cambia } que; int a = 0, b = 0; };
 
-    // Los movimientos seguidos se suman en vez de hacer cola; el orden con los clics se respeta
+    // Consecutive moves are summed instead of queued; order relative to clicks is preserved
     void apuntar(Suceso s)
     {
         if (s.que == Suceso::Mover && !m_cola.isEmpty() && m_cola.last().que == Suceso::Mover) { m_cola.last().a += s.a; m_cola.last().b += s.b; }
@@ -109,7 +109,7 @@ private:
     {
         if (m_alla == alla) return;
         m_alla = alla;
-        if (!alla) { // que no se quede nada pulsado en el otro equipo
+        if (!alla) { // don't leave anything held down on the other peer
             for (const auto c : std::exchange(m_teclas, {})) apuntar({Suceso::Tecla, c, 0});
             for (const auto c : std::exchange(m_botones, {})) apuntar({Suceso::Boton, c, 0});
         } else SetCursorPos(m_centro.x, m_centro.y);
@@ -118,19 +118,19 @@ private:
     bool alTeclear(const KBDLLHOOKSTRUCT &l)
     {
         const QMutexLocker cerrojo(&m_mu);
-        if (l.scanCode == 0x21D) return m_alla; // el Ctrl de mentira que Windows añade a AltGr
+        if (l.scanCode == 0x21D) return m_alla; // the synthetic Ctrl that Windows adds for AltGr
         const bool si = !(l.flags & LLKHF_UP);
         const quint16 c = aEvdev(l.vkCode, l.scanCode & 0xff, l.flags & LLKHF_EXTENDED);
         if (c == 29) m_ctrlI = si;
         if (c == 97) m_ctrlD = si;
         if (si && (c == 29 || c == 97) && m_ctrlI && m_ctrlD) { cambiarYa(!m_alla); return true; }
         if (!si) {
-            if (!m_teclas.remove(c)) return false; // se pulsó estando aquí: que Windows vea cómo se suelta
+            if (!m_teclas.remove(c)) return false; // was pressed while here: let Windows see it released
             apuntar({Suceso::Tecla, c, 0});
             return true;
         }
         if (!m_alla) return false;
-        if (c && !m_teclas.contains(c)) { m_teclas << c; apuntar({Suceso::Tecla, c, 1}); } // las repeticiones las hace el otro
+        if (c && !m_teclas.contains(c)) { m_teclas << c; apuntar({Suceso::Tecla, c, 1}); } // key repeat is handled by the other peer
         return true;
     }
     bool alMover(WPARAM w, const MSLLHOOKSTRUCT &l)
@@ -152,7 +152,7 @@ private:
         if (!m_alla) return false;
         if (b) { m_botones << b; apuntar({Suceso::Boton, b, 1}); }
         else if (w == WM_MOUSEMOVE) {
-            // La flecha está quieta; la diferencia es lo que se ha movido, con la velocidad que ya tenía puesta
+            // The cursor stays still; the delta is how far it moved, with the user's pointer speed already applied
             POINT p;
             GetCursorPos(&p);
             if (l.pt.x != p.x || l.pt.y != p.y) apuntar({Suceso::Mover, int(l.pt.x - p.x), int(l.pt.y - p.y)});

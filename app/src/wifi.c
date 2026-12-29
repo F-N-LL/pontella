@@ -1,4 +1,4 @@
-// pontella-wifi rapido|normal: quita o pone el ahorro de energía del wifi. Lleva el permiso cap_net_admin y no hace nada más.
+// pontella-wifi rapido|normal: disables or enables Wi-Fi power saving. Holds cap_net_admin and does nothing else.
 #include <dirent.h>
 #include <linux/wireless.h>
 #include <stdio.h>

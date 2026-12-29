@@ -9,7 +9,7 @@ static const Colores Oscuro{
     .enRed = 0x34D399, .enRedTexto = 0x34D399, .enRedSuave = 0x10322B, .sinRed = 0x8899B0, .sinRedSuave = 0x1E293B,
     .alerta = 0xE11D48, .alertaSuave = 0x381423, .alertaBorde = 0xBE185D, .alertaTexto = 0xFDA4AF, .blanco = 0xFFFFFF,
     .aviso = 0xF59E0B, .avisoTexto = 0xF59E0B, .avisoSuave = 0x332510, .avisoBorde = 0xB45309, .foco = 0x7DD3FC};
-// Donde el acento lleva texto, o es texto, va un punto más oscuro que en las notas para que se lea bien (4,5:1)
+// Where accent holds text, or is text, go a shade darker than in highlights for readability (4.5:1)
 static const Colores Claro{
     .fondo = 0xF4F7FB, .lado = 0xE9EFF7, .tarjeta = 0xFFFFFF, .elevado = 0xE2E8F0, .borde = 0xCBD5E1, .bordeFuerte = 0x94A3B8, .campo = 0x7C8CA3,
     .texto = 0x0F172A, .suave = 0x475569,
@@ -34,7 +34,7 @@ void Dibujo::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const auto lapiz = [&p](const QColor &t, qreal g) { p.setPen(QPen(t, g, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); };
-    // Cada uno, en las medidas de su dibujo original
+    // Each in its original drawing coordinates
     const auto escala = [&](qreal w, qreal h) { p.scale(width() / w, height() / h); };
     lapiz(c.*m_tinta, 2);
     switch (m_que) {
@@ -96,7 +96,7 @@ void Dibujo::paintEvent(QPaintEvent *)
     }
 }
 
-// --- la mesa
+// --- the desk
 void Mesa::poner(bool previa, Papel papel, const QList<Hueco> &arriba, const QList<Hueco> &abajo)
 {
     m_previa = previa;
@@ -119,7 +119,7 @@ void Mesa::previa(const QString &yo, const QString &otro, Papel papel, Modo modo
             if (modo == Modo::Extender) b << Hueco{numero(i), tr("Pantalla nueva"), Clase::Extra};
             else if (!i) b << Hueco{numero(i), tr("Su misma pantalla"), Clase::Replica};
             else if (modo == Modo::Mixto) b << Hueco{numero(i), tr("Amplía su escritorio"), Clase::Extra};
-            else b << Hueco{numero(i), tr("Si tiene más pantallas"), Clase::Normal}; // réplica solo si el otro tiene otra que enseñar
+            else b << Hueco{numero(i), tr("Si tiene más pantallas"), Clase::Normal}; // mirror only if the other side has one to show
         }
         if (b.isEmpty()) b << Hueco{tr("Tus monitores"), {}, Clase::Normal};
     } else {
@@ -153,7 +153,7 @@ void Mesa::hueco(QPainter &p, const QRectF &r, const Hueco &h) const
     if (extra) { auto l = p.pen(); l.setDashPattern({3, 2}); l.setCapStyle(Qt::FlatCap); p.setPen(l); }
     p.setBrush(replica ? c.relleno : c.fondo);
     p.drawRoundedRect(r, 5, 5);
-    // Lo que quepa: si no entra todo, primero el nombre y si es réplica o extra
+    // Whatever fits: if not everything fits, show name first and whether it's mirror or extra
     const QFont gordo = letra(font(), 12, true), fino = letra(font(), 12, false);
     const QFontMetricsF mg(gordo), mf(fino);
     const qreal sitio = r.width() - 8;
@@ -193,18 +193,18 @@ void Mesa::paintEvent(QPaintEvent *)
         const QFont f = letra(font(), 12, true);
         p.setFont(f);
         p.setPen(viva ? c.texto : c.suave);
-        // El final dice qué equipo es: si no cabe, se recorta el nombre
+        // The ending says which computer it is: if it doesn't fit, elide the name
         const auto corte = de.lastIndexOf(" · ");
         const QFontMetricsF m(f);
         const QString fin = de.mid(corte);
         p.drawText(QRectF(r.x(), r.y() + 7, r.width(), 18), Qt::AlignCenter, m.elidedText(de.left(corte), Qt::ElideRight, r.width() - 20 - m.horizontalAdvance(fin)) + fin);
     };
-    // Arriba, el equipo cuya imagen viaja
+    // Top: the computer whose screen is streamed
     const qreal alto = qMin(w - 2, qMax<qreal>(250, m_arriba.size() * 90 + 20));
     const QRectF a((w - alto) / 2, 4, alto, 70), b(1, 120, w - 2, 114);
     caja(a, m_deArriba, false);
     fila(p, {a.x() + 10, a.y() + 29, a.width() - 20, 32}, m_arriba, 104);
-    // El camino
+    // The link
     const qreal x = w / 2;
     p.setPen(QPen(c.acento, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
@@ -219,7 +219,7 @@ void Mesa::paintEvent(QPaintEvent *)
     p.setFont(f);
     p.setPen(c.acentoTexto);
     p.drawText(nota, Qt::AlignCenter, t);
-    // Abajo, los monitores prestados con el teclado y el ratón que mandan
+    // Bottom: the lent monitors with the keyboard and mouse in charge
     caja(b, m_deAbajo, true);
     fila(p, {b.x() + 10, b.y() + 30, b.width() - 20, 48}, m_abajo, m_abajo.size() == 1 ? 230 : 160);
     const QString que[] = {m_papel == Papel::Prestar ? tr("Tu teclado") : tr("Su teclado"), m_papel == Papel::Prestar ? tr("Tu ratón") : tr("Su ratón")};

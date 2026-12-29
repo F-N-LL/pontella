@@ -3,9 +3,9 @@
 #include <QLocale>
 #include <QTranslator>
 
-// Los textos están en español en el código; el inglés va en idiomas/pontella_en.ts
+// Strings are in Spanish in the code; English lives in idiomas/pontella_en.ts
 namespace Idioma {
-// Con lo que prefiere el usuario, por orden: el primero que se sepa. Si no se sabe ninguno, inglés
+// Following the user's preferred order: first known language. English if none is known
 inline bool ingles(const QStringList &prefiere)
 {
     for (const auto &l : prefiere) {

@@ -1,12 +1,12 @@
 #!/bin/bash
-# pontella-sistema poner|quitar: lo que el paquete no puede llevar como simples archivos. Lo llama el gestor de paquetes, con root.
-# Se puede repetir: hace falta si v4l2loopback se instala después que Pontella, o para abrir el cortafuegos en otra red.
+# pontella-sistema poner|quitar: setup the package cannot ship as plain files. Called by the package manager as root.
+# Idempotent: needed if v4l2loopback is installed after Pontella, or to open the firewall on another network.
 D=/usr/lib/pontella G=/var/lib/pontella
 M=/etc/modprobe.d/pontella.conf L=/etc/modules-load.d/pontella.conf
 [ "$(id -u)" = 0 ] || { echo "Hay que ejecutarlo con sudo."; exit 1; }
 activo() { command -v ufw >/dev/null && LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; }
 redes() { ip -o -4 route show scope link | awk '$1 ~ /^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\./ && $3 !~ /^(docker|virbr|veth|br-|tun|wg)/ {print $1}' | sort -u; }
-# Solo se quitan los enlaces de este paquete, no lo que haya escrito otro
+# Only remove this package's symlinks, not anything another tool wrote
 quitar_camara() { local f; for f in "$M" "$L"; do [[ $(readlink "$f") = "$D"/* ]] && rm -f "$f"; done; }
 
 case "$1" in
@@ -16,10 +16,10 @@ poner)
   { chgrp video $D/pontella-camara && chmod 2755 $D/pontella-camara; } || echo "Pontella: la cámara virtual no se podrá anunciar."
   udevadm control --reload 2>/dev/null
 
-  # v4l2loopback solo admite una configuración: si ya la tiene otro programa (el Puente anterior, OBS), no se pisa
+  # v4l2loopback only supports one configuration: if another program already configured it (earlier Puente, OBS), don't overwrite it
   otra=$(grep -ls '^options v4l2loopback' /etc/modprobe.d/*.conf /usr/lib/modprobe.d/*.conf | grep -vx "$M")
   if [ -n "$otra" ]; then quitar_camara; echo "Pontella: la cámara virtual ya está configurada en $otra: se deja como está."
-  # Al instalarlos juntos, el módulo puede estar descargado y aún sin compilar
+  # When installed together, the module may be unloaded and not built yet
   elif ! compgen -G '/usr/src/v4l2loopback-*' >/dev/null && ! modinfo v4l2loopback >/dev/null 2>&1; then
     quitar_camara; echo "Pontella: sin cámara virtual. Para tenerla, instala v4l2loopback-dkms y ejecuta: sudo $D/pontella-sistema poner"
   else
@@ -29,7 +29,7 @@ poner)
     elif ! modprobe v4l2loopback 2>/dev/null; then echo "Pontella: la cámara virtual estará lista al reiniciar. Si no aparece y el equipo tiene Secure Boot, hay que firmar el módulo."; fi
   fi
 
-  # Se apunta lo que se abre, para quitar justo eso aunque la red haya cambiado
+  # Record what we open so we remove the exact same rules even if the network changes
   if activo; then
     mkdir -p $G; touch $G/ufw
     for r in $(redes); do
@@ -45,4 +45,4 @@ quitar)
   rm -rf $G ;;
 *) echo "Uso: pontella-sistema poner|quitar"; exit 2 ;;
 esac
-exit 0 # nada de esto debe impedir que Pontella se instale o se quite
+exit 0 # none of this should stop Pontella from installing or uninstalling

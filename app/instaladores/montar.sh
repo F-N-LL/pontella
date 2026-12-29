@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pone en <destino> los archivos del paquete de Linux. Uso: montar.sh <compilado> <destino>. Lo usan hacer-deb.sh y PKGBUILD.
+# Stages the Linux package files into <destination>. Usage: montar.sh <build> <destination>. Used by hacer-deb.sh and PKGBUILD.
 set -e; cd "$(dirname "$0")"
 P="$2/usr/lib/pontella"
 install -Dm755 "$1/pontella" "$2/usr/bin/pontella"

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Firma los paquetes de una versión para que Pontella se actualice sola. Uso: firmar.sh <carpeta con los paquetes>
-# Deja en ella actualizar.json, que se sube a la release con lo demás. La clave privada nunca va en el proyecto: PONTELLA_CLAVE_PRIVADA dice
-# dónde está (si no, ~/.pontella-firma/firma.key). Si se pierde, quien ya tenga Pontella tendrá que instalar a mano la siguiente versión.
+# Signs a release's packages so Pontella can auto-update. Usage: firmar.sh <folder with packages>
+# Writes actualizar.json there, to be uploaded to the release alongside them. The private key never goes in the repo: PONTELLA_CLAVE_PRIVADA sets
+# its path (otherwise ~/.pontella-firma/firma.key). If lost, existing users will have to install the next version by hand.
 set -e
 K=${PONTELLA_CLAVE_PRIVADA:-$HOME/.pontella-firma/firma.key}; A=$(cd "$(dirname "$0")/.." && pwd); cd "${1:?Uso: firmar.sh <carpeta>}"
 V=${PONTELLA_VERSION:-$(sed -n 's/^project(pontella VERSION \([0-9.]*\).*/\1/p' "$A/CMakeLists.txt")}
-# La de la aplicación tiene que ser la pareja de la que firma
+# The app's public key must match the signing key
 P=$(openssl pkey -in "$K" -pubout -outform DER | tail -c 32 | od -An -tx1 | tr -d ' \n')
 [ -n "$PONTELLA_CLAVE_PRIVADA" ] || grep -q "\"$P\"" "$A/src/firma.h" || { echo "Esa clave no es la de src/firma.h."; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT

@@ -1,10 +1,10 @@
-// Puente (lado Windows): presta los monitores, el teclado, el ratón y la cámara de este PC al portátil con Arch.
+// Puente (Windows side): lends this PC's monitors, keyboard, mouse and camera to the Arch laptop.
 //
-// main.go     arranque y estado
-// red.go      conexión cifrada con el portátil
-// ventanas.go ventana de control y una ventana a pantalla completa por monitor
-// mando.go    captura del teclado y el ratón
-// web.go      servidor local que alimenta las ventanas
+// main.go     startup and state
+// red.go      encrypted connection to the laptop
+// ventanas.go control window and one fullscreen window per monitor
+// mando.go    keyboard and mouse capture
+// web.go      local server feeding the windows
 package main
 
 import (
@@ -25,11 +25,11 @@ var (
 	segundos = flag.Int("segundos", 0, "pruebas: conectar al abrir y salir pasado este tiempo")
 )
 
-// Estado es lo que enseña la ventana de control.
+// Estado is what the control window displays.
 type Estado struct {
 	Fase     string  `json:"fase"` // fuera, conectando, dentro
 	Aviso    string  `json:"aviso"`
-	EnArch   bool    `json:"enArch"` // el teclado y el ratón están en el portátil
+	EnArch   bool    `json:"enArch"` // keyboard and mouse are routed to the laptop
 	Camara   bool    `json:"camara"`
 	Micro    bool    `json:"micro"`
 	Pant     int     `json:"pantallas"`
@@ -41,7 +41,7 @@ type App struct {
 	estado Estado
 	oyen   map[chan Estado]bool
 	con    *Conexion
-	quiere bool // el usuario quiere estar conectado: si se corta, se reintenta
+	quiere bool // user wants to stay connected: retry if dropped
 	mando  *Mando
 }
 
@@ -83,7 +83,7 @@ func (a *App) Desconectar() {
 
 func (a *App) sigue() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.quiere }
 
-// mantener conecta y, si se corta sin querer, lo vuelve a intentar durante medio minuto.
+// mantener connects and, if dropped unintentionally, retries for half a minute.
 func (a *App) mantener() {
 	aviso := ""
 	limite := time.Now().Add(8 * time.Second)

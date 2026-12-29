@@ -1,6 +1,6 @@
 @echo off
-rem Hace el instalador de Windows. Uso: hacer-instalador.cmd <Qt> <OpenSSL> <FFmpeg> <compilado> <salida>
-rem Deja en <salida>\paquete lo que se instala y, si esta Inno Setup 6.3 o posterior, el instalador en <salida>.
+rem Builds the Windows installer. Usage: hacer-instalador.cmd <Qt> <OpenSSL> <FFmpeg> <build> <output>
+rem Places the staged files in <output>\paquete and, if Inno Setup 6.3 or later is present, the installer in <output>.
 setlocal
 if "%~5"=="" echo Uso: hacer-instalador.cmd ^<Qt^> ^<OpenSSL^> ^<FFmpeg^> ^<compilado^> ^<salida^>& exit /b 1
 set "P=%~f5\paquete"
@@ -9,7 +9,7 @@ for /f "tokens=3" %%v in ('findstr /b /c:"project(pontella VERSION" "%~dp0..\CMa
 if not defined V echo No se encuentra la version en CMakeLists.txt.& exit /b 1
 call "%~dp0..\empaquetar.cmd" "%~1" "%~2" "%~3" "%~4" "%P%" || exit /b 1
 
-rem Runtime de Visual C++: sus DLL junto al programa, como permite Microsoft con las de la carpeta Redist
+rem Visual C++ runtime: ship its DLLs next to the program, as Microsoft allows for the Redist folder
 set VS=
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VS=%%i"
 set /p R=<"%VS%\VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt"

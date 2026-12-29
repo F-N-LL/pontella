@@ -1,5 +1,5 @@
 #pragma once
-// Lo que se comparte mientras dos equipos están conectados. Vive entre Red::abierta y Red::cerrada.
+// What is shared while two computers are connected. Lives between Red::abierta and Red::cerrada.
 #include "aparatos.h"
 #include "archivos.h"
 #include "captura.h"
@@ -16,61 +16,61 @@ class Sesion : public QObject
 {
     Q_OBJECT
 public:
-    // Las piezas del sistema se pueden cambiar en las pruebas
+    // System pieces can be swapped out in tests
     struct Piezas {
         std::function<QList<Monitor>()> monitores = &Captura::monitores;
         std::function<std::unique_ptr<Captura>()> captura = &Captura::crear;
         std::function<std::unique_ptr<Destino>()> destino;
-        // Lo que falte, no se comparte
+        // Whatever is missing isn't shared
         std::function<std::unique_ptr<Altavoces>()> altavoces;
         std::function<std::unique_ptr<Microfono>()> microfono;
         std::function<std::unique_ptr<Camara>()> camara;
         std::function<std::unique_ptr<SonidoVirtual>()> sonidoVirtual;
         std::function<std::unique_ptr<CamaraVirtual>()> camaraVirtual;
-        std::function<std::unique_ptr<ManoPropia>()> manoPropia; // en quien usa
+        std::function<std::unique_ptr<ManoPropia>()> manoPropia; // on the using side
         bool portapapeles = false;
-        QString recibidos = Archivos::carpeta(); // dónde se dejan los archivos que llegan
-        std::function<void(const QString &titulo, const QString &texto)> avisar; // un aviso del sistema
-        bool wifiRapido = false; // quitar el ahorro del wifi mientras dure
-        bool oculta = false; // las ventanas, fuera de la vista
+        QString recibidos = Archivos::carpeta(); // where incoming files are placed
+        std::function<void(const QString &titulo, const QString &texto)> avisar; // a system notification
+        bool wifiRapido = false; // disable Wi-Fi power saving while active
+        bool oculta = false; // keep windows off-screen
     };
     Sesion(Red *red, const Piezas &p, QObject *padre = nullptr);
     ~Sesion() override;
     Papel papel() const { return m_papel; }
-    QByteArray con() const { return m_con; } // la huella del otro
+    QByteArray con() const { return m_con; } // peer's fingerprint
     int cuantos() const { return int(m_papel == Papel::Prestar ? m_pantallas.size() : m_mons.size()); }
     Modo modo() const { return m_modo; }
-    bool alla() const { return m_alla; } // el teclado y el ratón de quien presta están en el otro
+    bool alla() const { return m_alla; } // lender's keyboard and mouse are routed to the peer
     void cambiar(bool alla) { if (m_captura) m_captura->cambiar(alla); }
-    // El ratón y el teclado de quien presta llegan al otro si los dos equipos quieren
+    // Lender's mouse and keyboard reach the peer if both sides allow it
     void permitir(bool raton, bool teclado);
     bool raton() const { return m_raton; }
     bool teclado() const { return m_teclado; }
-    bool ratonAlli() const { return m_alli & 1; } // lo que deja el otro
+    bool ratonAlli() const { return m_alli & 1; } // what the peer allows
     bool tecladoAlli() const { return m_alli & 2; }
-    void compartir(bool copias); // el portapapeles, en los dos sentidos
+    void compartir(bool copias); // clipboard, in both directions
     bool copias() const { return m_compartir; }
     bool copiasAlli() const { return m_compartirAlli; }
-    Archivos *archivos() const { return m_archivos.get(); } // nulo si no hay portapapeles
-    bool propio() const { return m_propio.isActive(); }          // quien usa ha tocado lo suyo: manda él
+    Archivos *archivos() const { return m_archivos.get(); } // null if no clipboard
+    bool propio() const { return m_propio.isActive(); }          // using side touched its own input: its owner is in charge
     bool cuidaPropio() const { return bool(m_manoPropia); }
-    static constexpr int Espera = 3000;                          // lo que tarda en volver a mandar el otro
+    static constexpr int Espera = 3000;                          // how long until control returns to the peer
     bool camaraEncendida() const { return m_camOn; }
     bool microAbierto() const { return m_micOn; }
     QList<Pantalla *> pantallas() const { return m_pantallas; }
 Q_SIGNALS:
     void cambia();
-    void fallo(const QString &porque); // ya ha pedido cerrar la conexión
+    void fallo(const QString &porque); // already asked to close the connection
 private:
     void prestar();
     void ensenar(const QList<Monitor> &suyos);
     void movido(int x, int y);
     void usar(const QList<Monitor> &l);
     void datos(char t, const QByteArray &d);
-    bool pasa(char t, quint16 c = 0, bool si = true); // ¿se deja llegar esto?
+    bool pasa(char t, quint16 c = 0, bool si = true); // is this allowed through?
     bool dejaRaton() const { return m_raton && !propio(); }
     bool dejaTeclado() const { return m_teclado && !propio(); }
-    void reglas(); // han cambiado: suelta lo que estuviera pulsado y se lo dice al otro
+    void reglas(); // changed: release anything held and notify the peer
     void abrirCanales();
     void abrirCanal(const QString &tipo, int n);
     void tomarVideo(Canal *c);
@@ -100,10 +100,10 @@ private:
     std::unique_ptr<CamaraVirtual> m_camaraVirtual;
     std::unique_ptr<Portapapeles> m_portapapeles;
     std::unique_ptr<Archivos> m_archivos;
-    std::shared_ptr<void> m_despierto; // en Linux, mientras exista no se apaga la pantalla
+    std::shared_ptr<void> m_despierto; // on Linux, keeps the screen awake while alive
     std::unique_ptr<ManoPropia> m_manoPropia;
     QTimer m_propio;
-    QSet<quint16> m_teclas, m_botones; // lo que está pulsado en el otro lado
+    QSet<quint16> m_teclas, m_botones; // what is held down on the other side
     bool m_raton = true, m_teclado = true, m_compartir = true, m_compartirAlli = true;
     int m_alli = 3;
     bool m_pausa[Monitor::Max] = {};

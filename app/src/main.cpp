@@ -19,7 +19,7 @@ static int pontella(QApplication &a)
     QApplication::setApplicationName("Pontella");
     QGuiApplication::setDesktopFileName("io.github.paell0.Pontella");
     QApplication::setApplicationVersion(PONTELLA_VERSION);
-    // El idioma va antes que lo demás: la ayuda también se traduce
+    // Language goes first: help text is translated too
     const auto args = QCoreApplication::arguments();
     QString idioma;
     for (int i = 1; i < args.size(); ++i) for (const QString o : {"--idioma", "--lang"}) {
@@ -82,11 +82,11 @@ static int pontella(QApplication &a)
 int main(int c, char **v)
 {
     QApplication a(c, v);
-    const QString yo = QCoreApplication::applicationFilePath(); // antes: al actualizar, el archivo que se está ejecutando ya es otro
+    const QString yo = QCoreApplication::applicationFilePath(); // beforehand: when updating, the running executable has already been replaced
     const int r = pontella(a);
-    if (r == Actualizador::Reabrir) QProcess::startDetached(yo, QCoreApplication::arguments().mid(1)); // ya está la nueva
+    if (r == Actualizador::Reabrir) QProcess::startDetached(yo, QCoreApplication::arguments().mid(1)); // the new one is in place
 #ifdef PONTELLA_KDE
-    // Todo lo nuestro ya está cerrado. KGuiAddons (6.33) se queda colgado al destruir su portapapeles: no se le deja
+    // Everything of ours is already closed. KGuiAddons (6.33) hangs while destroying its clipboard: skip cleanup
     fflush(nullptr);
     _Exit(r);
 #endif

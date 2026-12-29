@@ -35,7 +35,7 @@ func certificados() (*tls.Config, error) {
 	}
 	p := x509.NewCertPool()
 	p.AppendCertsFromPEM(ca)
-	// Solo vale el portátil: nadie más tiene un certificado con ese nombre firmado por esa clave
+	// Only the laptop is accepted: no one else has a certificate with that name signed by that key
 	return &tls.Config{RootCAs: p, Certificates: []tls.Certificate{yo}, ServerName: "tahoe-puente-arch", MinVersion: tls.VersionTLS13}, nil
 }
 
@@ -47,7 +47,7 @@ func marcar(dir string, plazo time.Duration) (*tls.Conn, error) {
 	return tls.DialWithDialer(&net.Dialer{Timeout: plazo}, "tcp", dir, c)
 }
 
-// buscar prueba la última dirección conocida y, si el router la ha cambiado, el resto de la red de casa.
+// buscar tries the last known address and, if the router changed it, the rest of the home network.
 func buscar() (*tls.Conn, error) {
 	recuerdo := filepath.Join(carpeta, "portatil.txt")
 	dir := *servidor
@@ -125,18 +125,18 @@ func leerMensaje(r io.Reader) (byte, []byte, error) {
 	return c[0], d, err
 }
 
-// Conexion lleva el teclado, el ratón y la cámara. Las imágenes van por conexiones aparte, para que una no frene a las otras.
+// Conexion carries keyboard, mouse and camera. Video streams use separate connections so one doesn't stall the others.
 type Conexion struct {
 	c      *tls.Conn
 	r      *bufio.Reader
 	mu     sync.Mutex
 	hay    *sync.Cond
 	cola   []byte
-	dx, dy int // movimiento aún sin mandar: se suma en vez de hacer cola
+	dx, dy int // unsent movement: summed instead of queued
 	cam    []byte
 	fin    bool
-	fuera  chan struct{} // se cierra al terminar
-	orden  chan []byte   // para la página que lleva la cámara: encender, apagar y ajustes
+	fuera  chan struct{} // closed on shutdown
+	orden  chan []byte   // for the page driving the camera: on, off and controls
 }
 
 func conectar(mons []Monitor) (*Conexion, error) {
@@ -198,13 +198,13 @@ func (c *Conexion) Mover(dx, dy int) {
 
 func (c *Conexion) Enviar(t byte, d []byte) {
 	c.mu.Lock()
-	c.volcar() // el movimiento anterior a un clic llega antes que el clic
+	c.volcar() // movement before a click arrives before the click
 	c.cola = append(c.cola, mensaje(t, d)...)
 	c.mu.Unlock()
 	c.hay.Signal()
 }
 
-// Imagen de la cámara. Va detrás del teclado; si se acumulan, se corta hasta la siguiente completa.
+// Camera frame. Goes behind keyboard; if frames pile up, drop until the next keyframe.
 func (c *Conexion) Imagen(d []byte) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

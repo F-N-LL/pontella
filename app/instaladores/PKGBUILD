@@ -1,4 +1,4 @@
-# Arch, como usuario normal: BUILDDIR=/tmp/pontella makepkg -s. Compila lo que hay en esta copia del proyecto; no descarga nada.
+# Arch, as a regular user: BUILDDIR=/tmp/pontella makepkg -s. Builds this checkout; downloads nothing.
 pkgname=pontella
 pkgver=0.3.1
 pkgrel=1

@@ -1,5 +1,5 @@
-// tahoe-puente: los monitores, el teclado, el ratón y la cámara de otro PC, como si estuvieran enchufados aquí.
-// Escucha en la red local; solo entra el PC que tiene el certificado (ver ../certificados.sh).
+// tahoe-puente: another PC's monitors, keyboard, mouse and camera, as if plugged in here.
+// Listens on the local network; only the PC with the certificate is allowed in (see ../certificados.sh).
 #include "camara.h"
 #include "portapapeles.h"
 #include "sonido.h"
@@ -37,7 +37,7 @@ template<typename T> static T num(const QByteArray &b, int i) { return i + int(s
 
 static char oct(const QByteArray &b, int i) { return i < b.size() ? b[i] : 0; }
 
-// Ajustes de la cámara, para la aplicación Cámara
+// Camera controls, for the Camera app
 class Ajustes : public QObject
 {
     Q_OBJECT
@@ -64,7 +64,7 @@ struct Pantalla {
     QString nombre() const { return QStringLiteral("Puente-%1").arg(n + 1); }
 };
 
-// Mensajes: 1 byte de tipo, 4 de longitud y el contenido
+// Messages: 1-byte type, 4-byte length, then payload
 static void enviar(QSslSocket *s, char tipo, const QByteArray &d = {})
 {
     if (!s) return;
@@ -100,7 +100,7 @@ public:
         c.setCaCertificates(ca);
         c.setLocalCertificate(mio.first());
         c.setPrivateKey(QSslKey(&k, QSsl::Ec));
-        c.setPeerVerifyMode(QSslSocket::VerifyPeer); // sin el certificado del PC no se entra
+        c.setPeerVerifyMode(QSslSocket::VerifyPeer); // no entry without the PC's certificate
         m_server.setSslConfiguration(c);
         m_server.setHandshakeTimeout(4000);
         connect(&m_server, &QSslServer::pendingConnectionAvailable, this, &Puente::llega);
@@ -111,7 +111,7 @@ public:
         QDBusConnection::sessionBus().registerObject("/Camara", new Ajustes(&m_camara), QDBusConnection::ExportScriptableContents);
         QDBusConnection::sessionBus().registerService("org.tahoe.Puente");
         connect(&m_sonido, &Sonido::suena, this, [this](const QByteArray &d) {
-            // Si el wifi se atasca, mejor perder un trozo que ir con retraso el resto del rato
+            // If Wi-Fi stalls, better drop a chunk than lag from then on
             if (m_oidos && m_oidos->bytesToWrite() + m_oidos->encryptedBytesToWrite() < 40000) enviar(m_oidos, 's', d);
         });
         connect(&m_sonido, &Sonido::micro, this, [this](bool si) { enviar(m_oidos, 'm', QByteArray(1, si ? 1 : 0)); });
@@ -130,7 +130,7 @@ private:
     void llega()
     {
         while (auto *s = qobject_cast<QSslSocket *>(m_server.nextPendingConnection())) {
-            // El sistema de certificados ya ha comprobado la firma; aquí se exige además que sea el del PC y no otro
+            // TLS already checked the signature; here we also require it to be the PC's certificate and no other
             if (s->peerCertificate().subjectInfo(QSslCertificate::CommonName).value(0) != "tahoe-puente-pc") { s->abort(); s->deleteLater(); continue; }
             s->setSocketOption(QAbstractSocket::LowDelayOption, 1);
             connect(s, &QSslSocket::disconnected, this, [this, s] { if (s == m_control) cerrar("el PC se ha desconectado"); s->deleteLater(); });
@@ -178,7 +178,7 @@ private:
         }
         wl_display_flush(qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()->display());
     }
-    // Con el ratón en Windows, los monitores del PC no enseñan Arch: si el puntero se quedara allí, el trackpad movería uno que no se ve
+    // With the mouse on Windows, the PC's monitors don't show Arch: leaving the pointer there would let the trackpad move an invisible one
     void mando(bool aqui)
     {
         if (m_mando == aqui) return;
@@ -192,7 +192,7 @@ private:
     }
     static void pulsar(QList<quint16> &l, quint16 c, bool si) { l.removeAll(c); if (si) l << c; }
 
-    // Un PC se conecta: aparecen sus pantallas
+    // A PC connects: its displays appear
     void abrir(QSslSocket *s, const QJsonObject &o)
     {
         cerrar("llega otra conexión");
@@ -229,7 +229,7 @@ private:
         recordar();
         m_pulso.stop();
         m_colocar.stop();
-        // Que no se quede ninguna tecla pulsada
+        // Don't leave any key held down
         for (const auto c : std::exchange(m_teclas, {})) org_kde_kwin_fake_input_keyboard_key(m_mano, c, 0);
         for (const auto c : std::exchange(m_botones, {})) org_kde_kwin_fake_input_button(m_mano, c, 0);
         m_camara.conectar(false);
@@ -246,7 +246,7 @@ private:
         m_despierto = QDBusUnixFileDescriptor();
         wifi(false);
     }
-    // Un monitor pide su imagen. Se empieza de nuevo para que la primera sea completa.
+    // A monitor requests its video. Restart so the first frame is a keyframe.
     void ver(QSslSocket *s, int n)
     {
         for (auto *p : m_pantallas) if (p->n == n) { if (p->sale && p->sale != s) p->sale->disconnectFromHost(); p->sale = s; comprimir(p); return; }
@@ -266,7 +266,7 @@ private:
         connect(v, &PipeWireEncodedStream::newPacket, this, [this, p, v](const PipeWireEncodedStream::Packet &k) {
             if (p->video != v || !p->sale) return;
             enviar(p->sale, 'v', QByteArray(1, k.isKeyFrame() ? 1 : 0) + k.data());
-            // Si la red no da abasto se deja de comprimir: mejor saltarse imágenes que acumular retraso
+            // If the network can't keep up, pause encoding: better drop frames than build up latency
             if (p->sale->bytesToWrite() + p->sale->encryptedBytesToWrite() > 400000 && !v->encoderPaused()) {
                 v->setEncoderPaused(true);
                 auto *t = new QTimer(v);
@@ -276,11 +276,11 @@ private:
         });
         connect(v, &PipeWireBaseEncodedStream::errorFound, this, [p](const QString &e) { qWarning("pantalla %d: %s", p->n, qPrintable(e)); });
         v->start();
-        // KPipeWire solo hace caso al límite si cambia en marcha; con el suyo (60 justos) tira una imagen de cada tres por el redondeo
+        // KPipeWire only honors the cap if changed at runtime; at its default (exact 60) it drops one in three frames due to rounding
         v->setMaxFramerate(120);
     }
 
-    // --- colocación: como están en la mesa; el portátil, a la izquierda. Si se recolocan en Ajustes, se recuerda.
+    // --- layout: as arranged on the desk; laptop on the left. Repositioning in Settings is remembered.
     QString firma() const { QString f; for (auto *p : m_pantallas) f += QStringLiteral("%1x%2,%3,%4;").arg(p->w).arg(p->h).arg(p->x).arg(p->y); return f; }
     void colocar()
     {
@@ -316,7 +316,7 @@ private:
         QJsonObject o;
         for (const auto &v : QJsonDocument::fromJson(q.readAllStandardOutput()).object()["outputs"].toArray()) {
             const auto s = v.toObject();
-            if (s["enabled"].toBool(true)) // las virtuales no traen el campo
+            if (s["enabled"].toBool(true)) // virtual ones omit the field
                 o[s["name"].toString()] = QJsonObject{{"x", s["pos"].toObject()["x"]}, {"y", s["pos"].toObject()["y"]}, {"p", s["priority"]}};
         }
         if (o.size() < m_pantallas.size() + 1) { qWarning("colocación incompleta: %lld de %lld", (long long)o.size(), (long long)m_pantallas.size() + 1); return; }
@@ -327,7 +327,7 @@ private:
         QSaveFile w(conf("sitio.json"));
         if (w.open(QIODevice::WriteOnly)) { w.write(QJsonDocument(t).toJson()); w.commit(); }
     }
-    // El ahorro del wifi añade hasta 100 ms de retardo
+    // Wi-Fi power saving adds up to 100 ms of latency
     static void wifi(bool rapido) { if (!qEnvironmentVariableIsSet("TAHOE_PUENTE_PUERTO")) QProcess::startDetached("/usr/local/bin/tahoe-wifi", {rapido ? "rapido" : "normal"}); }
 
     zkde_screencast_unstable_v1 *m_cast = nullptr;
@@ -345,7 +345,7 @@ private:
     Sonido m_sonido;
     int m_intentos = 0;
     bool m_colocado = false;
-    bool m_mando = true; // el teclado y el ratón del PC están aquí
+    bool m_mando = true; // the PC's keyboard and mouse are here
 };
 
 int main(int c, char **v)

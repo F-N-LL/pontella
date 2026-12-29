@@ -1,5 +1,5 @@
 #!/bin/bash
-# Parte de root de Puente: cámara virtual, ahorro del wifi y puerto abierto solo a la red de casa. Uso: sudo ./instalar-sistema.sh
+# Root setup for Puente: virtual camera, Wi-Fi power saving and port open to the home network only. Usage: sudo ./instalar-sistema.sh
 set -e; R=$(cd "$(dirname "$0")" && pwd)
 pacman -S --needed --noconfirm v4l2loopback-dkms kpipewire libpipewire
 echo 'options v4l2loopback devices=1 video_nr=10 card_label="HD 2MP WEBCAM (PC)" exclusive_caps=1' > /etc/modprobe.d/tahoe-puente.conf; echo v4l2loopback > /etc/modules-load.d/tahoe-puente.conf

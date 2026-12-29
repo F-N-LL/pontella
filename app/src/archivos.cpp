@@ -10,7 +10,7 @@
 #include <QThreadPool>
 #include <QtEndian>
 
-// Por qué no lo quiere quien recibe
+// Why the receiver rejects it
 enum Motivo : char { PorUsuario = 1, PorSitio, PorDisco, PorCerrado };
 
 QString Archivos::carpeta() { return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/pontella/portapapeles"; }
@@ -20,7 +20,7 @@ void Archivos::limpiar(const QString &base)
     for (const auto &v : QDir(base).entryInfoList(QDir::Dirs | QDir::NoSymLinks | QDir::NoDotAndDotDot)) if (v.lastModified().secsTo(QDateTime::currentDateTime()) > 86400) QDir(v.filePath()).removeRecursively();
 }
 
-// Sirve para los dos sistemas: nada que salga de la carpeta ni que Windows no admita
+// Works for both systems: nothing escaping the folder or disallowed by Windows
 QString Archivos::nombreValido(const QString &n)
 {
     QString s;
@@ -33,7 +33,7 @@ QString Archivos::nombreValido(const QString &n)
     return s.isEmpty() ? QStringLiteral("_") : s;
 }
 
-// Los enlaces de dentro no se siguen: podrían llevar fuera de lo que se ha copiado, o dar vueltas
+// Symlinks inside are not followed: they could point outside what was copied, or loop
 Archivos::Lista Archivos::recorrer(const QStringList &rutas, const std::atomic<bool> &parar)
 {
     Lista r;
@@ -47,7 +47,7 @@ Archivos::Lista Archivos::recorrer(const QStringList &rutas, const std::atomic<b
     };
     for (const auto &q : rutas) {
         const QFileInfo f(QDir::cleanPath(q));
-        const QString n = nombreValido(f.fileName().isEmpty() ? f.filePath() : f.fileName()); // «C:/» no tiene nombre
+        const QString n = nombreValido(f.fileName().isEmpty() ? f.filePath() : f.fileName()); // "C:/" has no name
         QString u = n;
         for (int i = 2; usados.contains(u.toLower()); ++i) u = QStringLiteral("%1 %2").arg(i).arg(n);
         const auto antes = r.l.size();
@@ -66,7 +66,7 @@ Archivos::Lista Archivos::recorrer(const QStringList &rutas, const std::atomic<b
     return r;
 }
 
-// --- en el hilo del disco: lo que sale. Una detrás de otra: 4 bytes de largo, la ficha en JSON y el contenido
+// --- on the disk thread: outgoing. One after another: 4-byte length, JSON header and contents
 void Disco::coger(quint32 id, std::shared_ptr<Archivos::Lista> l)
 {
     m_f.close();
@@ -84,7 +84,7 @@ void Disco::leer(quint32 id)
     while (d.size() < Archivos::Trozo) {
         if (m_falta) {
             const auto b = m_f.read(std::min<qint64>(m_falta, Archivos::Trozo - d.size()));
-            if (b.isEmpty()) { mal(); return; } // ha encogido desde que se copió, o ya no está
+            if (b.isEmpty()) { mal(); return; } // shrank since it was copied, or is gone
             d += b;
             m_falta -= b.size();
             continue;
@@ -107,7 +107,7 @@ void Disco::leer(quint32 id)
     Q_EMIT leido(id, d, fin);
 }
 
-// --- y lo que llega. Nada de lo que diga el otro equipo puede salir de la carpeta ni pasar de lo anunciado
+// --- and incoming. Nothing the peer sends may escape the folder or exceed the announced size
 void Disco::recibir(quint32 id, qint64 bytes)
 {
     dejar(0);
@@ -168,7 +168,7 @@ bool Disco::abrir(const QByteArray &cabecera)
     if (ruta.isEmpty() || ++m_cuantos > Archivos::MaxCuantos + 1 || (ruta.contains('/') && !m_dirs.contains(madre))) return false;
     const QString d = ruta.contains('/') ? m_dirs[madre] : m_carpeta, n = Archivos::nombreValido(ruta.section('/', -1));
     QString r = d + '/' + n;
-    for (int i = 2; QFileInfo::exists(r); ++i) r = d + QStringLiteral("/%1 %2").arg(i).arg(n); // dos que aquí se llaman igual
+    for (int i = 2; QFileInfo::exists(r); ++i) r = d + QStringLiteral("/%1 %2").arg(i).arg(n); // two that end up with the same name here
     if (o["carpeta"].toBool()) {
         if (m_dirs.contains(ruta) || !QDir().mkdir(r)) return false;
         m_dirs[ruta] = r;
@@ -198,7 +198,7 @@ void Disco::acaba(quint32 id)
     if (id != m_idLlega) return;
     if (m_dentro || !m_b.isEmpty() || m_hecho != m_bytes || m_rutas.isEmpty()) { dejar(id); Q_EMIT noEscribe(id, false); return; }
     const auto r = m_rutas;
-    m_carpeta.clear(); // ya es del usuario
+    m_carpeta.clear(); // now belongs to the user
     dejar(id);
     Q_EMIT llegado(id, r);
 }
@@ -218,7 +218,7 @@ void Disco::dejar(quint32 id)
     m_idLlega = 0;
 }
 
-// --- en el hilo de siempre
+// --- on the main thread
 Archivos::Archivos(const QString &base, QObject *padre) : QObject(padre), m_base(base), m_disco(new Disco(base))
 {
     m_disco->moveToThread(&m_hilo);
@@ -231,7 +231,7 @@ Archivos::Archivos(const QString &base, QObject *padre) : QObject(padre), m_base
     connect(m_disco, &Disco::noLee, this, [this](quint32 id) {
         if (id != m_idSale) return;
         const Que q = m_sale;
-        m_lista.reset(); // ya no es lo que se copió
+        m_lista.reset(); // no longer what was copied
         parar(true);
         avisar(Aviso::NoLee, q);
     });
@@ -256,7 +256,7 @@ Archivos::Archivos(const QString &base, QObject *padre) : QObject(padre), m_base
         m_largo = m_desdeLlega.elapsed() > 4000;
         m_llega = {};
         m_idLlega = 0;
-        // Si entretanto se ha copiado otra cosa, no se pisa
+        // If something else was copied meanwhile, don't overwrite it
         const bool mia = vez() == m_vezLlega;
         m_aparte = mia ? QStringList() : rutas;
         if (mia) Q_EMIT listos(rutas);
@@ -275,7 +275,7 @@ Archivos::~Archivos()
     if (m_parar) *m_parar = true;
     m_disco->disconnect(this);
     m_hilo.quit();
-    m_hilo.wait(); // y Disco borra lo que haya quedado a medias
+    m_hilo.wait(); // and Disco deletes anything left half-written
 }
 
 QByteArray Archivos::numero(quint32 n)
@@ -316,7 +316,7 @@ void Archivos::canal(Canal *c, bool listo)
     }
     if (!m_sale.hay && !m_llega.hay) return;
     const Que q = m_sale.hay ? m_sale : m_llega;
-    parar(false); // lo que se estaba mandando vuelve a esperar
+    parar(false); // what was being sent goes back to waiting
     dejar();
     avisar(Aviso::Cortado, q);
 }
@@ -339,15 +339,15 @@ void Archivos::olvidar()
     m_parar.reset();
     m_luego.reset();
     m_solo = false;
-    if (!m_sale.hay) m_lista.reset(); // y si ya va de camino, que llegue
-    if (m_aviso == Aviso::Listo || m_aviso == Aviso::Enviado) m_aviso = Aviso::Nada; // ya no es lo que hay copiado
+    if (!m_sale.hay) m_lista.reset(); // and if it's already on the way, let it arrive
+    if (m_aviso == Aviso::Listo || m_aviso == Aviso::Enviado) m_aviso = Aviso::Nada; // no longer what is on the clipboard
     Q_EMIT cambia();
 }
 
 void Archivos::ofrecer(const QStringList &rutas)
 {
     if (!m_abierto) return;
-    if (m_sale.hay && m_saleSolo) parar(true); // era pequeño y ya se ha copiado otra cosa
+    if (m_sale.hay && m_saleSolo) parar(true); // it was small and something else has already been copied
     olvidar();
     m_parar = std::make_shared<std::atomic<bool>>(false);
     QThreadPool::globalInstance()->start([yo = QPointer<Archivos>(this), rutas, parar = m_parar] {
@@ -369,7 +369,7 @@ void Archivos::ofrecer(const QStringList &rutas)
     Q_EMIT cambia();
 }
 
-void Archivos::enviar() { if (!espera()) return; m_solo = true; empezar(); m_saleSolo = false; } // lo pedido no se quita por copiar otra cosa
+void Archivos::enviar() { if (!espera()) return; m_solo = true; empezar(); m_saleSolo = false; } // what was requested isn't dropped when something else is copied
 
 void Archivos::empezar()
 {
@@ -388,7 +388,7 @@ void Archivos::empezar()
     Q_EMIT cambia();
 }
 
-// El envío: lo copiado sigue ahí por si se quiere volver a mandar
+// Outgoing: copied items remain available in case they are sent again
 void Archivos::parar(bool avisarle)
 {
     if (!m_sale.hay) return;
@@ -456,7 +456,7 @@ void Archivos::mensaje(char t, const QByteArray &m)
         alDisco([k = m_disco, id, bytes] { k->recibir(id, bytes); });
         Q_EMIT cambia();
     } else if (id && id == m_idLlega) {
-        if (t == 'b' && m_disco->cola + d.size() > MaxCola) { // manda sin esperar a que se escriba: llenaría la memoria
+        if (t == 'b' && m_disco->cola + d.size() > MaxCola) { // sends without waiting for writes: would fill up memory
             const Que q = m_llega;
             mandar('n', id, QByteArray(1, PorDisco));
             dejar();

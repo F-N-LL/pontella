@@ -1,5 +1,5 @@
 @echo off
-rem Junta en una carpeta todo lo necesario para ejecutar Pontella. Uso: empaquetar.cmd <Qt> <OpenSSL> <FFmpeg> <compilado> <destino>
+rem Gathers everything needed to run Pontella into one folder. Usage: empaquetar.cmd <Qt> <OpenSSL> <FFmpeg> <build> <destination>
 setlocal
 mkdir "%~5" 2>nul
 copy /y "%~4\pontella.exe" "%~5\Pontella.exe" >nul || exit /b 1

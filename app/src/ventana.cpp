@@ -22,7 +22,7 @@
 #include <cmath>
 #include <type_traits>
 
-// Casi todo se pinta a mano con colores(); aquí, solo lo que trae Qt hecho
+// Almost everything is painted manually with colores(); only Qt built-ins here
 static QString estilo()
 {
     const auto &c = colores();
@@ -40,14 +40,14 @@ QScrollBar::handle:vertical { background: @campo; border-radius: 3px; min-height
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 )");
-    // Los largos primero: «acento» es el principio de «acentoTexto»
+    // Longer names first: "acento" is a prefix of "acentoTexto"
     const std::pair<const char *, QColor> l[] = {{"@acentoTexto", c.acentoTexto}, {"@relleno", c.relleno}, {"@encima", c.encima}, {"@tarjeta", c.tarjeta}, {"@fondo", c.fondo}, {"@texto", c.texto}, {"@campo", c.campo}, {"@aviso", c.aviso}, {"@foco", c.foco}};
     for (const auto &[n, q] : l) s.replace(QLatin1String(n), q.name());
     return s;
 }
 
-// Texto que siempre cabe: salta de línea donde haga falta, también en mitad de una palabra larguísima.
-// Los nombres los manda el otro equipo: siempre como texto, nunca como HTML. Lo que va entre «» se resalta
+// Text that always fits: wraps wherever needed, even mid-word for very long words.
+// Peer names come from the other computer: always plain text, never HTML. Text inside «» is highlighted
 class Letrero : public QLabel
 {
 public:
@@ -142,7 +142,7 @@ private:
     bool m_punto;
 };
 
-// Una tecla, para enseñar un atajo
+// A keycap, for displaying a shortcut
 class Tecla : public QLabel
 {
 public:
@@ -191,7 +191,7 @@ private:
     qreal m_grueso;
 };
 
-// Con el foco, un anillo por fuera y lo demás encogido: así no cambia de tamaño y se ve sobre cualquier color
+// When focused, draw an outer ring and inset the rest so size doesn't change and it stays visible on any background
 static QRectF anillo(QPainter &p, const QWidget *w)
 {
     p.setRenderHint(QPainter::Antialiasing);
@@ -211,13 +211,13 @@ public:
     explicit Boton(const QString &t, Clase c = Normal, bool ancho = false) : QPushButton(t), m_clase(c)
     {
         setFont(letra(font(), ancho ? 14 : 13, true));
-        setAutoDefault(true); // Intro pulsa el que tiene el foco
+        setAutoDefault(true); // Enter activates the focused button
         setCursor(Qt::PointingHandCursor);
         setSizePolicy(ancho ? QSizePolicy::Expanding : QSizePolicy::Preferred, QSizePolicy::Fixed);
         setAttribute(Qt::WA_Hover);
     }
     QSize sizeHint() const override { return {fontMetrics().size(Qt::TextShowMnemonic, text()).width() + (m_clase == Plano ? 20 : 30), fontMetrics().height() + 20}; }
-    QSize minimumSizeHint() const override { return {qMin(200, sizeHint().width()), sizeHint().height()}; } // solo se recorta si lleva un nombre largo
+    QSize minimumSizeHint() const override { return {qMin(200, sizeHint().width()), sizeHint().height()}; } // only elide if it contains a long name
 protected:
     void paintEvent(QPaintEvent *) override
     {
@@ -238,7 +238,7 @@ private:
     Clase m_clase;
 };
 
-// Opción o casilla con aspecto de ficha. Sin marca, solo el texto centrado
+// Chip-style radio or checkbox. No indicator, just centered text
 template<class T> class Opcion : public T
 {
 public:
@@ -333,8 +333,8 @@ static QBoxLayout *caja(QWidget *w, QBoxLayout::Direction d, int entre, QMargins
     return l;
 }
 
-// Dos paneles: a la izquierda, lo de siempre; a la derecha, lo de esta pantalla. Si la ventana es estrecha, todo en una
-// columna: «arriba», «cuerpo» y «abajo», que puede quedarse fijo al pie para tener los botones siempre a mano
+// Two panes: left stays constant; right is the current screen. On narrow windows, a single
+// column: "arriba", "cuerpo" and "abajo", which can pin to the bottom so buttons stay within reach
 class Hoja : public QWidget
 {
 public:
@@ -388,7 +388,7 @@ public:
         abajo->show();
         m_rolloLado->setVisible(!e);
         if (alCambiar) alCambiar(e);
-        if (mio) foco->setFocus(); // al cambiarlo de sitio lo ha perdido
+        if (mio) foco->setFocus(); // lost it when reparented
         update();
     }
 protected:
@@ -413,11 +413,11 @@ private:
 };
 
 static QString delSistema(const QString &s) { return s.isEmpty() ? QString() : s == "windows" ? QStringLiteral("Windows") : QStringLiteral("Linux"); }
-static QString esteSistema() { const auto s = QSysInfo::prettyProductName(); return s.left(s.indexOf(" Version ")); } // «Windows 11 Version 25H2»
+static QString esteSistema() { const auto s = QSysInfo::prettyProductName(); return s.left(s.indexOf(" Version ")); } // "Windows 11 Version 25H2"
 static QString entre(const QString &n) { return Ventana::tr("«%1»").arg(n); }
 static QString monitores(qsizetype n) { return n == 1 ? Ventana::tr("1 monitor") : Ventana::tr("%1 monitores").arg(n); }
 static QString nombreModo(Modo m) { return m == Modo::Extender ? Ventana::tr("Extender") : m == Modo::Replicar ? Ventana::tr("Replicar") : Ventana::tr("Replicar y extender"); }
-// En un botón, «&» marca la tecla de acceso
+// On a button, "&" marks the mnemonic
 static QString paraBoton(QString s) { return s.replace('&', "&&"); }
 
 Ventana::Ficha Ventana::ficha(const QString &etiqueta, const QString &nombre, const QString &detalle)
@@ -481,13 +481,13 @@ Ventana::Ventana(Identidad *yo, Red *red, const Sesion::Piezas &piezas, Actualiz
         if (!m_corte.isValid() || m_cara != Cara::Corte || m_hojas->currentIndex() != Mensaje) { m_avance.stop(); return; }
         m_barra->setValue(int(qMin<qint64>(m_corte.elapsed(), Insiste)));
     });
-    // Si se enchufa o se quita un monitor mientras se elige, el dibujo lo dice
+    // If a monitor is plugged or unplugged while choosing, update the diagram
     const auto pantallas = [this] { if (m_hojas->currentIndex() == Eleccion) verMesa(); };
     connect(qGuiApp, &QGuiApplication::screenAdded, this, pantallas, Qt::QueuedConnection);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, pantallas, Qt::QueuedConnection);
     rehacerListas();
     setMinimumSize(480, 480);
-    resize(QSize(960, 600).boundedTo(screen()->availableSize() - QSize(40, 80))); // que quepa también en una pantalla pequeña
+    resize(QSize(960, 600).boundedTo(screen()->availableSize() - QSize(40, 80))); // fit on small screens too
 }
 
 void Ventana::tema(bool oscuro)
@@ -504,12 +504,12 @@ void Ventana::resizeEvent(QResizeEvent *e)
     ordenar();
 }
 
-// --- las páginas
+// --- the pages
 void Ventana::hacerInicio()
 {
     auto *h = new Hoja(226, false);
     m_hoja << h;
-    // Este equipo
+    // This computer
     auto *yo = new Tarjeta;
     auto *vy = caja(yo, QBoxLayout::TopToBottom, 4, {12, 11, 12, 11});
     vy->addWidget(new Letrero(tr("Este equipo"), 13, true, &Colores::suave));
@@ -517,7 +517,7 @@ void Ventana::hacerInicio()
     auto *pildora = new Pildora(esteSistema(), &Colores::acentoTexto, &Colores::acentoSuave, false, &Colores::acentoBorde);
     vy->addWidget(pildora);
     h->a->addWidget(yo);
-    // Cámara
+    // Camera
     auto *vc = caja(m_cajaCamara = new QWidget, QBoxLayout::TopToBottom, 6);
     vc->addWidget(new Letrero(tr("Cámara que prestas"), 13, true, &Colores::suave));
     vc->addWidget(m_camara = new Lista, 1);
@@ -527,12 +527,12 @@ void Ventana::hacerInicio()
     m_cajaCamara->setVisible(m_camara->count() > 1);
     connect(m_camara, &QComboBox::activated, this, [this] { m_yo->elegirCamara(m_camara->currentData().toString()); });
     h->a->addWidget(m_cajaCamara);
-    // Listas
+    // Lists
     auto *va = caja(m_aviso = new Tarjeta, QBoxLayout::LeftToRight, 10, {12, 10, 12, 10});
     va->addWidget(m_avisoTexto = new Letrero({}, 13, false));
     m_aviso->hide();
     h->c->addWidget(m_aviso);
-    // Versión nueva
+    // New version
     if (m_nueva && m_nueva->vale()) {
         auto *t = new Tarjeta(&Colores::acentoSuave, &Colores::acentoBorde);
         caja(t, QBoxLayout::TopToBottom, 0, {12, 12, 12, 12})->addWidget(ponerFila(m_version, new Boton({}, Boton::Fuerte)));
@@ -543,7 +543,7 @@ void Ventana::hacerInicio()
         h->b->addWidget(m_busca);
         connect(m_version.boton, &QPushButton::clicked, this, [this] { if (m_nueva->estado() == Actualizador::Estado::Bajando) m_nueva->parar(); else if (!m_red->enlace()) m_nueva->poner(); });
         connect(m_nueva, &Actualizador::cambia, this, &Ventana::verNueva);
-        connect(m_red, &Red::abierta, m_nueva, &Actualizador::parar); // nunca durante una sesión
+        connect(m_red, &Red::abierta, m_nueva, &Actualizador::parar); // never during a session
         verNueva();
     }
     const auto seccion = [h](QWidget *&en, const QString &t, QLabel *&cuantos, QVBoxLayout *&lista) {
@@ -558,7 +558,7 @@ void Ventana::hacerInicio()
     };
     seccion(m_cajaMios, tr("Mis equipos"), m_cuantosMios, m_mios);
     seccion(m_cajaOtros, tr("En esta red"), m_cuantosOtros, m_otros);
-    // Ninguno todavía
+    // None yet
     auto *vv = caja(m_vacio = new QWidget, QBoxLayout::TopToBottom, 12, {10, 10, 10, 10});
     vv->addStretch();
     vv->addWidget(new Dibujo(Dibujo::Vacio, {84, 44}), 0, Qt::AlignCenter);
@@ -566,7 +566,7 @@ void Ventana::hacerInicio()
     vv->addStretch();
     h->c->addWidget(m_vacio, 1);
     h->c->addStretch();
-    // Dirección a mano
+    // Manual address
     auto *raya = new Tarjeta(&Colores::borde, &Colores::borde);
     raya->setFixedHeight(1);
     h->b->addWidget(raya);
@@ -610,7 +610,7 @@ void Ventana::hacerEleccion()
     v->addWidget(new Letrero(tr("Conectar con"), 13, false, &Colores::suave));
     v->addWidget(m_aQuien = new Letrero({}, 16, true));
     h->a->addLayout(v);
-    // Cada grupo, en su caja: así las opciones de uno no desmarcan las del otro
+    // Each group in its own container so radios in one don't uncheck the other
     const auto grupo = [h](const QString &t, QBoxLayout::Direction d) {
         auto *v = new QVBoxLayout;
         v->setSpacing(6);
@@ -676,7 +676,7 @@ void Ventana::hacerMensaje()
     h->a->addWidget(m_flecha = new Dibujo(Dibujo::Flecha, {20, 20}), 0, Qt::AlignCenter);
     h->a->addWidget(m_otro.caja, 1);
     h->b->addWidget(m_esteAbajo.caja);
-    // Solo el otro equipo, en grande
+    // Just the other computer, large
     auto *vq = caja(m_quien = new QWidget, QBoxLayout::TopToBottom, 14);
     vq->addWidget(new Dibujo(Dibujo::Equipo, {60, 60}), 0, Qt::AlignCenter);
     vq->addWidget(m_quienNombre = new Letrero({}, 16, true), 1);
@@ -726,7 +726,7 @@ void Ventana::hacerMensaje()
         for (auto *l : {h->a, vq}) l->setDirection(e ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
         m_flecha->tumbar(e);
         for (auto *l : {m_quienNombre, m_quienSistema}) l->setAlignment(e ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignCenter);
-        h->abajo->setVisible(!e && m_cara == Cara::Corte); // en una columna sobra: es este mismo equipo
+        h->abajo->setVisible(!e && m_cara == Cara::Corte); // redundant in single-column layout: it's this same computer
     };
 }
 
@@ -809,10 +809,10 @@ void Ventana::hacerConectado()
     connect(m_cortar, &QPushButton::clicked, this, [this] { if (m_red->enlace()) m_red->terminar(); else inicio(); });
 }
 
-// --- inicio
+// --- home
 void Ventana::ordenar()
 {
-    // Como se ve: con dos paneles, primero el izquierdo entero; con uno, la dirección va al final
+    // Visual order: in two-pane mode, left pane first; in one column, manual address goes last
     QList<QWidget *> l{m_camara}, b;
     for (auto *v : {m_mios, m_otros}) for (int i = 0; i < v->count(); ++i) if (auto *w = v->itemAt(i)->widget()) for (auto *q : w->findChildren<QPushButton *>()) b << q;
     if (m_busca) b.prepend(m_version.boton);
@@ -840,14 +840,14 @@ void Ventana::verNueva()
     static_cast<Letrero *>(m_version.detalle)->tinta(e == E::Hay && f != F::Ninguno ? &Colores::avisoTexto : &Colores::suave);
     m_version.boton->setText(e == E::Bajando ? tr("Cancelar") : f != F::Ninguno ? tr("Reintentar") : tr("Actualizar"));
     m_version.boton->setVisible(e != E::Poniendo);
-    // Mientras se instala, ni se llama ni entra nadie
+    // While installing, neither call nor accept anyone
     m_red->ocupar(e == E::Poniendo);
     for (auto *w : std::initializer_list<QWidget *>{m_cajaMios, m_cajaOtros, m_direccion, m_ir}) w->setEnabled(e != E::Poniendo);
 }
 
 void Ventana::rehacerListas()
 {
-    // La lista cambia sola mientras se usa: quien iba con el teclado sigue donde estaba
+    // The list updates live while used: keep keyboard focus on the same item
     auto *antes = m_hojas->currentIndex() == Inicio ? focusWidget() : nullptr;
     const QString foco = antes ? antes->property("clave").toString() : QString();
     vaciar(m_mios);
@@ -900,7 +900,7 @@ void Ventana::rehacerListas()
         });
         poner(f, o, "olvidar" + id, tr("Olvidar «%1»").arg(e.nombre));
         if (!algo) continue;
-        // Aunque no se vea se puede intentar: a lo mejor está encendido y no se anuncia
+        // Even if not seen, we can try: it might be on and just not broadcasting
         auto *b = new Boton(tr("Conectar"), esta ? Boton::Fuerte : Boton::Normal);
         connect(b, &QPushButton::clicked, this, [this, h = e.huella] { elegir(h); });
         poner(f, b, "conectar" + id, tr("Conectar con «%1»").arg(e.nombre));
@@ -936,7 +936,7 @@ void Ventana::rehacerListas()
 void Ventana::aMano()
 {
     if (m_red->enlace()) return;
-    // Dirección, con el puerto detrás si no es el normal
+    // Address, with port appended if non-default
     const auto partes = m_direccion->text().trimmed().split(':');
     const QHostAddress d(partes[0]);
     bool bien = true;
@@ -958,12 +958,12 @@ void Ventana::inicio(const QString &aviso, bool malo)
     if (m_hojas->currentIndex() == Inicio) { if (!aviso.isEmpty()) m_hoja[Inicio]->subir(); return; }
     m_hojas->setCurrentIndex(Inicio);
     m_hoja[Inicio]->subir();
-    // Al primer botón de la lista: el único que hay sin riesgo de aceptar nada
+    // To the first list button: the only safe target that won't accept anything
     for (auto *b : m_cajaMios->findChildren<QPushButton *>()) if (b->isVisibleTo(this) && b->property("clave").toString().startsWith("conectar")) { b->setFocus(); return; }
     m_direccion->setFocus();
 }
 
-// --- mensajes
+// --- messages
 void Ventana::mostrar(Cara cara, const QString &titulo, const QString &texto, const QString &si, const QString &no, const QString &sistema, const QString &codigo)
 {
     m_alSi = nullptr;
@@ -1002,14 +1002,14 @@ void Ventana::mostrar(Cara cara, const QString &titulo, const QString &texto, co
     m_siempre->hide();
     m_si->setText(si);
     m_si->setVisible(!si.isEmpty());
-    // Lo que abre otro equipo puede salir justo donde se iba a hacer clic: hasta que dé tiempo a verlo, no se puede aceptar
+    // Remote-initiated prompts can pop up right under the cursor: block accepting until there's time to read them
     const bool deFuera = cara == Cara::Codigo || cara == Cara::Peticion;
     m_si->setEnabled(!deFuera);
     if (deFuera) m_calma.start(); else m_calma.stop();
     m_no->setText(no);
     if (m_hojas->currentIndex() != Mensaje) m_hoja[Mensaje]->subir();
     m_hojas->setCurrentIndex(Mensaje);
-    m_no->setFocus(); // lo que da acceso nunca se acepta con un Intro perdido
+    m_no->setFocus(); // anything granting access is never accepted by a stray Enter
 }
 
 void Ventana::esperar(const QString &titulo, const QString &texto, const QString &sistema) { mostrar(Cara::Llamando, titulo, texto, {}, tr("Cancelar"), sistema); }
@@ -1057,7 +1057,7 @@ void Ventana::preguntarPeticion()
     activateWindow();
 }
 
-// --- dirección y modo
+// --- direction and mode
 Papel Ventana::papelElegido() const { return m_dir[1]->isChecked() ? Papel::Prestar : Papel::Usar; }
 Modo Ventana::modoElegido() const { return m_modo[1]->isChecked() ? Modo::Replicar : m_modo[2]->isChecked() ? Modo::Mixto : Modo::Extender; }
 
@@ -1114,7 +1114,7 @@ void Ventana::llamar(const QByteArray &huella, Papel papel, Modo modo)
     m_red->conectar(huella, papel, modo);
 }
 
-// --- la sesión
+// --- the session
 void Ventana::abierta()
 {
     m_corte.invalidate();
@@ -1125,7 +1125,7 @@ void Ventana::abierta()
     connect(m_sesion.get(), &Sesion::fallo, this, [this](const QString &t) { m_fallo = t; });
     connect(m_sesion.get(), &Sesion::cambia, this, [this] {
         conectados();
-        if (std::exchange(m_estabaAlla, m_sesion->alla()) == m_sesion->alla()) return; // la cámara o el micrófono
+        if (std::exchange(m_estabaAlla, m_sesion->alla()) == m_sesion->alla()) return; // camera or microphone
         if (m_sesion->papel() == Papel::Prestar && !m_sesion->alla() && !m_piezas.oculta) { raise(); activateWindow(); }
     });
     m_estabaAlla = false;
@@ -1138,7 +1138,7 @@ void Ventana::abierta()
     verArchivos();
 }
 
-// --- los archivos copiados
+// --- copied files
 static QString cuales(const Archivos::Que &q) { return q.n < 1 ? Ventana::tr("lo que has copiado") : q.n == 1 ? entre(q.nombre) : q.n == 2 ? Ventana::tr("%1 y 1 más").arg(entre(q.nombre)) : Ventana::tr("%1 y %2 más").arg(entre(q.nombre)).arg(q.n - 1); }
 static QString pesa(qint64 b) { return QLocale().formattedDataSize(b, b < 10 << 20 ? 1 : 0, QLocale::DataSizeTraditionalFormat); }
 
@@ -1198,7 +1198,7 @@ QString Ventana::queHaPasado() const
 void Ventana::avisarArchivos()
 {
     const auto *a = m_sesion->archivos();
-    // Lo que ha llegado enseguida no merece interrumpir a nadie
+    // Anything that arrived quickly isn't worth interrupting anyone
     if (m_piezas.avisar && a->largo() && (a->aviso() == Archivos::Aviso::Listo || a->aviso() == Archivos::Aviso::ListoAparte)) m_piezas.avisar(a->aviso() == Archivos::Aviso::Listo ? tr("Listo para pegar") : tr("Han llegado los archivos"), queHaPasado());
 }
 
@@ -1216,7 +1216,7 @@ void Ventana::conectados()
     const int replicas = modo == Modo::Extender ? 0 : modo == Modo::Replicar ? n : qMin(1, n), extras = n - replicas;
     const QString r = replicas == 1 ? tr("1 réplica") : tr("%1 réplicas").arg(replicas), x = extras == 1 ? tr("1 extra") : tr("%1 extras").arg(extras);
     m_pantallas.detalle->setText(!n ? QString() : replicas && extras ? r + " + " + x : replicas ? r : x);
-    // Qué se ve
+    // What is shown
     QString t = presto ? tr("Este equipo presta %1.").arg(monitores(n)) : tr("Este equipo usa %1 del otro.").arg(monitores(n));
     if (modo == Modo::Replicar) t = presto ? tr("Aquí se ve la pantalla del otro equipo, en %1.").arg(monitores(n)) : tr("La pantalla de este equipo se ve en %1 del otro.").arg(monitores(n));
     if (modo == Modo::Mixto) t = (presto ? tr("Aquí se ve la pantalla del otro equipo") : tr("La pantalla de este equipo se ve en el otro")) + (n > 1 ? tr(" y se amplía con %1 más.").arg(monitores(n - 1)) : QStringLiteral("."));
@@ -1224,7 +1224,7 @@ void Ventana::conectados()
     m_activos->reparto(m_sesion->papel(), modo, n);
     m_activos->setAccessibleName(t);
     m_resumen->setText(t);
-    // Qué está encendido, y de quién es
+    // What is on, and whose it is
     m_enUso->setVisible(camara || micro);
     m_usoCamara->setVisible(camara);
     m_usoMicro->setVisible(micro);
@@ -1232,7 +1232,7 @@ void Ventana::conectados()
     m_textoMicro->setText(presto ? tr("Micrófono abierto") : tr("Micrófono del otro equipo abierto"));
     m_cualCamara->setText(m_camara->currentText());
     m_cualCamara->setVisible(camara && presto && m_camara->count());
-    // Quién maneja y cómo se cambia
+    // Who is in control and how to switch
     m_atajo->setVisible(n);
     m_teclas->setVisible(presto);
     m_comoCambiar->setVisible(presto);
@@ -1240,7 +1240,7 @@ void Ventana::conectados()
     m_mando->setText(presto ? alla ? tr("Tu teclado y tu ratón están manejando %1.").arg(otro) : tr("Tu teclado y tu ratón están manejando este equipo.")
         : alla ? tr("El teclado y el ratón de %1 están manejando este equipo.").arg(otro) : tr("El teclado y el ratón de %1 están ahora en su equipo.").arg(otro));
     if (!presto && m_sesion->propio()) m_mando->setText(tr("Mandas tú: el otro equipo no puede mover nada."));
-    // Qué se deja manejar
+    // What control is allowed
     m_control->setVisible(n);
     m_queControl->setText(presto ? tr("Qué se manda a %1").arg(otro) : tr("Qué puede manejar aquí %1").arg(otro));
     m_raton->setChecked(m_sesion->raton());
@@ -1269,7 +1269,7 @@ void Ventana::cerrada(Enlace::Fin f)
     m_sesion.reset();
     const auto *q = m_paraSesion ? m_yo->equipo(m_ultimo) : nullptr;
     if (f == Enlace::Fin::Cortado && llame) m_corte.start();
-    // Mientras el otro no se entera del corte, contesta que está ocupado
+    // Until the peer notices the drop, it replies that it's busy
     if (m_corte.isValid() && m_corte.elapsed() < Insiste && (f == Enlace::Fin::Cortado || f == Enlace::Fin::Ocupado || f == Enlace::Fin::Caducado)) {
         mostrar(Cara::Corte, tr("Se ha perdido la conexión"), tr("Volviendo a conectar con «%1»…").arg(m_llamando), {}, tr("Volver al inicio"), q ? q->sistema : QString());
         m_barra->setValue(int(m_corte.elapsed()));
@@ -1282,7 +1282,7 @@ void Ventana::cerrada(Enlace::Fin f)
     const auto aviso = std::exchange(m_fallo, {});
     const auto texto = aviso.isEmpty() ? porque(f, m_llamando) : aviso;
     if (texto.isEmpty()) { inicio(); return; }
-    // Volver a llamar solo tiene sentido si llamó este equipo y el motivo puede cambiar
+    // Reconnecting only makes sense if we called and the reason can clear
     const bool sesion = m_red->ultimaSaliente() && m_paraSesion;
     const bool otra = sesion && q && f != Enlace::Fin::NoEmparejado && f != Enlace::Fin::OtroEquipo && f != Enlace::Fin::Version && (f != Enlace::Fin::NoPuede || !aviso.isEmpty());
     mostrar(Cara::Fallo, habia || volvia ? tr("Se ha cerrado la conexión") : m_red->ultimaSaliente() ? sesion ? tr("No se ha podido conectar") : tr("No se han podido emparejar") : tr("La conexión no ha seguido adelante"),

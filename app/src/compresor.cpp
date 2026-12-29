@@ -12,13 +12,13 @@ struct Compresor::Dentro {
     AVPacket *p = av_packet_alloc();
     qint64 n = 0;
     SwsContext *sws = nullptr;
-    AVBufferRef *grafica = nullptr; // solo VAAPI
+    AVBufferRef *grafica = nullptr; // VAAPI only
     ~Dentro() { sws_freeContext(sws); av_buffer_unref(&grafica); avcodec_free_context(&c); av_frame_free(&f); av_packet_free(&p); }
 };
 
 Compresor::Compresor(int w, int h, int porSegundo, int bits, const QString &solo) : d(new Dentro)
 {
-    // h264_mf solo con la gráfica: por programa retiene 16 imágenes, medio segundo
+    // h264_mf with GPU only: software mode buffers 16 frames, half a second
     for (const char *n : {"h264_mf", "libopenh264", "libx264"}) {
         const AVCodec *k = avcodec_find_encoder_by_name(n);
         if (!k || (!solo.isEmpty() && solo != QLatin1String(n))) continue;
@@ -48,7 +48,7 @@ Compresor::Compresor(int w, int h, int porSegundo, int bits, const QString &solo
 }
 Compresor::Compresor(int w, int h, Pantalla, const QString &solo) : d(new Dentro)
 {
-    av_log_set_level(AV_LOG_FATAL); // que no haya esa gráfica es normal, y libx264 lo cuenta todo
+    av_log_set_level(AV_LOG_FATAL); // lacking that GPU is normal, and libx264 logs everything
     for (const char *n : {"h264_vaapi", "h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "libx264", "libopenh264"}) {
         const AVCodec *k = avcodec_find_encoder_by_name(n);
         if (!k || (!solo.isEmpty() && solo != QLatin1String(n))) continue;
@@ -64,7 +64,7 @@ Compresor::Compresor(int w, int h, Pantalla, const QString &solo) : d(new Dentro
         c->time_base = {1, 120};
         c->framerate = {120, 1};
         c->pix_fmt = va ? AV_PIX_FMT_VAAPI : otra ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
-        c->gop_size = 1200; // las completas se piden cuando hacen falta
+        c->gop_size = 1200; // keyframes are requested as needed
         c->max_b_frames = 0;
         c->flags |= AV_CODEC_FLAG_LOW_DELAY;
         AVDictionary *o = nullptr;
@@ -106,7 +106,7 @@ Compresor::Compresor(int w, int h, Pantalla, const QString &solo) : d(new Dentro
         d->f->width = w;
         d->f->height = h;
         d->c = c;
-        // Hay gráficas que se abren y luego no comprimen: se prueba con una imagen
+        // Some GPUs open and then fail to encode: test with one frame
         if (bien && av_frame_get_buffer(d->f, 0) >= 0) {
             for (int i = 0; i < 3 && d->f->data[i]; ++i) memset(d->f->data[i], 128, size_t(d->f->linesize[i]) * size_t(i ? h / 2 : h));
             if (!comprimir(true).isEmpty()) return;
@@ -121,11 +121,11 @@ Compresor::Compresor(int w, int h, Pantalla, const QString &solo) : d(new Dentro
 QList<Compresor::Trozo> Compresor::entraBgrx(const uint8_t *p, int paso, bool completa)
 {
     if (!d->c || av_frame_make_writable(d->f) < 0) return {};
-    // Sin decir el color, sale BT.601 de rango limitado, que es lo acordado (PROTOCOLO.md)
+    // Without specifying color, limited-range BT.601 is produced, as agreed (PROTOCOLO.md)
     d->sws = sws_getCachedContext(d->sws, d->f->width, d->f->height, AV_PIX_FMT_BGR0, d->f->width, d->f->height, AVPixelFormat(d->f->format), SWS_POINT, nullptr, nullptr, nullptr);
     if (!d->sws) return {};
     sws_scale(d->sws, &p, &paso, 0, d->f->height, d->f->data, d->f->linesize);
-    return comprimir(completa || d->n == 1); // la 0 fue la de ensayo
+    return comprimir(completa || d->n == 1); // 0 was the test frame
 }
 Compresor::~Compresor() = default;
 bool Compresor::vale() const { return d->c; }

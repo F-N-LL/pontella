@@ -1,5 +1,5 @@
 #pragma once
-// Recibe por PipeWire las imágenes de una pantalla virtual y las comprime. Si no da tiempo, se salta las intermedias.
+// Receives frames of a virtual display over PipeWire and encodes them. Drops intermediate frames if behind.
 #include "aparatos.h"
 #include <QByteArray>
 #include <QObject>
@@ -18,24 +18,24 @@ class VideoPw : public QObject
 {
     Q_OBJECT
 public:
-    VideoPw(quint32 nodo, QSize tam, bool existe = false, QObject *padre = nullptr); // existe: el tamaño y el ritmo los pone ella
+    VideoPw(quint32 nodo, QSize tam, bool existe = false, QObject *padre = nullptr); // existing: it sets its own size and rate
     ~VideoPw() override;
     bool vale() const { return m_flujo; }
-    void ver(bool si);     // empieza (con una imagen completa) o para de comprimir; la pantalla sigue existiendo
+    void ver(bool si);     // starts (with a keyframe) or pauses encoding; the display keeps existing
     void pausar(bool si);
-    void recibir();        // de PipeWire, en su hilo
+    void recibir();        // from PipeWire, on its thread
     void formato(quint32 id, const spa_pod *p);
-    // GNOME da el puntero aparte: la versión 50 no manda imágenes nuevas cuando solo se mueve él
-    struct Puntero { bool hay = false; int x = 0, y = 0, dx = 0, dy = 0, w = 0, h = 0; std::vector<uint8_t> dibujo; }; // RGBA, ya multiplicado
+    // GNOME sends the cursor separately: version 50 sends no new frames when only the cursor moves
+    struct Puntero { bool hay = false; int x = 0, y = 0, dx = 0, dy = 0, w = 0, h = 0; std::vector<uint8_t> dibujo; }; // premultiplied RGBA
     static void dibujar(std::vector<uint8_t> &bgrx, QSize tam, const Puntero &p);
 Q_SIGNALS:
     void paquete(bool completa, const QByteArray &h264);
     void fallo(const QString &porque);
-    void cortada(); // GNOME deja de darla si al monitor le cambian la resolución: hay que pedirla otra vez
+    void cortada(); // GNOME stops delivering frames if the monitor changes resolution: request it again
 private:
     void trabajar();
     bool leerPuntero(const spa_meta *m);
-    QSize m_tam, m_tamUltima; // con m_mu; el primero solo lo cambia el hilo de PipeWire
+    QSize m_tam, m_tamUltima; // guarded by m_mu; the first is only modified on the PipeWire thread
     pw_thread_loop *m_hilo = nullptr;
     pw_context *m_ctx = nullptr;
     pw_core *m_core = nullptr;
@@ -44,9 +44,9 @@ private:
     std::unique_ptr<Oyente> m_oye;
     std::mutex m_mu;
     std::condition_variable m_hay;
-    std::vector<uint8_t> m_ultima, m_trabajo; // BGRx, sin relleno al final de cada fila
+    std::vector<uint8_t> m_ultima, m_trabajo; // BGRx, no row padding
     Puntero m_puntero;
-    bool m_empezada = false; // solo del hilo de PipeWire
+    bool m_empezada = false; // PipeWire thread only
     bool m_nueva = false, m_ver = false, m_pausa = false, m_completa = false, m_fin = false;
     std::thread m_obrero;
 };

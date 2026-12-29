@@ -1,5 +1,5 @@
-// Pantallas virtuales, teclado y ratón en KDE Plasma (KWin en Wayland).
-// KWin solo da permiso al ejecutable que figura en su archivo .desktop (ver ../instalar.sh)
+// Virtual displays, keyboard and mouse on KDE Plasma (KWin on Wayland).
+// KWin only grants permission to the executable listed in its .desktop file (see ../instalar.sh)
 #include "captura.h"
 #include "destino_linux.h"
 #include "wayland-fake-input-client-protocol.h"
@@ -7,7 +7,7 @@
 #ifdef PONTELLA_KPIPEWIRE
 #include <PipeWireEncodedStream>
 using Video = PipeWireEncodedStream;
-#else // antes de Plasma 6.8, KPipeWire no sabe pausar: se comprime como en GNOME
+#else // before Plasma 6.8, KPipeWire cannot pause: encode like on GNOME
 #include "video_linux.h"
 using Video = VideoPw;
 #endif
@@ -21,9 +21,9 @@ using Video = VideoPw;
 
 namespace {
 #ifdef PONTELLA_KPIPEWIRE
-constexpr uint32_t VersionCast = 6; // la que da el número de serie
+constexpr uint32_t VersionCast = 6; // the version that reports serial numbers
 #else
-constexpr uint32_t VersionCast = 5; // con otra más nueva llegarían avisos que aquí no se atienden
+constexpr uint32_t VersionCast = 5; // a newer version would send events we don't handle here
 #endif
 class DestinoKwin;
 struct Virtual {
@@ -31,7 +31,7 @@ struct Virtual {
     int n = 0;
     Monitor m;
     zkde_screencast_stream_unstable_v1 *flujo = nullptr;
-    quint64 serie = 0; // sin KPipeWire, el nodo
+    quint64 serie = 0; // without KPipeWire, the node
     Video *video = nullptr;
     bool pedida = false;
     bool replica() const { return !m.nombre.isEmpty(); }
@@ -93,7 +93,7 @@ public:
         m_colocar.stop();
         for (const auto c : std::exchange(m_teclas, {})) org_kde_kwin_fake_input_keyboard_key(m_mano, c, 0);
         for (const auto c : std::exchange(m_botones, {})) org_kde_kwin_fake_input_button(m_mano, c, 0);
-        for (auto &p : m_l) { quitarVideo(*p); zkde_screencast_stream_unstable_v1_close(p->flujo); } // «close» ya la destruye
+        for (auto &p : m_l) { quitarVideo(*p); zkde_screencast_stream_unstable_v1_close(p->flujo); } // "close" already destroys it
         m_l.clear();
         m_despierto = QDBusUnixFileDescriptor();
         volcar();
@@ -111,7 +111,7 @@ public:
     void mover(int dx, int dy) override
     {
         if (m_l.empty()) return;
-        // La imagen va en píxeles y KWin cuenta ya escalado
+        // Video is in pixels while KWin uses scaled coordinates
         const double k = m_l[0]->replica() ? m_escala : 1;
         if (int cual; m_corral.hay()) {
             const auto p = m_corral.mover(dx / k, dy / k, &cual);
@@ -128,7 +128,7 @@ public:
         if (h) org_kde_kwin_fake_input_axis(m_mano, 1, wl_fixed_from_double(h / 12.));
         volcar();
     }
-    // Con el mando en el otro equipo, sus monitores no enseñan esto: si el puntero se quedara allí, el trackpad movería uno que no se ve
+    // While control is on the other computer, its monitors don't show this one: leaving the pointer there would let the trackpad move an invisible one
     void mando(bool aqui) override
     {
         if (m_l.empty() || m_aqui == aqui) return;
@@ -148,7 +148,7 @@ private:
             volcar();
             return;
         }
-        m_porCentrar = true; // Qt aún no ha visto la pantalla nueva
+        m_porCentrar = true; // Qt hasn't seen the new screen yet
     }
     static QScreen *pantalla(const Virtual &p)
     {
@@ -156,14 +156,14 @@ private:
         return nullptr;
     }
     int nuevas() const { return int(std::count_if(m_l.begin(), m_l.end(), [](const auto &p) { return !p->replica(); })); }
-    // Le han cambiado la resolución o la escala a una de las que se replican
+    // One of the mirrored displays changed resolution or scale
     void cambiadas()
     {
         const auto l = Captura::monitores();
         for (auto &p : m_l) for (const auto &m : l) if (p->replica() && m.nombre == p->m.nombre && (m.w != p->m.w || m.h != p->m.h)) { p->m.w = m.w; p->m.h = m.h; comprimir(*p); }
         acorralar();
     }
-    // Replicando, el puntero no sale de lo que se ve
+    // When mirroring, the pointer never leaves what is visible
     void acorralar()
     {
         m_corral = {};
@@ -195,7 +195,7 @@ private:
         auto *r = wl_display_get_registry(d);
         wl_registry_add_listener(r, &rl, this);
         wl_display_roundtrip(d);
-        wl_registry_destroy(r); // que no llame a este objeto cuando ya no esté
+        wl_registry_destroy(r); // don't call back into this object after it is gone
         if (!m_cast || !m_mano) return false;
         org_kde_kwin_fake_input_authenticate(m_mano, "Pontella", "Teclado y ratón de otro equipo");
         return true;
@@ -227,7 +227,7 @@ private:
         connect(v, &PipeWireEncodedStream::newPacket, this, [this, n = p.n](const PipeWireEncodedStream::Packet &k) { Q_EMIT paquete(n, k.isKeyFrame(), k.data()); });
         connect(v, &PipeWireBaseEncodedStream::errorFound, this, [n = p.n](const QString &e) { qWarning("pantalla %d: %s", n, qPrintable(e)); });
         v->start();
-        // KPipeWire solo hace caso al límite si cambia en marcha; con el suyo (60 justos) tira una imagen de cada tres por el redondeo
+        // KPipeWire only honors the cap if changed at runtime; at its default (exact 60) it drops one in three frames due to rounding
         v->setMaxFramerate(120);
 #else
         auto *v = p.video = new Video(quint32(p.serie), {p.m.w, p.m.h}, true, this);
@@ -237,7 +237,7 @@ private:
 #endif
     }
 
-    // --- colocación: como están en la mesa; las propias, a la izquierda. Si se recolocan en Ajustes, se recuerda.
+    // --- layout: as arranged on the desk; local ones on the left. Repositioning in Settings is remembered.
     QString firma() const { QList<Monitor> l; for (const auto &p : m_l) l << p->m; return Sitios::firma(l); }
     void colocar()
     {
@@ -283,10 +283,10 @@ private:
         QJsonObject o;
         for (const auto &v : QJsonDocument::fromJson(q.readAllStandardOutput()).object()["outputs"].toArray()) {
             const auto s = v.toObject();
-            if (s["enabled"].toBool(true)) // las virtuales no traen el campo
+            if (s["enabled"].toBool(true)) // virtual ones omit the field
                 o[s["name"].toString()] = QJsonObject{{"x", s["pos"].toObject()["x"]}, {"y", s["pos"].toObject()["y"]}, {"p", s["priority"]}};
         }
-        if (o.size() < nuevas() + 1) return; // a medias: mejor lo de antes
+        if (o.size() < nuevas() + 1) return; // incomplete: better keep the previous one
         m_sitios.guardar(firma(), o);
     }
 

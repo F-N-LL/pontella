@@ -1,5 +1,5 @@
-// pontella-actualizar <version> <sistema> <firma> <paquete>: instala una versión nueva. Lo llama Pontella con pkexec, así que corre como
-// root y no se fía de quien llama: copia el paquete donde nadie más puede tocarlo, y solo lo instala si va firmado y es más nuevo que este.
+// pontella-actualizar <version> <system> <signature> <package>: installs a new version. Called by Pontella via pkexec, so it runs as
+// root and does not trust the caller: copies the package where no one else can touch it, and installs it only if signed and newer than this one.
 #include "../src/firma.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -49,7 +49,7 @@ int main(int n, char **v)
     for (int i = 0; i < 32; ++i) snprintf(suma + i * 2, 3, "%02x", h[i]);
     if (!pontella_firma_buena(version, sistema, suma, v[3])) return fin("la firma no es buena: no se instala.");
 
-    // apt lee los paquetes con otro usuario
+    // apt reads packages as a different user
     if (!arch) { chmod(dir, 0755); chmod(ruta, 0644); }
     const pid_t p = fork();
     if (!p) {

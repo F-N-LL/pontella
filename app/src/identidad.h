@@ -1,5 +1,5 @@
 #pragma once
-// Quién es este equipo (un certificado propio, creado la primera vez) y con cuáles está emparejado.
+// Who this computer is (its own certificate, created on first run) and which peers it is paired with.
 #include "monitor.h"
 #include <QList>
 #include <QObject>
@@ -7,18 +7,18 @@
 #include <QSslKey>
 #include <array>
 
-enum class Papel { Prestar, Usar }; // lo que hace este equipo: prestar sus monitores y teclado, o usar los del otro
+enum class Papel { Prestar, Usar }; // what this computer does: lend its monitors and keyboard, or use the peer's
 inline Papel contrario(Papel p) { return p == Papel::Prestar ? Papel::Usar : Papel::Prestar; }
 inline QString aTexto(Papel p) { return p == Papel::Prestar ? QStringLiteral("prestar") : QStringLiteral("usar"); }
 
 struct Equipo {
-    QByteArray huella; // SHA-256 de su certificado: es lo que lo identifica, no el nombre
+    QByteArray huella; // SHA-256 of its certificate: this is what identifies it, not the name
     QString nombre, sistema, direccion;
     quint16 puerto = 0;
-    // Puede conectarse sin preguntar, según lo que vaya a hacer este equipo: dejarle los monitores no es dejarse controlar
+    // Can connect without asking, depending on this computer's role: lending monitors is not giving away control
     std::array<bool, 2> automatico = {};
-    Modo modo = Modo::Extender; // lo último que se eligió al llamarlo
-    QString papel = {}; // y qué hacía este equipo: prestar, usar; vacío, aún no se ha elegido
+    Modo modo = Modo::Extender; // last choice made when calling it
+    QString papel = {}; // and what this computer did: prestar, usar; empty if not chosen yet
 };
 
 class Identidad : public QObject
@@ -31,14 +31,14 @@ public:
     const QSslKey &clave() const { return m_clave; }
     QByteArray huella() const { return m_huella; }
     QString carpeta() const { return m_carpeta; }
-    QString camara() const { return m_camara; } // la elegida para prestar; vacío, la primera
+    QString camara() const { return m_camara; } // chosen camera to lend; empty means the first
     void elegirCamara(const QString &id) { m_camara = id; guardarAjustes(); }
-    bool actualizar() const { return m_actualizar; } // buscar versiones nuevas
+    bool actualizar() const { return m_actualizar; } // check for new versions
     void actualizar(bool si) { m_actualizar = si; guardarAjustes(); }
     QString nombre() const { return m_nombre; }
     bool automatico(const QByteArray &huella, Papel p) const { const auto *e = equipo(huella); return e && e->automatico[int(p)]; }
     static QString sistema(); // windows, linux
-    static QString limpio(const QString &nombre); // nombre ajeno, apto para enseñarlo
+    static QString limpio(const QString &nombre); // remote name, safe to display
 
     const QList<Equipo> &equipos() const { return m_equipos; }
     const Equipo *equipo(const QByteArray &huella) const;

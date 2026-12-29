@@ -1,6 +1,6 @@
 #!/bin/bash
-# Pasa todas las pruebas, cada una en su proceso y varias a la vez. Uso: todas.sh <programa de pruebas> [cuántas a la vez]
-# No toca la pantalla, el sonido ni el portapapeles de verdad. Termina con error si falla alguna
+# Runs all tests, each in its own process and several in parallel. Usage: todas.sh <test binary> [how many at once]
+# Does not touch the real screen, sound or clipboard. Exits non-zero if any fails
 P=$(realpath "$1") || exit 2
 [ -x "$P" ] || { echo "No está $P"; exit 2; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -10,7 +10,7 @@ N=$(wc -l <<< "$L")
 [ "$N" -gt 40 ] || { echo "Solo salen $N pruebas:"; echo "$L"; exit 2; }
 una() {
   local f=$T/${1/:/-}.txt o=$T/${1/:/-}.log
-  # En Windows el programa no tiene consola
+  # On Windows the program has no console
   if [ "$OS" = Windows_NT ]; then timeout 100 "$P" "$1" -o "$(cygpath -m "$f")",txt > "$o" 2>&1; else timeout 100 "$P" "$1" > "$f" 2>&1; fi
   local r=$?
   [ $r = 0 ] && grep -q '^Totals:.* 0 failed' "$f" && return

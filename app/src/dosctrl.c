@@ -1,6 +1,6 @@
-// pontella-dosctrl: escribe una línea cada vez que se pulsan los dos Ctrl a la vez. Con «actividad», cuando se está usando un ratón,
-// un trackpad o un teclado de este equipo: como mucho cuatro por segundo, para que no se pueda seguir lo que se escribe.
-// Va con el grupo «input» para poder leerlos, y por eso no dice nada más: ni qué teclas son. Acaba al cerrarse la entrada.
+// pontella-dosctrl: writes a line whenever both Ctrl keys are pressed together. With "actividad", whenever a local mouse,
+// trackpad or keyboard is used: at most four times per second so typing cannot be traced.
+// Runs under the "input" group to read them, so it reports nothing else: not even which keys. Exits when stdin closes.
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -24,7 +24,7 @@ static long ahora(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000L + t.tv_nsec / 1000000;
 }
-// ¿Es alguien usándolo? Un golpe a la mesa mueve el ratón, pero poco
+// Is someone actually using it? Bumping the desk moves the mouse, but only a little
 static int uso(const struct input_event *e, long t)
 {
     if (e->type == EV_KEY) return e->value;
@@ -53,7 +53,7 @@ int main(int c, char **v)
     actividad = c > 1 && !strcmp(v[1], "actividad");
     f[0] = (struct pollfd){0, POLLIN, 0};
     f[1] = (struct pollfd){inotify_init1(IN_NONBLOCK | IN_CLOEXEC), POLLIN, 0};
-    inotify_add_watch(f[1].fd, "/dev/input", IN_ATTRIB); // un teclado nuevo: cuando udev ya le ha puesto los permisos
+    inotify_add_watch(f[1].fd, "/dev/input", IN_ATTRIB); // a new keyboard: once udev has set its permissions
     DIR *d = opendir("/dev/input");
     for (struct dirent *e; d && (e = readdir(d));) abre(e->d_name);
     if (d) closedir(d);
@@ -90,7 +90,7 @@ int main(int c, char **v)
                 const struct inotify_event *e = (void *)(b + i);
                 i += (ssize_t)sizeof *e + e->len;
                 if (!e->len) continue;
-                // Si ya estaba abierto se abriría dos veces: se compara el dispositivo
+                // If already open it would open twice: compare device IDs
                 char r[300], q[300], s[64];
                 int ya = 0;
                 snprintf(r, sizeof r, "/dev/input/%s", e->name);

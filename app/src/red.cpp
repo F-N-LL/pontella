@@ -23,10 +23,10 @@ bool Red::cercana(const QHostAddress &a)
     bool v4 = false;
     const QHostAddress d(a.toIPv4Address(&v4));
     if (!v4) return false;
-    // Privadas, la propia máquina, enlace local y las compartidas (RFC 6598), que usan VPN como Tailscale
+    // Private, loopback, link-local and shared (RFC 6598) addresses, used by VPNs like Tailscale
     static const auto privadas = [] { QList<QPair<QHostAddress, int>> l; for (const char *r : {"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10"}) l << QHostAddress::parseSubnet(r); return l; }();
     for (const auto &r : privadas) if (d.isInSubnet(r)) return true;
-    // Hay redes locales con direcciones públicas
+    // Some local networks use public addresses
     static QList<QPair<QHostAddress, int>> propias;
     static QDeadlineTimer hasta(0);
     if (hasta.hasExpired()) {
@@ -78,7 +78,7 @@ void Red::llega()
         connect(e, &Enlace::cerrada, e, &QObject::deleteLater);
         connect(e, &Enlace::presentado, this, [this, e, cuenta] {
             delete cuenta;
-            // Quien ya está emparejado pasa delante de un desconocido que solo ha pedido emparejarse
+            // An already-paired peer takes priority over a stranger just asking to pair
             if (m_enlace && !m_ocupada && e->sesion() && m_enlace->entrante() && !m_enlace->sesion() && !m_enlace->confirmado()) m_enlace->terminar(Enlace::Fin::Ocupado);
             if (m_enlace || m_ocupada || (!e->sesion() && !m_sinEmparejar.hasExpired())) { e->terminar(Enlace::Fin::Ocupado); return; }
             if (e->sesion() && !puede(e->papel())) { e->terminar(Enlace::Fin::NoPuede); return; }
@@ -145,7 +145,7 @@ const Visto *Red::visto(const QByteArray &huella) const
     return i == m_vistos.cend() ? nullptr : &*i;
 }
 
-// --- anuncios: cada dos segundos, un paquete a la red local con el nombre y el puerto
+// --- announcements: every two seconds, broadcast name and port on the local network
 void Red::anunciarse(bool si)
 {
     if (!si) { m_anuncio.stop(); m_udp.close(); m_vistos.clear(); Q_EMIT cambianVistos(); return; }
@@ -177,7 +177,7 @@ void Red::oir()
 {
     while (m_udp.hasPendingDatagrams()) {
         const auto d = m_udp.receiveDatagram(2048);
-        // Se contesta solo a quien se anuncia: un cortafuegos que no deja entrar anuncios sí suele dejar entrar la respuesta al propio
+        // Reply only to whoever announced: a firewall blocking incoming broadcasts often allows replies to its own
         if (cercana(d.senderAddress()) && anotar(d.data(), d.senderAddress())) m_udp.writeDatagram(tarjeta(true), d.senderAddress(), quint16(d.senderPort()));
     }
 }

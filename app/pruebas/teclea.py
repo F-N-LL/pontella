@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# teclea.py tubería: teclado y ratón simulados (hace falta root). Lee líneas «tipo código valor»; solo para las pruebas
+# teclea.py pipe: simulated keyboard and mouse (needs root). Reads "type code value" lines; for tests only
 import fcntl, os, struct, sys, time
 t = sys.argv[1]
 if os.path.exists(t): os.unlink(t)

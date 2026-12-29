@@ -1,4 +1,4 @@
-// Altavoces y micrófono (PipeWire) y cámara (V4L2) de verdad, en Linux
+// Real speakers and microphone (PipeWire) and camera (V4L2) on Linux
 #include "aparatos.h"
 #include <QDir>
 #include <QGuiApplication>
@@ -22,7 +22,7 @@ extern "C" {
 }
 
 namespace {
-// Un flujo de sonido con su propio hilo. «tanda» recibe la memoria y cuántas muestras por canal: devuelve las que ha puesto
+// An audio stream on its own thread. "tanda" receives the buffer and frame count per channel: returns how many it wrote
 class Flujo
 {
 public:
@@ -31,7 +31,7 @@ public:
         pw_init(nullptr, nullptr);
         m_hilo = pw_thread_loop_new("pontella-aparato", nullptr);
         m_ctx = pw_context_new(pw_thread_loop_get_loop(m_hilo), nullptr, 0);
-        // Quita del micrófono lo que esté sonando por los altavoces por defecto
+        // Cancels whatever is playing on the default speakers from the microphone
         if (m_ctx && sinEco) sinEco = pw_context_load_module(m_ctx, "libpipewire-module-echo-cancel",
             "{ monitor.mode = true  audio.channels = 1  audio.position = [ MONO ]  capture.props = { node.name = \"pontella_eco_micro\" }  source.props = { node.name = \"pontella_sin_eco\"  node.description = \"Pontella, sin eco\" } }", nullptr);
         m_core = m_ctx ? pw_context_connect(m_ctx, nullptr, 0) : nullptr;
@@ -115,11 +115,11 @@ public:
         });
     }
 private:
-    QByteArray m_junto; // solo en el hilo del sonido, mientras hay flujo
+    QByteArray m_junto; // only on the audio thread, while streaming
     std::unique_ptr<Flujo> m_f;
 };
 
-// --- cámara. Los nombres y las unidades son los de siempre (PROTOCOLO.md); la exposición ya viene en décimas de milisegundo
+// --- camera. Names and units match PROTOCOLO.md; exposure is already in tenths of a millisecond
 struct Mando { const char *nombre; uint32_t cual; const char *modo; uint32_t autom; };
 const Mando Mandos[] = {{"brightness", V4L2_CID_BRIGHTNESS, nullptr, 0}, {"contrast", V4L2_CID_CONTRAST, nullptr, 0}, {"saturation", V4L2_CID_SATURATION, nullptr, 0}, {"sharpness", V4L2_CID_SHARPNESS, nullptr, 0},
     {"exposureCompensation", V4L2_CID_GAIN, nullptr, 0}, {"colorTemperature", V4L2_CID_WHITE_BALANCE_TEMPERATURE, "whiteBalanceMode", V4L2_CID_AUTO_WHITE_BALANCE},
@@ -133,7 +133,7 @@ QList<Una2> camaras()
     QList<Una2> l;
     for (const auto &n : QDir("/dev").entryList({"video*"}, QDir::System, QDir::Name)) {
         const QString r = "/dev/" + n;
-        const int f = ::open(qPrintable(r), O_RDWR | O_NONBLOCK | O_CLOEXEC); // abrirla no la enciende
+        const int f = ::open(qPrintable(r), O_RDWR | O_NONBLOCK | O_CLOEXEC); // opening it doesn't turn it on
         if (f < 0) continue;
         v4l2_capability c{};
         v4l2_fmtdesc d{};
@@ -141,7 +141,7 @@ QList<Una2> camaras()
         const bool vale = pide(f, VIDIOC_QUERYCAP, &c) == 0 && (c.device_caps & V4L2_CAP_VIDEO_CAPTURE) && (c.device_caps & V4L2_CAP_STREAMING) && pide(f, VIDIOC_ENUM_FMT, &d) == 0;
         ::close(f);
         const auto nombre = QString::fromUtf8(reinterpret_cast<char *>(c.card));
-        // La virtual de Pontella no se presta: daría vueltas
+        // Never lend Pontella's own virtual camera: would loop
         if (vale && !(!qstrcmp(reinterpret_cast<char *>(c.driver), "v4l2 loopback") && (nombre == "Pontella" || nombre.endsWith("(PC)")))) l << Una2{r, QString::fromUtf8(reinterpret_cast<char *>(c.bus_info)) + "/" + nombre, nombre};
     }
     return l;
@@ -155,7 +155,7 @@ public:
     void encender(bool si) override
     {
         if (si == bool(m_v)) return;
-        if (!si) { m_v->fin = true; m_v.reset(); return; } // sin esperar: la siguiente vez ya será otro hilo
+        if (!si) { m_v->fin = true; m_v.reset(); return; } // without waiting: the next time will be a new thread
         m_v = std::make_shared<Vuelta>();
         std::thread([v = m_v, id = m_id, yo = QPointer<CamaraV4>(this)] { trabajar(v, id, yo); }).detach();
     }
@@ -178,7 +178,7 @@ private:
     {
         if (m.autom != V4L2_CID_EXPOSURE_AUTO) { poner(f, m.autom, si); return; }
         if (!si) { poner(f, m.autom, V4L2_EXPOSURE_MANUAL); return; }
-        poner(f, m.autom, V4L2_EXPOSURE_AUTO); // casi todas solo tienen uno de los dos
+        poner(f, m.autom, V4L2_EXPOSURE_AUTO); // almost all only have one of the two
         poner(f, m.autom, V4L2_EXPOSURE_APERTURE_PRIORITY);
     }
     static QJsonObject contar(int f)
@@ -211,7 +211,7 @@ private:
             if (o[m.nombre].isDouble() && (!m.modo || modo == "manual")) poner(f, m.cual, std::clamp(int(std::lround(o[m.nombre].toDouble())), q.minimum, q.maximum));
         }
     }
-    // Lo más parecido a 1280x720 y 30 imágenes por segundo
+    // Closest to 1280x720 at 30 fps
     static bool elegir(int f, v4l2_format *sale)
     {
         double nota = 1e18;
@@ -234,7 +234,7 @@ private:
                     const double x = std::abs(double(i.discrete.denominator) / i.discrete.numerator - 30);
                     if (x < mejor) { mejor = x; r = i.discrete; }
                 }
-                if (mejor > 1e8) mejor = 0; // no lo dice
+                if (mejor > 1e8) mejor = 0; // doesn't report it
                 const double q = std::abs(double(w) - 1280) + std::abs(double(h) - 720) + mejor * 40;
                 if (q < nota) { nota = q; ritmo = r; sale->fmt.pix.width = w; sale->fmt.pix.height = h; sale->fmt.pix.pixelformat = tipo; }
                 if (t.type != V4L2_FRMSIZE_TYPE_DISCRETE) break;

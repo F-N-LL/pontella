@@ -1,11 +1,11 @@
-﻿; Instalador de Windows. Se hace con hacer-instalador.cmd, que pasa Version y Paquete. Necesita Inno Setup 6.3 o posterior.
+﻿; Windows installer. Built with hacer-instalador.cmd, which passes Version and Paquete. Needs Inno Setup 6.3 or later.
 #ifndef Version
   #error Usa hacer-instalador.cmd
 #endif
 #define Puerto "47810"
 
 [Setup]
-; No cambiar nunca: es lo que permite actualizar y desinstalar
+; Never change: this is what allows upgrading and uninstalling
 AppId={{9F55C8CB-B8D3-4982-B4A8-7FC721991589}
 AppName=Pontella
 AppVersion={#Version}
@@ -13,12 +13,12 @@ AppPublisher=Pontella
 VersionInfoVersion={#Version}
 DefaultDirName={autopf}\Pontella
 DisableProgramGroupPage=yes
-; Siempre en Archivos de programa: el servicio corre como SYSTEM y nadie sin permisos debe poder cambiar su programa
+; Always in Program Files: the service runs as SYSTEM and unprivileged users must not be able to modify its executable
 DisableDirPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Windows 10 1809, lo mínimo de Qt 6.12
+; Windows 10 1809, minimum for Qt 6.12
 MinVersion=10.0.17763
 OutputBaseFilename=Pontella-{#Version}-instalador
 SetupIconFile=..\pontella.ico
@@ -47,7 +47,7 @@ es.Datos=¿Quieres borrar también la identidad de este equipo y sus equipos emp
 Name: "arranque"; Description: "{cm:Arranque}"; Flags: unchecked
 
 [InstallDelete]
-; Las de FFmpeg llevan la versión en el nombre: al actualizar no deben quedar las viejas
+; FFmpeg DLLs carry the version in their name: remove old ones when upgrading
 Type: files; Name: "{app}\avcodec-*.dll"
 Type: files; Name: "{app}\avutil-*.dll"
 Type: files; Name: "{app}\swresample-*.dll"
@@ -64,14 +64,14 @@ Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Pontella"; Flags: deletevalue; Tasks: not arranque
 
 [Run]
-; Primero se quitan las de este programa: al actualizar no se repiten, y desaparece el bloqueo que crea Windows si se rechazó su aviso
+; Remove existing rules for this program first: avoids duplicates on upgrade and clears any block Windows added if its prompt was dismissed
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all program=""{app}\Pontella.exe"""; Flags: runhidden; StatusMsg: "{cm:Cortafuegos}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Pontella (TCP)"" dir=in action=allow program=""{app}\Pontella.exe"" protocol=TCP localport={#Puerto} profile=private"; Flags: runhidden; StatusMsg: "{cm:Cortafuegos}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Pontella (UDP)"" dir=in action=allow program=""{app}\Pontella.exe"" protocol=UDP localport={#Puerto} profile=private"; Flags: runhidden; StatusMsg: "{cm:Cortafuegos}"
-; Crea los monitores virtuales al usar los de otro equipo. Si falla, Pontella sigue pudiendo prestar
+; Creates virtual monitors when using another computer's. If this fails, Pontella can still lend
 Filename: "{app}\pontella-pantallas.exe"; Parameters: "--instalar"; Flags: runhidden; StatusMsg: "{cm:Pantallas}"
 Filename: "{app}\Pontella.exe"; Description: "{cm:LaunchProgram,Pontella}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-; Si se está actualizando sola, se vuelve a abrir sin preguntar
+; When auto-updating, relaunch without asking
 Filename: "{app}\Pontella.exe"; Flags: nowait runasoriginaluser; Check: Actualizando
 
 [UninstallDelete]
@@ -87,7 +87,7 @@ begin
   Result := ExpandConstant('{param:ACTUALIZAR|no}') = 'si';
 end;
 
-// Con el programa abierto no se pueden borrar sus archivos. Al instalar ya lo resuelve Inno; al desinstalar, no.
+// While the program is open its files cannot be deleted. Inno handles this on install, not on uninstall.
 function Abierto(const Ruta: String): Boolean;
 var
   F: TFileStream;
@@ -95,14 +95,14 @@ begin
   Result := False;
   if not FileExists(Ruta) then Exit;
   try
-    F := TFileStream.Create(Ruta, 2); // 2: leer y escribir
+    F := TFileStream.Create(Ruta, 2); // 2: read and write
     F.Free;
   except
     Result := True;
   end;
 end;
 
-// Al actualizar, el servicio puede tener su programa en uso
+// On upgrade, the service may still be holding its executable open
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   R: Integer;

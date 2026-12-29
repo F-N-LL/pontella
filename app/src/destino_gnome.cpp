@@ -1,5 +1,5 @@
-// Pantallas virtuales, teclado, ratón y portapapeles en GNOME (Mutter en Wayland), con las interfaces de su escritorio remoto.
-// Las pantallas duran lo que dure la sesión de D-Bus: si Pontella se cierra de golpe, GNOME las quita solo.
+// Virtual displays, keyboard, mouse and clipboard on GNOME (Mutter on Wayland), using its remote desktop interfaces.
+// Displays live as long as the D-Bus session: if Pontella crashes, GNOME cleans them up.
 #include "destino_linux.h"
 #include "portapapeles.h"
 #include "video_linux.h"
@@ -31,7 +31,7 @@ QDBusMessage orden(const QString &serv, const QString &ruta, const QString &inte
     return m;
 }
 
-// --- lo que entiende org.gnome.Mutter.DisplayConfig
+// --- what org.gnome.Mutter.DisplayConfig expects
 struct Modo { QString id; int w = 0, h = 0; double hz = 0, escala = 1; QList<double> escalas; QVariantMap mas; };
 struct Fisico { QString salida, marca, modelo, serie; QList<Modo> modos; QVariantMap mas; };
 struct Nombre { QString salida, marca, modelo, serie; };
@@ -71,7 +71,7 @@ struct Estado {
     uint serie = 0;
     QList<Fisico> fisicos;
     QList<Logico> logicos;
-    bool logica = true; // las posiciones se cuentan ya escaladas
+    bool logica = true; // positions are already scaled
     bool bien = false;
     static Estado leer(const QDBusMessage &m)
     {
@@ -103,7 +103,7 @@ struct Estado {
         if (l.giro % 2) s.transpose();
         return logica ? QSize(int(std::lround(s.width() / l.escala)), int(std::lround(s.height() / l.escala))) : s;
     }
-    // Las salidas virtuales, en el orden en que se crearon
+    // Virtual outputs, in the order they were created
     QStringList virtuales() const
     {
         QStringList l;
@@ -117,7 +117,7 @@ QStringList tipos(const QVariantMap &o)
 {
     QStringList l;
     const auto v = o["mime-types"];
-    // Viene como «(as)»
+    // Arrives as "(as)"
     if (v.userType() == qMetaTypeId<QDBusArgument>()) {
         const auto a = v.value<QDBusArgument>();
         if (a.currentType() == QDBusArgument::StructureType) { a.beginStructure(); a >> l; a.endStructure(); } else a >> l;
@@ -125,7 +125,7 @@ QStringList tipos(const QVariantMap &o)
     return l;
 }
 
-// GNOME no deja mirar el portapapeles a quien no está delante, salvo al escritorio remoto
+// GNOME denies clipboard access to background apps, except remote desktop
 class CopiasGnome : public SistemaCopias
 {
     Q_OBJECT
@@ -160,7 +160,7 @@ public:
             QMetaObject::invokeMethod(qApp, [yo, m, listo, vez] { if (yo && yo->m_vez == vez) listo(m.get()); }, Qt::QueuedConnection);
         });
     }
-    // Un programa va a pegar
+    // An app is about to paste
     void piden(const QString &formato, uint serie)
     {
         QByteArray d;
@@ -200,7 +200,7 @@ private:
     int m_vez = 0;
 };
 
-// Quien presta no tiene sesión de escritorio remoto: se abre una solo para el portapapeles
+// The lending side has no remote desktop session: open one just for the clipboard
 class CopiasSolas : public CopiasGnome
 {
     Q_OBJECT
@@ -221,13 +221,13 @@ private:
 };
 
 class DestinoGnome;
-// Mutter dice por aquí en qué nodo de PipeWire está cada pantalla
+// Mutter tells us here which PipeWire node holds each screen
 class Hilo : public QObject
 {
     Q_OBJECT
 public:
     Hilo(DestinoGnome *d, int n) : m_d(d), m_n(n) {}
-    int veces = 0; // que se ha vuelto a pedir
+    int veces = 0; // requested again
 public Q_SLOTS:
     void nodo(uint id);
 private:
@@ -274,7 +274,7 @@ public:
         bus().connect(Remoto, m_mano, Remoto + ".Session", "SelectionOwnerChanged", this, SLOT(copiado(QVariantMap)));
         bus().connect(Remoto, m_mano, Remoto + ".Session", "SelectionTransfer", this, SLOT(piden(QString, uint)));
         for (int i = 0; i < l.size(); ++i) {
-            const QString f = l[i].nombre.isEmpty() // el puntero, aparte
+            const QString f = l[i].nombre.isEmpty() // cursor separately
                 ? ruta(orden(Graba, graba, Graba + ".Session", "RecordVirtual", {QVariantMap{{"cursor-mode", 2u}}}))
                 : ruta(orden(Graba, graba, Graba + ".Session", "RecordMonitor", {l[i].nombre, QVariantMap{{"cursor-mode", 2u}}}));
             if (f.isEmpty()) { cerrar(); return false; }
@@ -315,7 +315,7 @@ public:
 
     void mover(int dx, int dy) override
     {
-        // La imagen va en píxeles y GNOME cuenta ya escalado
+        // Video is in pixels while GNOME uses scaled coordinates
         if (int n = 0; m_corral.hay()) {
             const auto q = m_corral.mover(dx / m_escala, dy / m_escala, &n) - m_rectos[n].topLeft();
             const auto &p = *m_l[size_t(n)];
@@ -326,7 +326,7 @@ public:
     void tecla(quint16 c, bool si) override { pulsar(m_teclas, c, si); mandar("NotifyKeyboardKeycode", {uint(c), si}); }
     void rueda(int v, int h) override
     {
-        // Los pasos enteros, como pasos: hay programas que no entienden otra cosa. Las ruedas finas, a trozos
+        // Whole steps as discrete steps: some apps don't handle smooth scroll. Fine wheels as fractions
         if (v % 120 == 0 && h % 120 == 0) {
             if (v) mandar("NotifyPointerAxisDiscrete", {0u, -v / 120});
             if (h) mandar("NotifyPointerAxisDiscrete", {1u, h / 120});
@@ -399,7 +399,7 @@ private:
     }
     QString firma() const { QList<Monitor> l; for (const auto &p : m_l) l << p->m; return Sitios::firma(l); }
 
-    // Al llegar, el puntero va al monitor principal del otro; al irse, vuelve a uno de este equipo, donde se vea
+    // On arrival, move pointer to the peer's primary monitor; on leaving, back to one on this computer where it's visible
     void centrar()
     {
         if (!m_colocado) { m_porCentrar = true; return; }
@@ -407,7 +407,7 @@ private:
         const auto &p = *m_l[0];
         mandar("NotifyPointerMotionAbsolute", {p.flujo, p.m.w / 2., p.m.h / 2.});
         m_corral.centro();
-        if (m_aqui || m_rep) return; // replicando, el suyo es el de este equipo
+        if (m_aqui || m_rep) return; // when mirroring, its primary is this computer's
         estado([this](const Estado &e) {
             if (m_aqui) return;
             const auto v = e.virtuales();
@@ -421,7 +421,7 @@ private:
             mandar("NotifyPointerMotionRelative", {d.x() - c.x(), d.y() - c.y()});
         });
     }
-    // Como están en la mesa; las propias, a la izquierda y a la altura del borde de abajo del principal
+    // As arranged on the desk; local ones on the left, aligned with the primary's bottom edge
     void colocar()
     {
         estado([this](const Estado &e) {
@@ -451,19 +451,19 @@ private:
             for (const auto &o : e.logicos) if (!o.de.isEmpty()) { const auto q = donde[o.de[0].salida] - menor; anade(o, q.x(), q.y()); }
             QVariantMap mas;
             auto m = orden(Coloca, "/org/gnome/Mutter/DisplayConfig", Coloca, "ApplyMonitorsConfig");
-            m.setArguments({e.serie, 1u, QVariant::fromValue(l), mas}); // 1: solo por ahora, sin tocar lo que el usuario tenga guardado
+            m.setArguments({e.serie, 1u, QVariant::fromValue(l), mas}); // 1: temporary only, without touching the user's saved layout
             auto *w = new QDBusPendingCallWatcher(bus().asyncCall(m), this);
             connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
                 w->deleteLater();
                 if (w->isError()) {
                     qWarning("GNOME no ha colocado las pantallas: %s", qPrintable(w->error().message()));
-                    if (++m_intentos < 20) { m_colocar.start(); return; } // han cambiado mientras tanto
+                    if (++m_intentos < 20) { m_colocar.start(); return; } // changed meanwhile
                 }
                 if (m_rep) estado([this](const Estado &e) { colocadas(e); }); else colocadas({});
             });
         });
     }
-    // Los monitores nuevos, junto al que se replica; los de este equipo no se mueven
+    // New monitors next to the mirrored one; this computer's own don't move
     void alLado(const Estado &e, QMap<QString, QPoint> *donde)
     {
         const auto v = e.virtuales();
@@ -498,10 +498,10 @@ private:
             if (m_rectos.size() == qsizetype(m_l.size()) && m_rectos[0].width() > 0) {
                 m_escala = m_l[0]->m.w / m_rectos[0].width();
                 m_corral = {};
-                if (m_rectos.size() < e.logicos.size()) m_corral.poner(m_rectos); // hay alguno que no se ve en el otro equipo
+                if (m_rectos.size() < e.logicos.size()) m_corral.poner(m_rectos); // some aren't shown on the other computer
             }
         }
-        // Al mover las pantallas GNOME se lleva el puntero con ellas un instante después
+        // Moving displays makes GNOME pull the pointer along a moment later
         if (m_porCentrar) QTimer::singleShot(300, this, [this] { if (!m_mano.isEmpty() && m_porCentrar) centrar(); });
     }
     qsizetype nuevas() const { return qsizetype(m_l.size()) - m_rep; }
@@ -520,14 +520,14 @@ private:
     }
 
     const Sitios m_sitios;
-    QString m_mano; // la sesión de escritorio remoto
+    QString m_mano; // remote desktop session
     std::vector<std::unique_ptr<Virtual>> m_l;
     std::unique_ptr<CopiasGnome> m_copias;
     QList<quint16> m_teclas, m_botones;
     QTimer m_colocar, m_cambio;
-    QString m_graba; // la sesión de grabación
+    QString m_graba; // screencast session
     QDBusUnixFileDescriptor m_despierto;
-    int m_rep = 0; // cuántas son réplicas; van las primeras
+    int m_rep = 0; // how many are mirrors; they go first
     double m_escala = 1;
     QList<QRectF> m_rectos;
     Corral m_corral;

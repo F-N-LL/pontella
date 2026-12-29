@@ -8,13 +8,13 @@
 #include <QSslConfiguration>
 #include <iterator>
 
-static constexpr quint32 Tope = 16 * 1024; // por aquí solo va el control
+static constexpr quint32 Tope = 16 * 1024; // control traffic only
 static const char *const Motivos[] = {"usuario", "rechazado", "ocupado", "no-emparejado", "otro-equipo", "yo-mismo", "version", "caducado", "cortado", "protocolo", "no-puede"};
 
 static QByteArray sha(std::initializer_list<QByteArray> l)
 {
     QCryptographicHash h(QCryptographicHash::Sha256);
-    for (const auto &d : l) h.addData(d); // todas las piezas tienen largo fijo: no hay dos listas que den lo mismo
+    for (const auto &d : l) h.addData(d); // all pieces have fixed length: no two lists produce the same result
     return h.result();
 }
 
@@ -25,7 +25,7 @@ QSslConfiguration Enlace::cifrado(const Identidad &yo)
     c.setCaCertificates({});
     c.setLocalCertificate(yo.certificado());
     c.setPrivateKey(yo.clave());
-    // Los certificados se firman solos: TLS demuestra que el otro tiene la clave y la huella se comprueba en cifrada() y saludo()
+    // Certificates are self-signed: TLS proves the peer holds the key and the fingerprint is checked in cifrada() and saludo()
     c.setPeerVerifyMode(QSslSocket::QueryPeer);
     return c;
 }
@@ -74,7 +74,7 @@ void Enlace::cifrada()
     if (c.isNull()) { terminar(Fin::Protocolo); return; }
     m_otro.huella = c.digest(QCryptographicHash::Sha256);
     if (m_otro.huella == m_yo->huella()) { terminar(Fin::YoMismo); return; }
-    // Antes de decir nada: que sea el equipo de siempre y no otro que ha cogido su dirección
+    // Before saying anything: verify it's the expected peer and not another host that took its address
     if (m_sesion && m_otro.huella != m_esperado) { terminar(Fin::OtroEquipo); return; }
     m_s->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     m_otro.direccion = m_s->peerAddress().toString();
@@ -129,7 +129,7 @@ void Enlace::mensaje(char t, const QByteArray &d)
             return;
         }
         if (m_entrante && t == 'N' && !m_compromiso.isEmpty()) {
-            // Si el número no es el prometido, alguien intenta forzar que los códigos coincidan
+            // If the nonce doesn't match the commitment, someone is trying to force matching codes
             if (sha({"pontella-compromiso", d}) != m_compromiso) break;
             calcular(d);
             return;
@@ -151,7 +151,7 @@ void Enlace::mensaje(char t, const QByteArray &d)
         if (t == 'P' && d.size() == 8) { enviar('Q', d); return; }
         if (t == 'Q' && d.size() == 8) { Q_EMIT retardo(double(m_reloj.nsecsElapsed() - qFromLittleEndian<qint64>(d.constData())) / 1e6); return; }
         if (t >= 'a' && t <= 'z') Q_EMIT datos(t, d);
-        return; // un mensaje de una versión posterior no corta la sesión
+        return; // a message from a newer version doesn't tear down the session
     default: break;
     }
     terminar(Fin::Protocolo);
@@ -163,7 +163,7 @@ void Enlace::saludo(const QJsonObject &o)
     if (m_entrante && o["quiere"].toString() == "canal") {
         if (!m_yo->equipo(m_otro.huella)) { terminar(Fin::NoEmparejado); return; }
         Q_EMIT pideCanal(o["tipo"].toString(), o["n"].toInt(-1));
-        terminar(Fin::Rechazado); // si nadie lo ha cogido
+        terminar(Fin::Rechazado); // if no one took it
         return;
     }
     m_otro.nombre = Identidad::limpio(o["nombre"].toString());
@@ -183,7 +183,7 @@ void Enlace::saludo(const QJsonObject &o)
     m_fase = m_sesion ? Fase::Peticion : Fase::Numeros;
     m_plazo.start(m_sesion ? 60000 : 6000);
     if (m_entrante) {
-        Q_EMIT presentado(); // aquí se rechaza si ya hay otra conexión
+        Q_EMIT presentado(); // rejected here if another connection is already active
         if (m_fase == Fase::Cerrada) return;
         saludar();
     }
@@ -198,8 +198,8 @@ void Enlace::saludo(const QJsonObject &o)
     if (!m_entrante) enviar('E', sha({"pontella-compromiso", m_numero}));
 }
 
-// Los dos lados calculan el mismo código solo si ven los mismos certificados. Quien se ponga en medio tiene
-// una posibilidad entre un millón por intento: se compromete con su número antes de conocer el otro.
+// Both sides compute the same code only if they see the same certificates. A MITM has a
+// one-in-a-million chance per attempt: they commit to their nonce before seeing the other.
 void Enlace::calcular(const QByteArray &suyo)
 {
     const QByteArray yo = m_yo->huella(), el = m_otro.huella;
@@ -221,7 +221,7 @@ void Enlace::quizaEmparejado()
 {
     if (!m_yoSi || !m_elSi) return;
     m_yo->guardar(m_otro);
-    m_fase = Fase::Cerrada; // la sesión se abre después, con otra conexión
+    m_fase = Fase::Cerrada; // the session opens afterwards, on another connection
     m_plazo.stop();
     soltar();
     Q_EMIT emparejado();
@@ -236,13 +236,13 @@ void Enlace::responder(bool si)
 
 void Enlace::abrir()
 {
-    // Se vuelve a mirar: han podido olvidarlo mientras se preguntaba
+    // Check again: it could have been forgotten while waiting for confirmation
     const Equipo *conocido = m_yo->equipo(m_otro.huella);
     if (!conocido) { terminar(Fin::NoEmparejado); return; }
     m_otro.automatico = conocido->automatico;
-    m_otro.modo = conocido->modo; // y lo último elegido, que no se pierda
+    m_otro.modo = conocido->modo; // and keep the last choice so it isn't lost
     m_otro.papel = conocido->papel;
-    m_yo->guardar(m_otro); // recuerda el nombre y la última dirección
+    m_yo->guardar(m_otro); // remember the name and last address
     if (m_entrante) enviar('R');
     m_fase = Fase::Abierta;
     m_plazo.stop();

@@ -1,4 +1,4 @@
-// Windows marca lo que mete un programa, también lo que mete este por el otro equipo: lo que no lleva la marca viene de un aparato de aquí
+// Windows flags injected input, including what we inject for the peer: unflagged input comes from a local device
 #include "propio.h"
 #include <cstdlib>
 #include <thread>
@@ -9,7 +9,7 @@
 
 namespace {
 class ManoWin;
-ManoWin *g_mano = nullptr; // los ganchos de Windows no llevan datos propios
+ManoWin *g_mano = nullptr; // Windows hooks don't take user data
 
 class ManoWin : public ManoPropia
 {
@@ -31,10 +31,10 @@ public:
                 if (n >= 0 && !(m.flags & LLMHF_INJECTED)) g_mano->raton(w, m);
                 return CallNextHookEx(nullptr, n, w, l); }, GetModuleHandleW(nullptr), 0);
             MSG m;
-            PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); // crea la cola de mensajes del hilo
+            PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); // creates the thread's message queue
             const bool si = k && r;
             bien = si;
-            SetEvent(listo); // desde aquí ya no se toca nada de la función
+            SetEvent(listo); // nothing from this function is touched past this point
             while (si && GetMessageW(&m, nullptr, 0, 0) > 0) {}
             if (k) UnhookWindowsHookEx(k);
             if (r) UnhookWindowsHookEx(r);
@@ -52,11 +52,11 @@ public:
         g_mano = nullptr;
     }
 private:
-    // Todo esto, en el hilo de los ganchos
+    // All of this runs on the hook thread
     void raton(WPARAM w, const MSLLHOOKSTRUCT &m)
     {
         if (w != WM_MOUSEMOVE) { avisar(); return; }
-        // Un golpe a la mesa no es usarlo
+        // Bumping the desk doesn't count as using it
         POINT p;
         GetCursorPos(&p);
         if (m.time - m_desde > 400) { m_desde = m.time; m_suma = 0; }

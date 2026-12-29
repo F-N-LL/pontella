@@ -1,4 +1,4 @@
-// Altavoces, micrófono (WASAPI) y cámara (Media Foundation) de Windows
+// Windows speakers, microphone (WASAPI) and camera (Media Foundation)
 #include "aparatos.h"
 #include "sonido_win.h"
 #include <QCoreApplication>
@@ -14,7 +14,7 @@
 #include <initguid.h>
 #include <windows.h>
 #include <objbase.h>
-#include <cguid.h> // antes que los de sonido, que redefinen GUID_NULL
+#include <cguid.h> // before audio headers, which redefine GUID_NULL
 #include <audioclient.h>
 #include <audiopolicy.h>
 #include <avrt.h>
@@ -49,7 +49,7 @@ public:
                 m_colchon.sacar(reinterpret_cast<float *>(b), int(n));
                 return SUCCEEDED(r->ReleaseBuffer(n, 0));
             }, [](IAudioClient *c) {
-                // Al abrir el micrófono Windows baja lo demás, como en una llamada: aquí lo que suena es la propia llamada
+                // Opening the mic makes Windows duck other audio, as in a call: here what's playing IS the call
                 ComPtr<IAudioSessionControl> s;
                 ComPtr<IAudioSessionControl2> s2;
                 if (SUCCEEDED(c->GetService(IID_PPV_ARGS(&s))) && SUCCEEDED(s.As(&s2))) s2->SetDuckingPreference(TRUE);
@@ -65,7 +65,7 @@ private:
     std::thread m_hilo;
 };
 
-// Dónde deja el quitaecos lo que saca
+// Where the echo canceller writes its output
 class Bolsa : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IMediaBuffer>
 {
 public:
@@ -77,8 +77,8 @@ private:
     DWORD m_n = 0;
 };
 
-// Quien no tiene un micrófono que quite el eco usa el de Windows: escucha a la vez el micrófono y los altavoces por defecto
-// y resta lo segundo. Da voz a 22 kHz, de sobra para hablar. Falso si no se puede; si no, no vuelve hasta que toque parar.
+// Without hardware echo cancellation, use Windows's: listens to both mic and default speakers
+// and subtracts the latter. Outputs 22 kHz voice, plenty for speech. False if unavailable; otherwise doesn't return until told to stop.
 bool sinEco(const std::atomic<bool> &fin, const std::function<void(const char *, int)> &sale)
 {
     constexpr int Hz = 22050;
@@ -104,7 +104,7 @@ bool sinEco(const std::atomic<bool> &fin, const std::function<void(const char *,
     if (im < 0 || ia < 0 || FAILED(CoCreateInstance(CLSID_CWMAudioAEC, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&o))) || FAILED(o.As(&p))) return false;
     PROPVARIANT v{};
     v.vt = VT_I4;
-    v.lVal = 0; // un micrófono, quitando el eco
+    v.lVal = 0; // a microphone, with echo cancellation
     if (FAILED(p->SetValue(MFPKEY_WMAAECMA_SYSTEM_MODE, v))) return false;
     v.lVal = LONG((DWORD(ia) << 16) | DWORD(im));
     if (FAILED(p->SetValue(MFPKEY_WMAAECMA_DEVICE_INDEXES, v))) return false;
@@ -144,7 +144,7 @@ bool sinEco(const std::atomic<bool> &fin, const std::function<void(const char *,
             alguna = true;
             callado = qint64(GetTickCount64());
         } while (d.dwStatus & DMO_OUTPUT_DATA_BUFFERF_INCOMPLETE);
-        if (qint64(GetTickCount64()) - callado > 2000) break; // ha dejado de dar sonido, o nunca lo dio
+        if (qint64(GetTickCount64()) - callado > 2000) break; // stopped producing audio, or never did
         if (vueltas % 100 == 0 && (porDefecto(eCapture, eCommunications) != mic || porDefecto(eRender, eConsole) != alt)) break;
         Sleep(10);
     }
@@ -164,7 +164,7 @@ public:
         m_fin = false;
         m_hilo = std::thread([this] {
             QByteArray junto;
-            bool aMano = false, puede = true; // quitar el eco aquí
+            bool aMano = false, puede = true; // cancel echo here
             const auto sale = [&](const char *b, int n) {
                 junto.append(b, n);
                 for (; junto.size() >= 1920; junto.remove(0, 1920)) QMetaObject::invokeMethod(this, [this, t = junto.left(1920)] { if (m_hilo.joinable()) Q_EMIT trozo(t); }, Qt::QueuedConnection);
@@ -203,7 +203,7 @@ private:
     std::thread m_hilo;
 };
 
-// --- cámara. Los nombres de los ajustes son los del Puente anterior, que ya entiende la aplicación Cámara.
+// --- camera. Control names match the earlier Puente, which the Camera app already understands.
 struct Mando { const char *nombre, *modo; bool camara; long cual; };
 const Mando Mandos[] = {{"brightness", nullptr, false, VideoProcAmp_Brightness}, {"contrast", nullptr, false, VideoProcAmp_Contrast}, {"saturation", nullptr, false, VideoProcAmp_Saturation},
     {"sharpness", nullptr, false, VideoProcAmp_Sharpness}, {"exposureCompensation", nullptr, false, VideoProcAmp_Gain}, {"colorTemperature", "whiteBalanceMode", false, VideoProcAmp_WhiteBalance},
@@ -217,7 +217,7 @@ public:
     void encender(bool si) override
     {
         if (si == bool(m_v)) return;
-        // Al apagarla no se espera: algunas cámaras tardan en soltarse, y la siguiente vez ya será otro hilo
+        // Don't wait when turning off: some cameras take a while to release, and the next time will be a new thread
         if (!si) { m_v->fin = true; m_v.reset(); return; }
         m_v = std::make_shared<Vuelta>();
         std::thread([v = m_v, id = m_id, yo = QPointer<CamaraWin>(this)] { trabajar(v, id, yo); }).detach();
@@ -251,7 +251,7 @@ private:
     using Yo = QPointer<CamaraWin>;
     template<class F> static void decir(const std::shared_ptr<Vuelta> &v, F f)
     {
-        // Se encola en la aplicación y allí se mira si esta cámara sigue siendo la que toca
+        // Queued on the app thread, which checks whether this camera is still the active one
         QMetaObject::invokeMethod(qApp, [v, f] { if (!v->fin) f(); }, Qt::QueuedConnection);
     }
     static const char *error(HRESULT h)
@@ -270,11 +270,11 @@ private:
         {
             return m.camara ? c && c->GetRange(m.cual, &r->min, &r->max, &r->paso, &r->fabrica, &r->puede) == S_OK : v && v->GetRange(m.cual, &r->min, &r->max, &r->paso, &r->fabrica, &r->puede) == S_OK;
         }
-        // Los valores de «automático» y «manual» son los mismos en las dos interfaces
+        // "auto" and "manual" values are the same in both interfaces
         bool leer(const Mando &m, long *x, long *f) const { return m.camara ? c->Get(m.cual, x, f) == S_OK : v->Get(m.cual, x, f) == S_OK; }
         void poner(const Mando &m, long x, long f) const { if (m.camara) c->Set(m.cual, x, f); else v->Set(m.cual, x, f); }
     };
-    // La exposición viene en potencias de dos de segundo y se enseña en décimas de milisegundo
+    // Exposure comes in powers of two of a second and is shown in tenths of a millisecond
     static double afuera(const Mando &m, long x) { return m.cual == CameraControl_Exposure && m.camara ? std::exp2(double(x)) * 10000 : double(x); }
     static long adentro(const Mando &m, double x) { return std::lround(m.cual == CameraControl_Exposure && m.camara ? std::log2(std::max(x, 1e-4) / 10000) : x); }
 
@@ -333,7 +333,7 @@ private:
         MFCreateAttributes(&a, 1);
         a->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
         if (FAILED(e = MFCreateSourceReaderFromMediaSource(s->Get(), a.Get(), &*r))) return e;
-        // Lo más parecido a 1280x720 y 30 imágenes por segundo
+        // Closest to 1280x720 at 30 fps
         ComPtr<IMFMediaType> mejor;
         double nota = 1e18;
         UINT32 num = 30, den = 1;

@@ -13,7 +13,7 @@ if(MSVC)
 else()
   add_compile_options(-Wall -Wextra)
 endif()
-# 6.4 es la de Ubuntu 24.04
+# 6.4 is what Ubuntu 24.04 ships
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network OpenGL Widgets)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 add_library(base STATIC src/identidad.cpp src/enlace.cpp src/canal.cpp src/red.cpp src/pantalla.cpp src/sesion.cpp src/ventana.cpp src/mesa.cpp src/colchon.cpp src/compresor.cpp src/portapapeles.cpp src/archivos.cpp src/actualizador.cpp src/aviso.cpp src/captura.h src/propio.h src/destino.h src/aparatos.h)
@@ -30,7 +30,7 @@ else()
   find_package(Qt6 REQUIRED COMPONENTS DBus)
   target_link_libraries(base PRIVATE PkgConfig::AV PkgConfig::PW Qt6::DBus)
   target_sources(base PRIVATE src/captura_linux.cpp src/propio_linux.cpp src/aparatos_linux.cpp src/aparatos_linux_presta.cpp src/destino_linux.cpp src/destino_gnome.cpp src/video_linux.cpp)
-  # Protocolos de Wayland para quedarse con el teclado y el ratón al prestar
+  # Wayland protocols for grabbing the keyboard and mouse while lending
   pkg_check_modules(WL REQUIRED IMPORTED_TARGET wayland-client)
   pkg_get_variable(WLP wayland-protocols pkgdatadir)
   pkg_get_variable(WLS wayland-scanner wayland_scanner)
@@ -49,9 +49,9 @@ else()
   target_include_directories(base PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
   target_link_libraries(base PRIVATE PkgConfig::WL)
   if(Qt6_VERSION VERSION_LESS 6.5)
-    target_link_libraries(base PRIVATE Qt6::GuiPrivate) # el acceso a Wayland aún no era público
+    target_link_libraries(base PRIVATE Qt6::GuiPrivate) # Wayland access was not public yet
   endif()
-  # KDE: solo si están sus paquetes de desarrollo. Para los paquetes se exige, que no salgan sin él por descuido
+  # KDE: only if its development packages are present. Required for packages so we don't ship without it by mistake
   option(PONTELLA_EXIGE_KDE "Fallar si no se puede compilar la parte de KDE" OFF)
   set(p QUIET)
   if(PONTELLA_EXIGE_KDE)
@@ -71,7 +71,7 @@ else()
     target_sources(base PRIVATE src/destino_kwin.cpp ${PROTOCOLOS})
     target_include_directories(base PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(base PRIVATE Qt6::DBus KF6::GuiAddons Wayland::Client)
-    # Comprime KPipeWire si es bastante nuevo; si no, lo mismo que en GNOME
+    # Let KPipeWire encode if it is new enough; otherwise use the same path as GNOME
     find_package(KPipeWire 6.8 QUIET)
     if(KPipeWire_FOUND)
       target_compile_definitions(base PRIVATE PONTELLA_KPIPEWIRE)
@@ -80,7 +80,7 @@ else()
     message(STATUS "Parte de KDE: sí (KPipeWire: ${KPipeWire_FOUND})")
   endif()
 endif()
-# De dónde se bajan las versiones nuevas. Da igual quién las sirva: solo valen con la firma de src/firma.h
+# Where new versions are downloaded from. The host doesn't matter: only packages signed with the key in src/firma.h are accepted
 set(PONTELLA_NOVEDADES "https://github.com/paell0/pontella/releases" CACHE STRING "Dónde buscar versiones nuevas")
 qt_add_resources(base idiomas PREFIX / FILES idiomas/pontella_en.qm)
 target_include_directories(base PUBLIC src)
@@ -90,16 +90,16 @@ add_executable(pontella WIN32 src/main.cpp)
 if(WIN32)
   enable_language(RC)
   target_sources(pontella PRIVATE pontella.rc)
-  set_source_files_properties(pontella.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pontella.ico) # si no, al cambiar el icono no se entera
-  # El servicio que crea los monitores virtuales. Sin Qt ni DLL propias: corre como administrador
+  set_source_files_properties(pontella.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pontella.ico) # otherwise changing the icon doesn't trigger a rebuild
+  # The service that creates virtual monitors. No Qt or custom DLLs: runs as administrator
   add_executable(pontella-pantallas src/servicio_win.cpp)
   set_target_properties(pontella-pantallas PROPERTIES AUTOMOC OFF MSVC_RUNTIME_LIBRARY MultiThreaded)
   target_link_libraries(pontella-pantallas PRIVATE swdevice advapi32 crypt32)
-  # La cámara virtual, que carga el servicio de cámaras de Windows 11
+  # The virtual camera, loaded by the Windows 11 camera service
   add_library(pontella-camara MODULE src/camara_dll.cpp src/camara_dll.def)
   set_target_properties(pontella-camara PROPERTIES AUTOMOC OFF MSVC_RUNTIME_LIBRARY MultiThreaded)
   target_link_libraries(pontella-camara PRIVATE advapi32 mfplat mfuuid mfsensorgroup ole32 strmiids runtimeobject)
-  target_compile_options(pontella-camara PRIVATE /wd4324) # de las cabeceras de WRL
+  target_compile_options(pontella-camara PRIVATE /wd4324) # from the WRL headers
 endif()
 target_link_libraries(pontella PRIVATE base)
 

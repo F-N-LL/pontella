@@ -57,7 +57,7 @@ void Sonido::conectar(bool si)
     };
     m_alt = crear("tahoe_puente_altavoces", "Altavoces del PC", "Audio/Sink", "audio-speakers", &ea, &m_oyeAlt, PW_DIRECTION_INPUT, 2);
     m_mic = crear("tahoe_puente_micro", "Micrófono del PC", "Audio/Source", "audio-input-microphone", &em, &m_oyeMic, PW_DIRECTION_OUTPUT, 1);
-    // El sonido tarda unos 100 ms más que la imagen en salir por el PC: se avisa y los reproductores atrasan el vídeo
+    // Audio plays about 100 ms later than video on the PC: report it so players delay video
     uint8_t m[256];
     spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
     spa_latency_info l = SPA_LATENCY_INFO(SPA_DIRECTION_INPUT);
@@ -91,7 +91,7 @@ void Sonido::microfono(void *yo)
         uint32_t n = d.maxsize & ~1u, i;
         if (b->requested) n = std::min<uint32_t>(n, b->requested * 2);
         int32_t hay = spa_ringbuffer_get_read_index(&s->m_anillo, &i);
-        if (hay > int32_t(Colchon * 4)) { i += hay - Colchon; hay = Colchon; } // se ha acumulado retraso: se salta
+        if (hay > int32_t(Colchon * 4)) { i += hay - Colchon; hay = Colchon; } // lag built up: drop
         if (hay >= int32_t(std::max(Colchon, n))) s->m_listo = true;
         if (hay < int32_t(n)) s->m_listo = false;
         if (s->m_listo) { spa_ringbuffer_read_data(&s->m_anillo, s->m_datos, Bytes, i % Bytes, d.data, n); i += n; } else memset(d.data, 0, n);
@@ -120,7 +120,7 @@ void Sonido::estado(void *yo, pw_stream_state, pw_stream_state ahora, const char
     QMetaObject::invokeMethod(s, [s, si] { if (si != s->m_enUso) { s->m_enUso = si; Q_EMIT s->micro(si); } }, Qt::QueuedConnection);
 }
 
-// Solo la primera vez: después WirePlumber recuerda si el usuario prefiere estos o los del portátil
+// First time only: afterwards WirePlumber remembers whether the user prefers these or the laptop's
 void Sonido::preferir()
 {
     const QString marca = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/tahoe/puente/sonido-elegido";

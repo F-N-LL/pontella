@@ -1,5 +1,5 @@
 #pragma once
-// Los altavoces y el micrófono del PC como dispositivos de sonido de Arch. Van sin comprimir: en casa es poquísimo tráfico.
+// The PC's speakers and microphone as Arch audio devices. Uncompressed: tiny bandwidth on a home network.
 #include <QObject>
 #include <pipewire/pipewire.h>
 #include <spa/utils/ringbuffer.h>
@@ -10,11 +10,11 @@ public:
     explicit Sonido(QObject *padre = nullptr);
     ~Sonido() override;
     void conectar(bool si);
-    void voz(const QByteArray &pcm); // lo que oye el micrófono del PC: 48 kHz, 16 bits, un canal
+    void voz(const QByteArray &pcm); // what the PC's mic hears: 48 kHz, 16-bit, mono
     bool microEnUso() const { return m_enUso; }
 Q_SIGNALS:
-    void suena(const QByteArray &pcm); // para los altavoces del PC: 48 kHz, 16 bits, estéreo
-    void micro(bool si);               // algún programa está escuchando: solo entonces se abre el de verdad
+    void suena(const QByteArray &pcm); // for the PC's speakers: 48 kHz, 16-bit, stereo
+    void micro(bool si);               // some app is listening: only then open the real mic
 private:
     static void altavoz(void *yo);
     static void microfono(void *yo);
@@ -25,7 +25,7 @@ private:
     pw_core *m_core = nullptr;
     pw_stream *m_alt = nullptr, *m_mic = nullptr;
     spa_hook m_oyeAlt{}, m_oyeMic{};
-    // Colchón del micrófono: absorbe los tirones del wifi
+    // Microphone jitter buffer: absorbs Wi-Fi stutters
     static constexpr uint32_t Bytes = 1 << 16;
     spa_ringbuffer m_anillo{};
     char m_datos[Bytes];

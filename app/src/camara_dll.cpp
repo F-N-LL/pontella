@@ -1,5 +1,5 @@
-// La cámara virtual de Windows 11: una fuente de Media Foundation que enseña lo que Pontella deja en memoria compartida.
-// La carga el servicio de cámaras de Windows (sesión 0, con pocos permisos), y solo da imágenes mientras un programa la usa.
+// The Windows 11 virtual camera: a Media Foundation source showing what Pontella writes to shared memory.
+// Loaded by the Windows camera service (session 0, low privileges), and only produces frames while an app uses it.
 #include "camara_win.h"
 #include <initguid.h>
 #include <ks.h>
@@ -23,7 +23,7 @@ using namespace Microsoft::WRL;
 namespace {
 constexpr int An = Fotogramas::An, Al = Fotogramas::Al;
 
-// Los objetos de Media Foundation son también listas de atributos: todo se le pasa a una de las suyas
+// Media Foundation objects are also attribute stores: delegate everything to one of its own
 template<class B> class Atributos : public B
 {
 public:
@@ -62,7 +62,7 @@ protected:
     ComPtr<IMFAttributes> m_a;
 };
 
-// Lo que Pontella deja y lo que ve quien usa la cámara
+// What Pontella writes and what the camera consumer sees
 class Memoria
 {
 public:
@@ -84,7 +84,7 @@ public:
         m_f = nullptr;
         m_h = nullptr;
     }
-    // Nulo: aún no ha llegado nada, o hace rato que no llega
+    // Null: nothing has arrived yet, or nothing has arrived for a while
     const BYTE *ultima()
     {
         if (!m_f) return nullptr;
@@ -231,7 +231,7 @@ private:
             {
                 std::unique_lock c(m_mu);
                 m_hay.wait(c, [&] { return m_estado != MF_STREAM_STATE_RUNNING || !m_piden.empty(); });
-                // Treinta por segundo, aunque pidan más deprisa
+                // Thirty per second, even if requested faster
                 m_hay.wait_until(c, toca, [&] { return m_estado != MF_STREAM_STATE_RUNNING; });
                 if (m_estado != MF_STREAM_STATE_RUNNING) return;
                 ficha = m_piden.front();
@@ -286,7 +286,7 @@ private:
     std::thread m_hilo;
     MF_STREAM_STATE m_estado = MF_STREAM_STATE_STOPPED;
     GUID m_formato = MFVideoFormat_NV12;
-    IMFMediaSource *m_fuente = nullptr; // ella nos tiene a nosotros
+    IMFMediaSource *m_fuente = nullptr; // it holds a reference to us
     ComPtr<IMFMediaEventQueue> m_cola;
     ComPtr<IMFStreamDescriptor> m_que;
     ComPtr<IMFVideoSampleAllocatorEx> m_reparte;
@@ -366,7 +366,7 @@ public:
     }
     STDMETHODIMP GetSourceAttributes(IMFAttributes **a) override { return a ? QueryInterface(IID_PPV_ARGS(a)) : E_POINTER; }
     STDMETHODIMP GetStreamAttributes(DWORD n, IMFAttributes **a) override { return !a ? E_POINTER : n ? MF_E_INVALIDSTREAMNUMBER : m_flujo.CopyTo(a); }
-    STDMETHODIMP SetD3DManager(IUnknown *) override { return S_OK; } // las imágenes van siempre en memoria
+    STDMETHODIMP SetD3DManager(IUnknown *) override { return S_OK; } // frames are always in system memory
     STDMETHODIMP GetService(REFGUID, REFIID, LPVOID *p) override { if (p) *p = nullptr; return MF_E_UNSUPPORTED_SERVICE; }
     STDMETHODIMP SetDefaultAllocator(DWORD n, IUnknown *r) override { return !r ? E_POINTER : n ? MF_E_INVALIDSTREAMNUMBER : m_flujo->repartidor(r); }
     STDMETHODIMP GetAllocatorUsage(DWORD n, DWORD *e, MFSampleAllocatorUsage *u) override
@@ -402,7 +402,7 @@ public:
     {
         if (!p) return E_POINTER;
         *p = nullptr;
-        if (!m_f || !m_f->cola()) { // Windows la apaga y la vuelve a pedir
+        if (!m_f || !m_f->cola()) { // Windows shuts it down and requests it again
             auto f = Make<Fuente>();
             if (!f) return E_OUTOFMEMORY;
             VA(f->nacer(this));

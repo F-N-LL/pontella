@@ -61,7 +61,7 @@ type claseW struct {
 	IconSm             uintptr
 }
 
-// Monitor en píxeles, con el principal en 0,0
+// Monitor in pixels, with primary at 0,0
 type Monitor struct {
 	X int `json:"x"`
 	Y int `json:"y"`
@@ -92,7 +92,7 @@ func u16(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
 func ptr(s string) uintptr { return uintptr(unsafe.Pointer(u16(s))) }
 func neg(v int) uintptr    { return uintptr(int64(v)) }
 
-// enUI ejecuta algo en el hilo de las ventanas.
+// enUI runs a function on the window thread.
 func enUI(f func()) {
 	tareas.Lock()
 	tareas.l = append(tareas.l, f)
@@ -168,7 +168,7 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		if v != nil && v == control {
 			pQuit.Call(0)
 		}
-		return 0 // las pantallas solo se cierran desconectando
+		return 0 // screens only close on disconnect
 	}
 	r, _, _ := pDefProc.Call(h, uintptr(m), w, l)
 	return r
@@ -203,7 +203,7 @@ func crear(clase, titulo string, ex, estilo uint32, x, y, w, h int, url string) 
 	}
 	v.web.SetBackgroundColour(0, 0, 0, 255)
 	v.web.Resize()
-	v.web.Show() // se crea con la ventana aún escondida y, si no se dice, no pinta
+	v.web.Show() // created while the window is still hidden and, unless told, it won't paint
 	v.web.Navigate(url)
 	return v
 }
@@ -211,7 +211,7 @@ func crear(clase, titulo string, ex, estilo uint32, x, y, w, h int, url string) 
 func abrirPantallas(mons []Monitor) {
 	cerrarPantallas()
 	for i, m := range mons {
-		x, ex := m.X, uint32(0x80|0x8) // TOOLWINDOW: fuera de Alt+Tab; TOPMOST: por encima de la barra de tareas
+		x, ex := m.X, uint32(0x80|0x8) // TOOLWINDOW: out of Alt+Tab; TOPMOST: above the taskbar
 		if *oculto {
 			x, ex = m.X-30000, 0x80|0x08000000
 		}
@@ -249,7 +249,7 @@ func mostrarPantallas(si bool) {
 
 func cerrarPantallas() {
 	for _, v := range pantallas {
-		v.web.Navigate("about:blank") // corta el vídeo y la cámara aunque el navegador tarde en cerrarse
+		v.web.Navigate("about:blank") // stops video and camera even if the browser takes time to close
 		v.web.ShuttingDown()
 		delete(porHwnd, v.hwnd)
 		pDestroy.Call(v.hwnd)
@@ -259,7 +259,7 @@ func cerrarPantallas() {
 }
 
 func ventanas() {
-	pDpiCtx.Call(^uintptr(3)) // por monitor, v2
+	pDpiCtx.Call(^uintptr(3)) // per-monitor, v2
 	flecha, _, _ := pLoadCursor.Call(0, 32512)
 	exe, _ := os.Executable()
 	icono, _, _ := pLoadImage.Call(0, ptr(filepath.Join(filepath.Dir(exe), "puente.ico")), 1, 0, 0, 0x10|0x40)

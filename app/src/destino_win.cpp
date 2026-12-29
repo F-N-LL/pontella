@@ -1,5 +1,5 @@
-// Windows usando los monitores de otro equipo. Los monitores los pone un controlador (virtuales_win.*); aquí, colocarlos,
-// mandar su imagen y mover el teclado y el ratón. No llega a las ventanas de administrador ni a la pantalla de bloqueo.
+// Windows using another computer's monitors. Monitors are created by a driver (virtuales_win.*); here we arrange them,
+// send their video and drive keyboard and mouse. Does not reach elevated windows or the lock screen.
 #include "destino.h"
 #include "sitios.h"
 #include "teclas_win.h"
@@ -15,7 +15,7 @@
 namespace {
 struct Propio { QString nombre, id; QRect r; bool principal; };
 
-// Los que forman el escritorio ahora mismo. «id» no cambia al desenchufar otros; el nombre, sí
+// Monitors currently forming the desktop. "id" stays stable when others are unplugged; the name does not
 QList<Propio> puestos()
 {
     QList<Propio> l;
@@ -41,7 +41,7 @@ public:
     {
         m_colocar.setInterval(250);
         connect(&m_colocar, &QTimer::timeout, this, [this] { colocar(); });
-        m_mira.setInterval(2000); // por si cambian de sitio o de resolución
+        m_mira.setInterval(2000); // in case they move or change resolution
         connect(&m_mira, &QTimer::timeout, this, [this] { acorralar(); });
         m_repite.setTimerType(Qt::PreciseTimer);
         connect(&m_repite, &QTimer::timeout, this, [this] {
@@ -52,7 +52,7 @@ public:
         });
     }
     ~DestinoWin() override { cerrar(); }
-    bool permiso() override { return true; } // replicar no necesita nada; para crear pantallas hace falta el servicio
+    bool permiso() override { return true; } // mirroring needs nothing; creating displays requires the service
 
     bool abrir(const QList<Monitor> &l, QString *error) override
     {
@@ -93,7 +93,7 @@ public:
     {
         if (!m_colocado) return;
         POINT p;
-        if (GetCursorPos(&p)) poner(p.x + dx, p.y + dy); // la velocidad ya la ha puesto el otro equipo
+        if (GetCursorPos(&p)) poner(p.x + dx, p.y + dy); // pointer speed was already applied by the other computer
     }
     void boton(quint16 c, bool si) override { if (m_l.empty()) return; m_botones.removeAll(c); if (si) m_botones << c; pinchar(c, si); }
     void rueda(int v, int h) override
@@ -114,7 +114,7 @@ public:
         m_teclas.removeAll(c);
         if (si) m_teclas << c;
         teclear(c, si);
-        // Windows no repite las teclas que le llegan de un programa
+        // Windows does not auto-repeat keys injected by a program
         static const QList<quint16> sinRepetir{29, 97, 42, 54, 56, 100, 125, 126, 58, 69, 70, 99, 119, 113, 163, 164, 165, 166};
         if (si && !sinRepetir.contains(c)) {
             DWORD e = 1;
@@ -139,12 +139,12 @@ private:
     void poner(LONG x, LONG y)
     {
         const LONG vx = GetSystemMetrics(SM_XVIRTUALSCREEN), vy = GetSystemMetrics(SM_YVIRTUALSCREEN), w = GetSystemMetrics(SM_CXVIRTUALSCREEN), h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-        // Donde no hay monitor, al borde del más cercano
+        // Where there is no monitor, clamp to the nearest edge
         const HMONITOR q = MonitorFromPoint({x, y}, MONITOR_DEFAULTTONEAREST);
         MONITORINFO i{};
         i.cbSize = sizeof i;
         if (GetMonitorInfoW(q, &i)) { x = std::clamp(x, i.rcMonitor.left, i.rcMonitor.right - 1); y = std::clamp(y, i.rcMonitor.top, i.rcMonitor.bottom - 1); }
-        if (!m_corral.isEmpty()) { // hay monitores que no se ven en el otro equipo: ahí el puntero se perdería
+        if (!m_corral.isEmpty()) { // some monitors aren't shown on the other computer: the pointer would get lost there
             POINT p{x, y};
             GetCursorPos(&p);
             int cual;
@@ -155,7 +155,7 @@ private:
         INPUT e{};
         e.type = INPUT_MOUSE;
         e.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-        // De 0 a 65535 en todo el escritorio; el medio píxel, para caer justo en el que es
+        // 0 to 65535 across the whole desktop; half-pixel lands on the exact pixel
         e.mi.dx = LONG(((x - vx) * 65536LL + 32768) / std::max(1L, w));
         e.mi.dy = LONG(((y - vy) * 65536LL + 32768) / std::max(1L, h));
         SendInput(1, &e, sizeof e);
@@ -164,7 +164,7 @@ private:
     {
         INPUT i{};
         i.type = INPUT_MOUSE;
-        // evdev dice cuál se ha pulsado; Windows espera el principal, y si es zurdo le da la vuelta él
+        // evdev reports which physical button was pressed; Windows expects primary, and swaps it for left-handed users
         const bool zurdo = GetSystemMetrics(SM_SWAPBUTTON);
         if (zurdo && (c == 272 || c == 273)) c = quint16(545 - c);
         switch (c) {
@@ -187,14 +187,14 @@ private:
         i.ki.dwFlags = (t.vk ? 0 : KEYEVENTF_SCANCODE) | (t.ext ? KEYEVENTF_EXTENDEDKEY : 0) | (si ? 0 : KEYEVENTF_KEYUP);
         SendInput(1, &i, sizeof i);
     }
-    // Al llegar, al monitor principal del otro; al irse, a uno de este equipo, donde se vea
+    // On arrival, to the peer's primary monitor; on leaving, to a local one where it's visible
     void centrar()
     {
         if (!m_colocado) return;
         for (const auto &p : puestos()) if (m_aqui || m_rep ? p.nombre == m_l[0]->nombre : p.principal) { const auto c = p.r.center(); poner(c.x(), c.y()); }
     }
 
-    // Como están en la mesa, a la derecha de los propios y a la altura del borde de abajo; o donde los dejó el usuario
+    // As arranged on the desk, to the right of local ones aligned with the bottom edge; or where the user left them
     void colocar()
     {
         if (m_rep == qsizetype(m_l.size())) { colocadas(); return; }
@@ -222,7 +222,7 @@ private:
         }
         bool bien = true;
         for (const auto &p : m_l) {
-            if (!p->m.nombre.isEmpty()) continue; // los de este equipo no se tocan
+            if (!p->m.nombre.isEmpty()) continue; // this computer's own aren't touched
             const auto w = reinterpret_cast<const wchar_t *>(p->nombre.utf16());
             DEVMODEW m{}, e{};
             m.dmSize = e.dmSize = sizeof m;
@@ -276,7 +276,7 @@ private:
     QList<quint16> m_teclas, m_botones;
     QTimer m_colocar, m_repite, m_mira;
     quint16 m_ultima = 0;
-    qsizetype m_rep = 0; // cuántos son réplicas; van los primeros
+    qsizetype m_rep = 0; // how many are mirrors; they go first
     QList<QRectF> m_corral;
     int m_intentos = 0;
     bool m_aqui = false, m_colocado = false;

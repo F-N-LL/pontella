@@ -1,17 +1,17 @@
-/* Comprueba que un paquete lo ha hecho quien hace Pontella. C y sin Qt: también lo usa pontella-actualizar, que corre como root.
-   Se firma un texto con la versión, el sistema y la suma del paquete: ninguna de las tres cosas se puede cambiar por su cuenta. */
+/* Verifies that a package was built by Pontella's author. Plain C without Qt: also used by pontella-actualizar, which runs as root.
+   Signs a text containing the version, system and package hash: none of the three can be altered on its own. */
 #pragma once
 #include <openssl/evp.h>
 #include <stdio.h>
 #include <string.h>
 
-/* La clave pública (Ed25519). La privada no está en el proyecto: ver instaladores/firmar.sh */
+/* Public key (Ed25519). The private key is not in the repo: see instaladores/firmar.sh */
 #ifndef PONTELLA_CLAVE
 #define PONTELLA_CLAVE "41327cec2c6df360b0f4a56c3144cdd46c02dfd86cfee9f5139f089cb6a4c0d7"
 #endif
-enum { PontellaFirma = 64, PontellaSuma = 64 }; /* bytes; cifras hexadecimales */
+enum { PontellaFirma = 64, PontellaSuma = 64 }; /* bytes; hex digits */
 
-/* Exactamente n bytes en hexadecimal y en minúsculas */
+/* Exactly n lowercase hex bytes */
 static inline int pontella_hex(const char *s, unsigned char *d, size_t n)
 {
     if (strlen(s) != n * 2 || strspn(s, "0123456789abcdef") != n * 2) return 0;
@@ -23,7 +23,7 @@ static inline int pontella_hex(const char *s, unsigned char *d, size_t n)
     return 1;
 }
 
-/* Tres números, sin nada más: a.b.c. Devuelve -1 si no lo es */
+/* Three numbers and nothing else: a.b.c. Returns -1 otherwise */
 static inline long long pontella_version(const char *s)
 {
     unsigned a, b, c;

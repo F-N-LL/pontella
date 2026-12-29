@@ -1,5 +1,5 @@
 #pragma once
-// Lo que comparten Pontella y su servicio de pantallas
+// Shared between Pontella and its display service
 #define PONTELLA_SERVICIO L"PontellaPantallas"
 #define PONTELLA_TUBO L"\\\\.\\pipe\\PontellaPantallas"
-#define PONTELLA_CONTROLADOR L"MttVDD" // el identificador con el que lo crea; el que instala el usuario por su cuenta es «Root\MttVDD»
+#define PONTELLA_CONTROLADOR L"MttVDD" // the ID it creates it with; a user-installed one is "Root\MttVDD"

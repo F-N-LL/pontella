@@ -1,5 +1,5 @@
 #pragma once
-// Busca versiones nuevas y las instala. Se fía de la firma del paquete, no de dónde esté: ver firma.h y ../../docs/building.md
+// Checks for new versions and installs them. Trusts the package signature, not its host: see firma.h and ../../docs/building.md
 #include <QCryptographicHash>
 #include <QFile>
 #include <QJsonObject>
@@ -16,14 +16,14 @@ class Actualizador : public QObject
 public:
     enum class Estado { Nada, Hay, Bajando, Poniendo };
     enum class Fallo { Ninguno, Red, Firma, Instalar };
-    static constexpr int Reabrir = 85; // con lo que termina la aplicación para que main vuelva a abrirla
+    static constexpr int Reabrir = 85; // exit code so main relaunches the app
     static constexpr qint64 Tope = 500 << 20;
     explicit Actualizador(const QString &sistema = instalado(), QObject *padre = nullptr);
-    static QString instalado(); // con qué paquete: windows, ubuntu24.04, ubuntu26.04, arch; vacío si no se ha instalado con uno
+    static QString instalado(); // package kind: windows, ubuntu24.04, ubuntu26.04, arch; empty if not installed from a package
     bool vale() const { return !m_sistema.isEmpty(); }
-    void buscar(bool si);  // ahora y cada día
-    void poner();          // baja la que hay, la comprueba y la instala
-    void parar();          // la descarga
+    void buscar(bool si);  // now and daily
+    void poner();          // downloads the available one, verifies and installs it
+    void parar();          // the download
     Estado estado() const { return m_estado; }
     Fallo fallo() const { return m_fallo; }
     QString version() const { return m_version; }
@@ -48,12 +48,12 @@ private:
     QPointer<QNetworkReply> m_baja;
     QFile m_f;
     QCryptographicHash m_suma{QCryptographicHash::Sha256};
-    QTimer m_cada, m_otra; // cada día, y otra vez si no se ha podido
+    QTimer m_cada, m_otra; // daily, and retry sooner if it failed
     int m_fallidas = 0;
     Estado m_estado = Estado::Nada;
     Fallo m_fallo = Fallo::Ninguno;
     QString m_version, m_nombre, m_sha, m_firma;
     qint64 m_bytes = 0, m_hecho = 0;
-    std::function<void(const QString &ruta)> m_instala; // pruebas
+    std::function<void(const QString &ruta)> m_instala; // tests
     friend class Pruebas;
 };

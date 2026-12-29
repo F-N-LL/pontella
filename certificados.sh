@@ -1,5 +1,5 @@
 #!/bin/bash
-# Crea la pareja de certificados: uno para Arch y otro para el PC. La clave que los firma se tira: no se pueden hacer más.
+# Creates the certificate pair: one for Arch and one for the PC. The signing key is discarded: no more can be made.
 set -e; umask 077
 D=~/.config/tahoe/puente; mkdir -p "$D/pc"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; cd "$T"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 7300 -subj "/CN=tahoe-puente-ca" -keyout ca.key -out ca.pem 2>/dev/null

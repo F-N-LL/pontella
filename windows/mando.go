@@ -10,13 +10,13 @@ import (
 	"unsafe"
 )
 
-// Mando se queda con el teclado y el ratón mientras se trabaja en el portátil.
-// Las dos teclas Ctrl a la vez los devuelven a Windows, y otra vez los devuelven a Arch.
+// Mando grabs the keyboard and mouse while working on the laptop.
+// Pressing both Ctrl keys together returns them to Windows, and again sends them back to Arch.
 type Mando struct {
 	mu      sync.Mutex
 	con     *Conexion
 	activo  bool
-	teclas  map[uint16]bool // pulsadas en Arch
+	teclas  map[uint16]bool // held down on Arch
 	botones map[uint16]bool
 	ctrlI   bool
 	ctrlD   bool
@@ -41,7 +41,7 @@ var evdevExt = map[uint32]uint16{0x1C: 96, 0x1D: 97, 0x35: 98, 0x37: 99, 0x38: 1
 	0x10: 165, 0x19: 163, 0x20: 113, 0x21: 140, 0x22: 164, 0x24: 166, 0x2E: 114, 0x30: 115}
 var evdevVK = map[uint32]uint16{0x13: 119, 0x90: 69, 0x2C: 99, 0xAD: 113, 0xAE: 114, 0xAF: 115, 0xB0: 163, 0xB1: 165, 0xB2: 166, 0xB3: 164}
 
-// aEvdev traduce la posición física de la tecla: la distribución (la ñ, los acentos) la pone Arch.
+// aEvdev translates physical key positions: keyboard layout (ñ, accents) is handled by Arch.
 func aEvdev(vk, scan uint32, ext bool) uint16 {
 	if c, ok := evdevVK[vk]; ok {
 		return c
@@ -95,7 +95,7 @@ func (m *Mando) Empezar(c *Conexion, mons []Monitor) {
 	m.centro = punto{int32(mons[0].X + mons[0].W/2), int32(mons[0].Y + mons[0].H/2)}
 	m.mu.Unlock()
 	listo := make(chan uintptr)
-	go func() { // en un hilo propio: que una ventana ocupada no retrase el ratón
+	go func() { // on its own thread: a busy window must not delay the mouse
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		h, _, _ := pHiloActual.Call()
@@ -105,7 +105,7 @@ func (m *Mando) Empezar(c *Conexion, mons []Monitor) {
 			log.Print("ganchos: ", e1, e2)
 		}
 		var g msg
-		pPeek.Call(uintptr(unsafe.Pointer(&g)), 0, 0, 0, 0) // crea la cola de mensajes del hilo
+		pPeek.Call(uintptr(unsafe.Pointer(&g)), 0, 0, 0, 0) // creates the thread's message queue
 		listo <- h
 		for {
 			if v, _, _ := pGetMessage.Call(uintptr(unsafe.Pointer(&g)), 0, 0, 0); int32(v) <= 0 {
@@ -133,7 +133,7 @@ func (m *Mando) Terminar() {
 	}
 }
 
-// vigilar suelta el mando si Windows se bloquea (Win+L) o pide permiso de administrador: ahí no llegan las teclas.
+// vigilar releases control if Windows locks (Win+L) or shows a UAC prompt: keys don't arrive there.
 func (m *Mando) vigilar(c *Conexion) {
 	for {
 		time.Sleep(300 * time.Millisecond)
@@ -154,7 +154,7 @@ func (m *Mando) vigilar(c *Conexion) {
 	}
 }
 
-// Cambiar lleva el teclado y el ratón al portátil o los devuelve a Windows.
+// Cambiar routes keyboard and mouse to the laptop or returns them to Windows.
 func (m *Mando) Cambiar(aArch bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -176,7 +176,7 @@ func (m *Mando) cambiar(aArch bool) {
 		clear(m.teclas)
 		clear(m.botones)
 	}
-	m.con.Enviar('T', octeto(aArch)) // Arch lleva el puntero a donde se ve
+	m.con.Enviar('T', octeto(aArch)) // Arch moves the pointer to where it is visible
 	centro := m.centro
 	enUI(func() {
 		mostrarPantallas(aArch)
@@ -187,7 +187,7 @@ func (m *Mando) cambiar(aArch bool) {
 	go app.cambiar(func(e *Estado) { e.EnArch = aArch })
 }
 
-// esconder mueve un píxel la flecha de Windows: la página solo la quita cuando el ratón se mueve sobre ella, y al conectar aún no había página.
+// esconder nudges the Windows cursor by one pixel: the page only hides it once the mouse moves over it, and on connect there was no page yet.
 func (m *Mando) esconder() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -216,7 +216,7 @@ func octeto(si bool) []byte {
 
 func (m *Mando) tecla(l *teclaLL) bool {
 	if l.Scan == 0x21D {
-		return m.enArch() // el Ctrl de mentira que Windows añade a AltGr
+		return m.enArch() // the synthetic Ctrl that Windows adds for AltGr
 	}
 	ext, si := l.Flags&1 != 0, l.Flags&0x80 == 0
 	c := aEvdev(l.VK, l.Scan&0xff, ext)
@@ -233,7 +233,7 @@ func (m *Mando) tecla(l *teclaLL) bool {
 		return true
 	}
 	if !si {
-		if !m.teclas[c] { // se pulsó estando en Windows: que Windows vea cómo se suelta
+		if !m.teclas[c] { // was pressed while on Windows: let Windows see it released
 			return false
 		}
 		delete(m.teclas, c)
@@ -243,7 +243,7 @@ func (m *Mando) tecla(l *teclaLL) bool {
 	if !m.activo {
 		return false
 	}
-	if c != 0 && !m.teclas[c] { // las repeticiones las hace Arch
+	if c != 0 && !m.teclas[c] { // key repeat is handled by Arch
 		m.teclas[c] = true
 		m.con.Enviar('K', pulsa(c, true))
 	}
@@ -279,7 +279,7 @@ func (m *Mando) raton(w uint32, l *ratonLL) bool {
 	}
 	switch {
 	case w == 0x200:
-		// El cursor de Windows está quieto; la diferencia es lo que se ha movido, con la velocidad que ya tenía puesta
+		// The Windows cursor stays still; the delta is how far it moved, with the user's pointer speed already applied
 		var p punto
 		pGetCursor.Call(uintptr(unsafe.Pointer(&p)))
 		if dx, dy := int(l.Pt.X-p.X), int(l.Pt.Y-p.Y); dx != 0 || dy != 0 {

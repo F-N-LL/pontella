@@ -1,6 +1,6 @@
 #!/bin/bash
-# Hace el paquete de Ubuntu o Debian, como usuario normal. Uso: ./hacer-deb.sh [carpeta de salida]
-# Las bibliotecas cambian de nombre entre versiones: hay que ejecutarlo en cada una (24.04 y 26.04), y el paquete solo vale para ella.
+# Builds the Ubuntu or Debian package, as a regular user. Usage: ./hacer-deb.sh [output folder]
+# Library names change between releases: run it on each one (24.04 and 26.04), and each package only works on that release.
 set -e; umask 022
 S=$(realpath "${1:-.}"); cd "$(dirname "$0")"
 . /etc/os-release
@@ -9,7 +9,7 @@ A=$(dpkg --print-architecture)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 R=$T/pontella; mkdir -p "$R/DEBIAN" "$T/debian"
 
-K=OFF; dpkg --compare-versions "$VERSION_ID" ge 26.04 && K=ON # la 24.04 no tiene Plasma 6
+K=OFF; dpkg --compare-versions "$VERSION_ID" ge 26.04 && K=ON # 24.04 does not have Plasma 6
 cmake -S .. -B "$T/c" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPONTELLA_PRUEBAS=OFF -DCMAKE_SKIP_RPATH=ON -DPONTELLA_EXIGE_KDE=$K >/dev/null
 ninja -C "$T/c" pontella
 CFLAGS="-O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong" LDFLAGS="-Wl,-z,relro,-z,now" ./montar.sh "$T/c" "$R"
@@ -30,7 +30,7 @@ License: GPL-3.0-or-later
 A
 strip --strip-unneeded "$R/usr/bin/pontella" "$R"/usr/lib/pontella/pontella-{wifi,dosctrl,camara,actualizar}
 
-# Las bibliotecas enlazadas las averigua dpkg-shlibdeps; a mano va lo que se carga o se llama en marcha
+# Linked libraries are found by dpkg-shlibdeps; runtime-loaded or invoked tools are listed manually
 printf 'Source: pontella\n\nPackage: pontella\nArchitecture: any\n' > "$T/debian/control"
 D=$(cd "$T" && dpkg-shlibdeps -O pontella/usr/bin/pontella pontella/usr/lib/pontella/pontella-{wifi,dosctrl,camara,actualizar} | sed -n 's/^shlibs:Depends=//p')
 [ -n "$D" ] || { echo "No se han podido averiguar las dependencias."; exit 1; }

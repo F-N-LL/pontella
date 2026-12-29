@@ -21,8 +21,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Un solo portapapeles para los dos equipos. Va por su propia conexión: una foto grande no frena el ratón.
-// El formato de los mensajes está en ../arch/portapapeles.cpp
+// One shared clipboard for both computers. Uses its own connection: a large photo won't stall the mouse.
+// Message format is in ../arch/portapapeles.cpp
 
 const topeCopia = 100 << 20
 
@@ -59,8 +59,8 @@ var (
 
 var clip struct {
 	sync.Mutex
-	sale   chan []byte // hacia Arch; nil si no hay conexión
-	ultimo [32]byte    // huella de lo último que ha pasado, para que no rebote
+	sale   chan []byte // toward Arch; nil if disconnected
+	ultimo [32]byte    // hash of the last transfer, to prevent bounce-back
 }
 
 func formato(n string) uintptr { f, _, _ := pRegClip.Call(ptr(n)); return f }
@@ -68,7 +68,7 @@ func formato(n string) uintptr { f, _, _ := pRegClip.Call(ptr(n)); return f }
 func hayClip(f uintptr) bool { r, _, _ := pHayClip.Call(f); return r != 0 }
 
 func abrirClip() bool {
-	for range 10 { // otro programa puede tenerlo abierto un instante
+	for range 10 { // another program may hold it open for an instant
 		if r, _, _ := pOpenClip.Call(control.hwnd); r != 0 {
 			return true
 		}
@@ -129,7 +129,7 @@ func aU16(s string) (b []byte) {
 	return
 }
 
-// alCopiar (hilo de las ventanas): algo ha cambiado en el portapapeles de Windows.
+// alCopiar (window thread): something changed on the Windows clipboard.
 func alCopiar() {
 	clip.Lock()
 	sale := clip.sale
@@ -141,8 +141,8 @@ func alCopiar() {
 	var archivos []string
 	var dib []byte
 	switch {
-	case hayClip(formato("TahoePuente")): // lo ha puesto Arch
-	case hayClip(15): // archivos
+	case hayClip(formato("TahoePuente")): // placed by Arch
+	case hayClip(15): // files
 		h, _, _ := pGetClip.Call(15)
 		n, _, _ := pDragQuery.Call(h, 0xFFFFFFFF, 0, 0)
 		for i := range n {
@@ -161,13 +161,13 @@ func alCopiar() {
 	case hayClip(formato("PNG")):
 		b := leerClip(formato("PNG"))
 		if i := bytes.LastIndex(b, []byte("IEND")); i > 0 && len(b) >= i+8 {
-			c.Partes = append(c.Partes, &parte{Tipo: "png", datos: b[:i+8]}) // Windows redondea el tamaño
+			c.Partes = append(c.Partes, &parte{Tipo: "png", datos: b[:i+8]}) // Windows rounds the size
 		}
 	case hayClip(8):
 		dib = leerClip(8)
 	}
 	pCloseClip.Call()
-	go func() { // leer archivos y comprimir puede tardar: fuera del hilo de las ventanas
+	go func() { // reading files and compressing can take time: do it off the window thread
 		total := int64(0)
 		for _, a := range archivos {
 			i, err := os.Stat(a)
@@ -198,7 +198,7 @@ func alCopiar() {
 	}()
 }
 
-// nueva apunta la huella y dice si es distinta de lo último que ha pasado.
+// nueva records the hash and reports whether it differs from the last transfer.
 func (c *copia) nueva() bool {
 	h := sha256.New()
 	for _, p := range c.Partes {
@@ -246,7 +246,7 @@ func separar(d []byte) *copia {
 	return c
 }
 
-// recibir pone en Windows lo copiado en Arch.
+// recibir puts what was copied on Arch into Windows.
 func (c *copia) recibir() {
 	c.nueva()
 	type dato struct {
@@ -256,7 +256,7 @@ func (c *copia) recibir() {
 	var l []dato
 	var rutas []string
 	base := filepath.Join(carpeta, "portapapeles")
-	if v, err := os.ReadDir(base); err == nil { // lo de hace más de un día se borra
+	if v, err := os.ReadDir(base); err == nil { // older than a day is deleted
 		for _, e := range v {
 			if i, err := e.Info(); err == nil && time.Since(i.ModTime()) > 24*time.Hour {
 				os.RemoveAll(filepath.Join(base, e.Name()))
@@ -301,7 +301,7 @@ func (c *copia) recibir() {
 		defer pCloseClip.Call()
 		pEmptyClip.Call()
 		ponerClip(formato("TahoePuente"), []byte{1})
-		if c.Secreto { // que no quede en el historial (Win+V) ni en la nube
+		if c.Secreto { // keep out of history (Win+V) and the cloud
 			ponerClip(formato("ExcludeClipboardContentFromMonitorProcessing"), []byte{1})
 			ponerClip(formato("CanIncludeInClipboardHistory"), make([]byte, 4))
 			ponerClip(formato("CanUploadToCloudClipboard"), make([]byte, 4))
@@ -312,7 +312,7 @@ func (c *copia) recibir() {
 	})
 }
 
-// nombreValido quita lo que Windows no admite en un nombre y cualquier intento de salir de la carpeta.
+// nombreValido strips characters Windows forbids in names and any attempt to escape the folder.
 func nombreValido(n string) string {
 	n = strings.Map(func(r rune) rune {
 		if r < 32 || strings.ContainsRune(`<>:"/\|?*`, r) {
@@ -340,7 +340,7 @@ func envolverHTML(h []byte) []byte {
 	return append([]byte(s+a+string(h)+z), 0)
 }
 
-// deDIB: mapa de bits de Windows de 24 o 32 bits, como los que dejan las capturas.
+// deDIB: 24- or 32-bit Windows bitmap, such as screenshots.
 func deDIB(b []byte) image.Image {
 	if len(b) < 40 {
 		return nil
@@ -381,7 +381,7 @@ func aDIB(i image.Image) []byte {
 	r := i.Bounds()
 	w, h := r.Dx(), r.Dy()
 	m := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(m, m.Bounds(), image.White, image.Point{}, draw.Src) // sin transparencia: sobre blanco
+	draw.Draw(m, m.Bounds(), image.White, image.Point{}, draw.Src) // no transparency: over white
 	draw.Draw(m, m.Bounds(), i, r.Min, draw.Over)
 	paso := (w*3 + 3) &^ 3
 	b := make([]byte, 40+paso*h)
@@ -401,7 +401,7 @@ func aDIB(i image.Image) []byte {
 	return b
 }
 
-// compartirPortapapeles dura lo que la conexión principal; si se corta sola, se rehace.
+// compartirPortapapeles lasts as long as the main connection; if it drops on its own, reconnects.
 func compartirPortapapeles(c *Conexion) {
 	for !c.cerrada() {
 		ultima.Lock()
@@ -413,7 +413,7 @@ func compartirPortapapeles(c *Conexion) {
 			clip.Lock()
 			clip.sale = sale
 			clip.Unlock()
-			enUI(alCopiar) // lo que ya estuviera copiado
+			enUI(alCopiar) // whatever was already copied
 			go func() {
 				for {
 					select {

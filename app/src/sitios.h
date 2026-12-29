@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
-// Dónde puso el usuario cada pantalla, para cada juego de monitores del otro equipo
+// Where the user placed each display, for each set of peer monitors
 class Sitios
 {
 public:
@@ -19,7 +19,7 @@ public:
         QSaveFile w(m_f);
         if (w.open(QIODevice::WriteOnly)) { w.write(QJsonDocument(t).toJson()); w.commit(); }
     }
-    // Dónde van los monitores nuevos la primera vez cuando el primero de la lista es una réplica, que está en «a». «propios»: todos los de este equipo
+    // Initial placement of new monitors when the first in the list is a mirror at "a". "propios": all local monitors
     static QList<QPoint> alLado(const QList<Monitor> &l, const QRect &a, const QList<QRect> &propios)
     {
         QList<QPoint> p;
@@ -33,7 +33,7 @@ public:
             nuevos |= r;
             for (const auto &q : propios) pisa = pisa || q.intersects(r);
         }
-        if (pisa) for (auto &q : p) q += QPoint(todo.right() + 1 - nuevos.left(), a.top() - nuevos.top()); // ese sitio ya está cogido
+        if (pisa) for (auto &q : p) q += QPoint(todo.right() + 1 - nuevos.left(), a.top() - nuevos.top()); // that spot is already taken
         return p;
     }
 private:
@@ -41,7 +41,7 @@ private:
     const QString m_f;
 };
 
-// Cuando hay monitores de este equipo que no se ven en el otro, el puntero no puede ir a ellos: se perdería
+// When local monitors aren't shown on the peer, the pointer must not enter them or it would get lost
 class Corral
 {
 public:
@@ -49,7 +49,7 @@ public:
     bool hay() const { return !m_l.isEmpty(); }
     void centro() { if (hay()) m_p = m_l[0].center(); }
     QPointF mover(double dx, double dy, int *cual) { return m_p = dentro(m_l, m_p, m_p + QPointF(dx, dy), cual); }
-    // De «p» a «q» sin salirse: si en «q» no hay nada, se queda en el borde del que estaba
+    // From "p" to "q" without leaving: if "q" is empty, clamp to the edge of the current monitor
     static QPointF dentro(const QList<QRectF> &l, const QPointF &p, const QPointF &q, int *cual)
     {
         const auto en = [&l](const QPointF &a) { for (int i = 0; i < l.size(); ++i) if (const auto &r = l[i]; a.x() >= r.left() && a.x() < r.right() && a.y() >= r.top() && a.y() < r.bottom()) return i; return -1; };

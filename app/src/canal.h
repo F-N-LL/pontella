@@ -1,6 +1,6 @@
 #pragma once
-// Conexión aparte para una sola cosa (el vídeo de un monitor), para que no frene a las demás.
-// La abre siempre quien llamó: así basta con que el cortafuegos deje entrar en uno de los dos equipos.
+// Separate connection for a single stream (e.g. one monitor's video), so it doesn't stall the others.
+// Always opened by the caller: this way the firewall only needs to allow incoming connections on one side.
 #include "identidad.h"
 #include <QPointer>
 #include <QSslSocket>
@@ -10,16 +10,16 @@ class Canal : public QObject
 {
     Q_OBJECT
 public:
-    // Entrante: ya comprobado por Red
+    // Incoming: already verified by Red
     Canal(QSslSocket *s, const QString &tipo, int n, QObject *padre);
-    // Saliente
+    // Outgoing
     Canal(Identidad *yo, const QString &direccion, quint16 puerto, const QByteArray &esperado, const QString &tipo, int n, QObject *padre);
     ~Canal() override;
     QString tipo() const { return m_tipo; }
     int numero() const { return m_n; }
     void enviar(char t, const QByteArray &d = {});
     qint64 pendiente() const { return m_s ? m_s->bytesToWrite() + m_s->encryptedBytesToWrite() + m_cola.size() : 0; }
-    void empezar(); // tras conectar las señales
+    void empezar(); // after connecting signals
 Q_SIGNALS:
     void listo();
     void mensaje(char t, const QByteArray &d);
@@ -29,7 +29,7 @@ private:
     void leer();
     void cerrar();
     void seguir();
-    QByteArray m_cola; // lo grande (un archivo copiado) sale a trozos, para no parar el ratón mientras se cifra
+    QByteArray m_cola; // large payloads (a copied file) are sent in chunks so encryption doesn't stall the mouse
     qsizetype m_ido = 0;
     quint32 tope() const { return !m_listo ? 1024u : m_tipo == "portapapeles" ? 110u << 20 : 8u << 20; }
     QPointer<QSslSocket> m_s;

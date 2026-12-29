@@ -5,14 +5,14 @@
 #include <QRect>
 #include <algorithm>
 
-// Qué se ve en los monitores prestados. Mixto: el principal repite la pantalla del otro equipo y los demás la amplían
+// What appears on lent monitors. Mixto: primary mirrors the peer's screen and the rest extend it
 enum class Modo { Extender, Replicar, Mixto };
 
-// En píxeles de verdad, con el principal en 0,0 y el primero de la lista.
-// En la lista que recibe Destino, con nombre es uno que este equipo ya tiene y hay que replicar; sin nombre, uno que hay que crear
+// In real pixels, with the primary at 0,0 and first in the list.
+// In the list passed to Destino, named ones already exist and are mirrored; unnamed ones are created
 struct Monitor {
     int x = 0, y = 0, w = 0, h = 0;
-    QString nombre = {}; // cómo lo llama este equipo; no se manda
+    QString nombre = {}; // what this computer calls it; not sent
     bool operator==(const Monitor &) const = default;
     static constexpr int Max = 4;
     static QJsonArray aJson(const QList<Monitor> &l)
@@ -21,7 +21,7 @@ struct Monitor {
         for (const auto &m : l) a << QJsonObject{{"x", m.x}, {"y", m.y}, {"w", m.w}, {"h", m.h}};
         return a;
     }
-    // Vienen del otro equipo: lista vacía si no tienen sentido
+    // From the peer: empty list if invalid
     static QList<Monitor> deJson(const QJsonArray &a)
     {
         QList<Monitor> l;
@@ -35,18 +35,18 @@ struct Monitor {
     }
     static QString aTexto(Modo m) { return m == Modo::Replicar ? "replicar" : m == Modo::Mixto ? "mixto" : "extender"; }
     static Modo aModo(const QString &t) { return t == "replicar" ? Modo::Replicar : t == "mixto" ? Modo::Mixto : Modo::Extender; }
-    // Dónde queda una imagen dentro de un monitor sin deformarla. Si casi coincide, entero: con escalas raras baila algún píxel
+    // Where an image fits inside a monitor without distortion. If nearly exact, fill it: odd scales can be off by a pixel
     static QRect encaje(QSize imagen, QSize sitio)
     {
         const QSize s = imagen.scaled(sitio, Qt::KeepAspectRatio);
         if (imagen.isEmpty() || s.isEmpty() || (sitio.width() - s.width() <= sitio.width() / 100 && sitio.height() - s.height() <= sitio.height() / 100)) return {QPoint(), sitio};
         return {QPoint((sitio.width() - s.width()) / 2, (sitio.height() - s.height()) / 2), s};
     }
-    // Si «m» está junto a un monitor de tamaño «de», dónde va para quedar igual junto a «a»
+    // If "m" sits next to a monitor of size "de", where to put it to match next to "a"
     static QPoint junto(const Monitor &m, QSize de, const QRect &a)
     {
         int x = m.x >= de.width() ? a.width() + m.x - de.width() : m.x, y = m.y >= de.height() ? a.height() + m.y - de.height() : m.y;
-        // Que se siga tocando con él, o el puntero no podría pasar
+        // Keep them touching, or the pointer couldn't cross
         if (m.x >= de.width() || m.x + m.w <= 0) y = std::clamp(y, std::min(100 - m.h, a.height() - 100), std::max(100 - m.h, a.height() - 100));
         else x = std::clamp(x, std::min(100 - m.w, a.width() - 100), std::max(100 - m.w, a.width() - 100));
         return a.topLeft() + QPoint(x, y);

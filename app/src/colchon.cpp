@@ -21,7 +21,7 @@ void Colchon::sacar(float *sale, int n)
     if (!m_suena && hay >= m_meta) { m_suena = true; m_media = double(hay); }
     if (m_suena && hay < n + 8) { m_suena = false; m_vacio = m_reloj; return; }
     if (!m_suena) return;
-    // Si ha vuelto enseguida era un tirón de la red; si no, es que había parado la música y no cuenta
+    // If it came back right away it was a network hiccup; otherwise playback stopped and it doesn't count
     if (m_vacio >= 0 && m_reloj - m_vacio < 48000 * 4 / 10) { ++m_cortes; m_meta = std::min(7200, m_meta + 720); }
     m_vacio = -1;
     m_media += (double(hay) - m_media) * .01;

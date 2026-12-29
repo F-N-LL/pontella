@@ -1,6 +1,6 @@
 #pragma once
-// En quien usa: avisa de que su dueño ha tocado su propio ratón, trackpad o teclado. Lo que manda el otro equipo no cuenta.
-// Solo dice que ha pasado: ni qué tecla ni adónde va el puntero.
+// On the using side: notifies when its owner touches their own mouse, trackpad or keyboard. Peer input doesn't count.
+// Only reports that it happened: neither which key nor where the pointer goes.
 #include <QObject>
 #include <memory>
 
@@ -9,10 +9,10 @@ class ManoPropia : public QObject
     Q_OBJECT
 public:
     using QObject::QObject;
-    static std::unique_ptr<ManoPropia> crear(); // nulo si el sistema no lo permite
+    static std::unique_ptr<ManoPropia> crear(); // null if the system doesn't support it
 Q_SIGNALS:
-    void usada(); // al empezar, y varias veces por segundo mientras siga
+    void usada(); // on start, and several times per second while it continues
 };
 #ifdef Q_OS_LINUX
-QString dosCtrl(); // dónde está pontella-dosctrl; vacío si no está
+QString dosCtrl(); // path to pontella-dosctrl; empty if missing
 #endif

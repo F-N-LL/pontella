@@ -1,4 +1,4 @@
-// Altavoces y micrófono virtuales (PipeWire) y cámara virtual (v4l2loopback). Los de verdad, en aparatos_linux_presta.cpp.
+// Virtual speakers and microphone (PipeWire) and virtual camera (v4l2loopback). Real devices are in aparatos_linux_presta.cpp.
 #include "aparatos.h"
 #include "pantalla.h"
 #include <QCoreApplication>
@@ -70,7 +70,7 @@ public:
         };
         m_alt = crear("pontella_altavoces", tr("Altavoces de %1").arg(otro), "Audio/Sink", "audio-speakers", &ea, &m_oyeAlt, PW_DIRECTION_INPUT, 2);
         m_mic = crear("pontella_micro", tr("Micrófono de %1").arg(otro), "Audio/Source", "audio-input-microphone", &em, &m_oyeMic, PW_DIRECTION_OUTPUT, 1);
-        // Sale unos 100 ms después que la imagen: se avisa y los reproductores atrasan el vídeo
+        // Plays about 100 ms later than video: report it so players delay video
         uint8_t m[256];
         spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
         spa_latency_info l = SPA_LATENCY_INFO(SPA_DIRECTION_INPUT);
@@ -116,7 +116,7 @@ private:
             uint32_t n = d.maxsize & ~1u, i;
             if (b->requested) n = std::min<uint32_t>(n, uint32_t(b->requested) * 2);
             int32_t hay = spa_ringbuffer_get_read_index(&s->m_anillo, &i);
-            if (hay > int32_t(Espera * 4)) { i += uint32_t(hay) - Espera; hay = Espera; } // se ha acumulado retraso: se salta
+            if (hay > int32_t(Espera * 4)) { i += uint32_t(hay) - Espera; hay = Espera; } // lag built up: drop
             if (hay >= int32_t(std::max(Espera, n))) s->m_listo = true;
             if (hay < int32_t(n)) s->m_listo = false;
             if (s->m_listo) { spa_ringbuffer_read_data(&s->m_anillo, s->m_datos, Bytes, i % Bytes, d.data, n); i += n; } else memset(d.data, 0, n);
@@ -133,7 +133,7 @@ private:
         const bool si = ahora == PW_STREAM_STATE_STREAMING;
         QMetaObject::invokeMethod(s, [s, si] { if (std::exchange(s->m_enUso, si) != si) Q_EMIT s->micro(si); }, Qt::QueuedConnection);
     }
-    // Solo la primera vez: después WirePlumber recuerda si el usuario prefiere estos o los suyos
+    // First time only: afterwards WirePlumber remembers whether the user prefers these or their own
     void preferir()
     {
         if (QFile::exists(m_marca)) return;
@@ -157,10 +157,10 @@ private:
 
 constexpr int An = 1280, Al = 720;
 
-// PipeWire solo mira qué es el dispositivo cuando aparece: se le anuncia otra vez para que ofrezca (o retire) la cámara
+// PipeWire only inspects the device when it appears: re-announce it so it offers (or hides) the camera
 void anunciar(const QString &ruta)
 {
-    if (const QString p = "/usr/lib/pontella/pontella-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; } // con el paquete, lo hace él
+    if (const QString p = "/usr/lib/pontella/pontella-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; } // with the package, the helper does it
     const auto decir = [f = "/sys/devices/virtual/video4linux/" + QFileInfo(ruta).fileName() + "/uevent"](const char *que) {
         QFile u(f);
         if (!u.open(QIODevice::WriteOnly | QIODevice::Unbuffered) || u.write(que) < 0) qWarning("cámara: no se puede anunciar a PipeWire");
@@ -204,7 +204,7 @@ public:
             QFile f("/sys/devices/virtual/video4linux/" + v + "/name");
             if (!f.open(QIODevice::ReadOnly)) continue;
             const auto n = f.readAll();
-            if (n.contains("Pontella") || n.contains("(PC)")) m_ruta = "/dev/" + v; // «(PC)»: la que creó el Puente anterior
+            if (n.contains("Pontella") || n.contains("(PC)")) m_ruta = "/dev/" + v; // "(PC)": the one created by the earlier Puente
         }
         if (m_ruta.isEmpty()) { qWarning("cámara: falta la cámara virtual (v4l2loopback)"); return false; }
         m_fd = ::open(qPrintable(m_ruta), O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -218,8 +218,8 @@ public:
         x.bytesperline = An * 2;
         x.sizeimage = An * Al * 2;
         x.colorspace = V4L2_COLORSPACE_SRGB;
-        // v4l2loopback 0.12 (Ubuntu 24.04) no se da por libre al cerrar si solo se ha usado write(): se arregla apuntándose como escritor y cerrando
-        // Y solo se entera de que vuelve a estar libre cuando se le pregunta qué sabe hacer
+        // v4l2loopback 0.12 (Ubuntu 24.04) doesn't mark itself free on close if only write() was used: work around by opening as writer and closing
+        // And it only notices it is free again when queried for capabilities
         const auto formato = [&] { auto g = f; v4l2_capability q{}; if (m_fd >= 0) ioctl(m_fd, VIDIOC_QUERYCAP, &q); if (m_fd < 0 || ioctl(m_fd, VIDIOC_S_FMT, &g) < 0) return false; f = g; return true; };
         bool bien = formato();
         if (!bien && m_fd >= 0) {
@@ -230,12 +230,12 @@ public:
             bien = formato();
         }
         if (!bien) { qWarning("cámara: no se puede abrir %s (%s)", qPrintable(m_ruta), strerror(errno)); if (m_fd >= 0) ::close(m_fd); m_fd = -1; return false; }
-        m_dec = std::make_unique<Descompresor>(false); // la gráfica no compensa: hay que recortar y escribir en memoria
+        m_dec = std::make_unique<Descompresor>(false); // GPU isn't worth it here: we have to crop and write to RAM
         negro();
         anunciar(m_ruta);
-        m_relleno.start(200); // sin imágenes, las aplicaciones no la ofrecerían
+        m_relleno.start(200); // without frames, applications wouldn't list it
         m_vigia.start(700);
-        // Para la aplicación Cámara. El nombre antiguo, solo si no lo tiene el Puente anterior
+        // For the Camera app. Old name only if not used by the earlier Puente
         auto bus = QDBusConnection::sessionBus();
         bus.registerObject("/Camara", "org.tahoe.Puente.Camara", this, QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals);
         for (const char *n : Nombres) if (bus.registerService(n)) m_dbus << n;
@@ -254,7 +254,7 @@ public:
             m_capaz = o["capacidades"].toObject();
             m_valores = o["valores"].toObject();
             m_fabrica = o["fabrica"].toObject();
-            if (o["nueva"].toBool() && !m_pc.isEmpty()) Q_EMIT poner(m_pc); // recién encendida: como la dejó el usuario
+            if (o["nueva"].toBool() && !m_pc.isEmpty()) Q_EMIT poner(m_pc); // just turned on: restore how the user left it
         }
         Q_EMIT Cambia(Estado());
     }
@@ -265,11 +265,11 @@ public:
         const AVFrame *f = m_dec->entra(h264, &error);
         if (!f || f->format == AV_PIX_FMT_NV12) return;
         m_relleno.stop();
-        // Zoom: solo se usa un trozo de la imagen
+        // Zoom: use only a slice of the frame
         const int fw = int(f->width / m_zoom) & ~1, fh = int(f->height / m_zoom) & ~1;
         const int ox = int((f->width - fw) * m_x) & ~1, oy = int((f->height - fh) * m_y) & ~1;
         const uint8_t *ent[4] = {f->data[0] + oy * f->linesize[0] + ox, f->data[1] + oy / 2 * f->linesize[1] + ox / 2, f->data[2] + oy / 2 * f->linesize[2] + ox / 2};
-        // Entera y centrada, con franjas negras si no es 16:9
+        // Whole and centered, letterboxed if not 16:9
         const double e = std::min(double(An) / fw, double(Al) / fh);
         const int w = int(fw * e) & ~1, h = int(fh * e) & ~1, x = ((An - w) / 2) & ~1, y = (Al - h) / 2;
         m_sws = sws_getCachedContext(m_sws, fw, fh, AVPixelFormat(f->format), w, h, AV_PIX_FMT_YUYV422, SWS_BILINEAR, nullptr, nullptr, nullptr);
@@ -323,7 +323,7 @@ private:
         for (qsizetype i = 0; i < m_yuyv.size(); i += 2) { m_yuyv[i] = 16; m_yuyv[i + 1] = char(128); }
     }
     void negro() { fondo(); if (m_fd >= 0) (void)!::write(m_fd, m_yuyv.constData(), size_t(m_yuyv.size())); }
-    // ¿La tiene abierta algún programa, aparte de este?
+    // Does any program besides this one have it open?
     void mirar()
     {
         bool uso = false;
@@ -344,8 +344,8 @@ private:
     const QString m_archivo;
     QString m_ruta, m_error;
     QStringList m_dbus;
-    QJsonObject m_capaz, m_valores, m_fabrica, m_pc; // m_pc: lo que ha elegido el usuario
-    double m_zoom = 1, m_x = .5, m_y = .5; // el recorte se hace aquí: vale para cualquier cámara y en todos los programas
+    QJsonObject m_capaz, m_valores, m_fabrica, m_pc; // m_pc: what the user chose
+    double m_zoom = 1, m_x = .5, m_y = .5; // cropping happens here: works for any camera and in all applications
     bool m_byn = false, m_viva = false, m_uso = false;
     int m_fd = -1;
     QTimer m_vigia, m_relleno, m_guarda;

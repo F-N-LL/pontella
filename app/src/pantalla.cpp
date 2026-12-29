@@ -25,7 +25,7 @@ extern "C" {
 
 #ifdef Q_OS_LINUX
 #include "destino_linux.h"
-wl_callback *pedirCuadro(QWindow *, void (*)(void *), void *); // en captura_linux.cpp
+wl_callback *pedirCuadro(QWindow *, void (*)(void *), void *); // in captura_linux.cpp
 void soltarCuadro(wl_callback *);
 #endif
 
@@ -52,7 +52,7 @@ Descompresor::Descompresor(bool conGrafica) : d(new Dentro)
             if (q->device_type == tipo && (q->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) d->pedido = q->pix_fmt;
     d->c = avcodec_alloc_context3(k);
     d->c->flags |= AV_CODEC_FLAG_LOW_DELAY;
-    d->c->thread_count = 1; // con más, cada uno guarda una imagen
+    d->c->thread_count = 1; // with more, each thread buffers a frame
     d->c->opaque = d.get();
     if (d->pedido != AV_PIX_FMT_NONE) d->c->hw_device_ctx = av_buffer_ref(d->hw);
     d->c->get_format = [](AVCodecContext *c, const AVPixelFormat *l) {
@@ -83,7 +83,7 @@ const AVFrame *Descompresor::entra(const QByteArray &h264, bool *error)
             av_frame_unref(d->abajo);
             if (av_hwframe_transfer_data(d->abajo, d->f, 0) < 0) return nullptr;
             av_frame_copy_props(d->abajo, d->f);
-            d->abajo->width = d->f->width; // sin el relleno que añade la gráfica
+            d->abajo->width = d->f->width; // without the padding the GPU adds
             d->abajo->height = d->f->height;
         }
         if (d->abajo->format != AV_PIX_FMT_NV12 && d->abajo->format != AV_PIX_FMT_YUV420P && d->abajo->format != AV_PIX_FMT_YUVJ420P) return nullptr;
@@ -102,7 +102,7 @@ Pantalla::Pantalla(int n, const Monitor &m, bool oculta) : m_n(n), m_mon(m), m_o
     setFormat(f);
     setTitle(QStringLiteral("Pontella %1").arg(n + 1));
 #ifndef Q_OS_WIN
-    // En Wayland el sitio lo decide el escritorio: se le pide pantalla completa en ese monitor
+    // On Wayland the compositor decides placement: request fullscreen on that monitor
     if (!oculta) { setFlags(Qt::Window | Qt::FramelessWindowHint); aSuMonitor(); }
     else
 #endif
@@ -110,7 +110,7 @@ Pantalla::Pantalla(int n, const Monitor &m, bool oculta) : m_n(n), m_mon(m), m_o
     setCursor(Qt::BlankCursor);
     create();
 #ifdef Q_OS_WIN
-    // Con las medidas de Windows, que no dependen de la escala de cada monitor
+    // In Windows coordinates, independent of per-monitor scaling
     SetWindowPos(HWND(winId()), HWND_TOPMOST, m.x - (oculta ? 30000 : 0), m.y, m.w, m.h, SWP_NOACTIVATE);
 #else
     if (oculta || m.nombre.isEmpty()) setGeometry(m.x, m.y, m.w, m.h);
@@ -118,11 +118,11 @@ Pantalla::Pantalla(int n, const Monitor &m, bool oculta) : m_n(n), m_mon(m), m_o
     m_gl = std::make_unique<QOpenGLContext>();
     m_gl->setFormat(requestedFormat());
     if (!m_gl->create()) qWarning("pantalla %d: no hay OpenGL", n);
-    m_gl->moveToThread(nullptr); // lo recoge el hilo que pinta
+    m_gl->moveToThread(nullptr); // picked up by the render thread
     m_hilo = std::thread([this] { trabajar(); });
 }
 
-// Qt pide pantalla completa donde cree que está la ventana: sin las medidas, todas irían al primero
+// Qt requests fullscreen where it thinks the window is: without geometry, all would land on the first monitor
 void Pantalla::aSuMonitor()
 {
     for (auto *s : QGuiApplication::screens()) if (s->name() == m_mon.nombre) { setScreen(s); setGeometry(s->geometry()); }
@@ -153,11 +153,11 @@ Pantalla::~Pantalla()
 #endif
 }
 
-// En el hilo de la ventana
+// On the window thread
 void Pantalla::otroCuadro()
 {
 #ifdef Q_OS_LINUX
-    const QMutexLocker c(&m_mu); // y no m_pintando: quien pinta puede estar esperando justo a que esta ventana atienda al escritorio
+    const QMutexLocker c(&m_mu); // and not m_pintando: the render thread may be waiting for this window to service the compositor
     soltarCuadro(std::exchange(m_cuadro, nullptr));
     m_libre = true;
     m_hay.wakeAll();
@@ -169,7 +169,7 @@ void Pantalla::imagen(bool completa, const QByteArray &h264)
     const QMutexLocker c(&m_mu);
     if (m_espera && !completa) return;
     m_espera = false;
-    if (completa) m_cola.clear(); // lo anterior ya no hace falta
+    if (completa) m_cola.clear(); // the previous one is no longer needed
     m_cola.push_back({completa, h264});
     if (m_cola.size() > 240) { m_cola.clear(); m_espera = true; QMetaObject::invokeMethod(this, [this] { Q_EMIT pideCompleta(); }, Qt::QueuedConnection); }
     m_hay.wakeAll();
@@ -185,7 +185,7 @@ void Pantalla::mostrar(bool si)
         if (m_oculta) show(); else { aSuMonitor(); showFullScreen(); }
 #endif
 #ifdef Q_OS_LINUX
-        if (hayGnome()) {} // da el foco a la última que se abre, que es esta; pidiéndolo sin que se haya tocado nada suyo, no lo da
+        if (hayGnome()) {} // gives focus to the last opened window, which is this one; requesting it without touching it doesn't grant it
         else
 #endif
         if (!m_n && !m_oculta) requestActivate();
@@ -224,14 +224,14 @@ void Pantalla::trabajar()
     std::unique_ptr<QOpenGLShaderProgram> prog;
     GLuint tex[3] = {};
     QSize tamTex[3];
-    AVFrame *pendiente = nullptr; // lo último que llegó mientras no se veía
+    AVFrame *pendiente = nullptr; // the latest frame that arrived while hidden
     bool hayImagen = false, avisada = false, nv12 = true;
     int fallos = 0;
     QMatrix3x3 matriz;
     QVector3D resta;
     bool gl = false, intentado = false;
     QOpenGLExtraFunctions *f = nullptr;
-    // En Wayland no se puede hasta que la ventana se ve
+    // On Wayland this isn't possible until the window is visible
     const auto preparar = [&] {
         intentado = true;
         gl = m_gl->isValid() && m_gl->makeCurrent(this);
@@ -267,7 +267,7 @@ void Pantalla::trabajar()
         subir(0, a->data[0], a->linesize[0], w, h, false);
         subir(1, a->data[1], a->linesize[1], w2, h2, nv12);
         if (!nv12) subir(2, a->data[2], a->linesize[2], w2, h2, false);
-        // Lo que diga el vídeo; si no dice nada, BT.601 de rango limitado, que es lo que hace KDE (KPipeWire)
+        // Whatever the video signals; if unspecified, limited-range BT.601, which is what KDE (KPipeWire) produces
         const bool entero = a->color_range == AVCOL_RANGE_JPEG, viejo = a->colorspace != AVCOL_SPC_BT709;
         const float kr = viejo ? .299f : .2126f, kb = viejo ? .114f : .0722f, kg = 1 - kr - kb;
         const float sy = entero ? 1 : 255.f / 219, sc = entero ? 1 : 255.f / 224;
@@ -280,13 +280,13 @@ void Pantalla::trabajar()
 #ifdef Q_OS_WIN
         const QSize sitio(m_mon.w, m_mon.h);
 #else
-        const QSizeF s = QSizeF(size()) * devicePixelRatio(); // con escala, puede no ser justo el del monitor
+        const QSizeF s = QSizeF(size()) * devicePixelRatio(); // with scaling, it may not match the monitor exactly
         const QSize sitio(int(std::lround(s.width())), int(std::lround(s.height())));
 #endif
         const QRect r = Monitor::encaje(tamTex[0], sitio);
         f->glViewport(0, 0, sitio.width(), sitio.height());
         f->glClearColor(0, 0, 0, 1);
-        f->glClear(GL_COLOR_BUFFER_BIT); // al replicar puede sobrar sitio
+        f->glClear(GL_COLOR_BUFFER_BIT); // when mirroring there may be leftover space
         f->glViewport(r.x(), sitio.height() - r.y() - r.height(), r.width(), r.height());
         prog->bind();
         prog->setUniformValue("ty", 0);
@@ -304,7 +304,7 @@ void Pantalla::trabajar()
 
     while (!m_fin) {
         std::deque<Trozo> l;
-        bool otra, ocupada; // ocupada: el escritorio aún no ha enseñado lo anterior
+        bool otra, ocupada; // busy: compositor hasn't presented the previous frame yet
         {
             QMutexLocker c(&m_mu);
             while (!m_fin && m_cola.empty() && !m_repintar && !m_libre) m_hay.wait(&m_mu);
@@ -325,7 +325,7 @@ void Pantalla::trabajar()
             if (error) { mal = true; break; }
         }
         if (mal) {
-            // La gráfica puede fallar (se reinicia, no sabe ese tamaño): a la segunda se sigue sin ella
+            // The GPU can fail (driver reset, unsupported size): on the second failure fall back to software
             dec = std::make_unique<Descompresor>(++fallos < 2);
             { const QMutexLocker c(&m_mu); m_cola.clear(); m_espera = true; }
             QMetaObject::invokeMethod(this, [this] { Q_EMIT pideCompleta(); }, Qt::QueuedConnection);
@@ -340,7 +340,7 @@ void Pantalla::trabajar()
         else if (puede) otra = std::exchange(m_debe, false) || otra;
         if (nueva && !puede) { av_frame_free(&pendiente); pendiente = av_frame_clone(nueva); }
         if (puede) {
-            if (!intentado) preparar(); else if (gl) m_gl->makeCurrent(this); // la superficie es otra cada vez que se enseña
+            if (!intentado) preparar(); else if (gl) m_gl->makeCurrent(this); // the surface is recreated each time it is shown
             if (gl && !nueva && pendiente) cargar(pendiente);
             av_frame_free(&pendiente);
         }
@@ -375,7 +375,7 @@ void Pantalla::trabajar()
 #ifdef Q_OS_WIN
     if (gl) { prog.reset(); f->glDeleteTextures(3, tex); m_gl->doneCurrent(); }
 #else
-    if (gl) m_gl->doneCurrent(); // sin ventana no se puede borrar una a una: se van con el contexto
+    if (gl) m_gl->doneCurrent(); // without a window we can't delete them individually: they go with the context
 #endif
-    m_gl.reset(); // en el mismo hilo que lo ha usado
+    m_gl.reset(); // on the same thread that used it
 }

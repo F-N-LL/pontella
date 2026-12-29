@@ -16,8 +16,8 @@ extern "C" {
 }
 static constexpr int An = 1280, Al = 720;
 
-// PipeWire solo mira qué es el dispositivo cuando aparece: se le anuncia otra vez para que ofrezca (o retire) la cámara.
-// El permiso para escribir ahí lo da /etc/udev/rules.d/70-tahoe-puente.rules
+// PipeWire only inspects the device when it appears: re-announce it so it offers (or hides) the camera.
+// Permission to write there is granted by /etc/udev/rules.d/70-tahoe-puente.rules
 static void anunciar(const QString &ruta)
 {
     const auto decir = [f = "/sys/devices/virtual/video4linux/" + QFileInfo(ruta).fileName() + "/uevent"](const char *que) {
@@ -88,7 +88,7 @@ void Camara::informe(const QJsonObject &o)
     m_capaz = o["capacidades"].toObject();
     m_valores = o["valores"].toObject();
     if (m_fabrica.isEmpty() && m_pc.isEmpty() && o["asentada"].toBool()) { m_fabrica = m_valores; m_guarda.start(); }
-    // Recién encendida: vuelve a como la dejó el usuario
+    // Just turned on: restore how the user left it
     if (o["nueva"].toBool() && !m_pc.isEmpty()) Q_EMIT poner(QJsonDocument(m_pc).toJson(QJsonDocument::Compact));
     Q_EMIT cambia();
 }
@@ -126,7 +126,7 @@ void Camara::conectar(bool si)
     m_paq = av_packet_alloc();
     negro();
     anunciar(m_ruta);
-    m_relleno.start(200); // sin imágenes, las aplicaciones no la ofrecerían
+    m_relleno.start(200); // without frames, applications wouldn't list it
     m_vigia.start(700);
 }
 
@@ -137,7 +137,7 @@ void Camara::negro()
     if (m_fd >= 0) (void)!::write(m_fd, m_yuyv.constData(), m_yuyv.size());
 }
 
-// ¿La tiene abierta algún programa, aparte de este? Los vigilantes de PipeWire solo la abren un instante.
+// Does any program besides this one have it open? PipeWire monitors only open it for an instant.
 void Camara::mirar()
 {
     bool uso = false;
@@ -166,14 +166,14 @@ void Camara::imagen(const QByteArray &h264)
     while (avcodec_receive_frame(m_dec, m_fot) == 0) {
         m_relleno.stop();
         if (!m_viva) { m_viva = true; Q_EMIT cambia(); }
-        // Zoom: solo se usa un trozo de la imagen
+        // Zoom: use only a slice of the frame
         const int fw = int(m_fot->width / m_zoom) & ~1, fh = int(m_fot->height / m_zoom) & ~1;
         const int ox = int((m_fot->width - fw) * m_x) & ~1, oy = int((m_fot->height - fh) * m_y) & ~1;
-        const bool d = m_fot->format == AV_PIX_FMT_YUV420P || m_fot->format == AV_PIX_FMT_YUVJ420P; // siempre, viniendo de H.264 normal
+        const bool d = m_fot->format == AV_PIX_FMT_YUV420P || m_fot->format == AV_PIX_FMT_YUVJ420P; // always, coming from regular H.264
         const uint8_t *ent[4] = {m_fot->data[0], m_fot->data[1], m_fot->data[2]};
         const int ew = d ? fw : m_fot->width, eh = d ? fh : m_fot->height;
         if (d) { ent[0] += oy * m_fot->linesize[0] + ox; ent[1] += oy / 2 * m_fot->linesize[1] + ox / 2; ent[2] += oy / 2 * m_fot->linesize[2] + ox / 2; }
-        // Entera y centrada, con franjas negras si no es 16:9
+        // Whole and centered, letterboxed if not 16:9
         const double e = std::min(double(An) / ew, double(Al) / eh);
         const int w = int(ew * e) & ~1, h = int(eh * e) & ~1, x = (An - w) / 2 & ~1, y = (Al - h) / 2;
         m_sws = sws_getCachedContext(m_sws, ew, eh, AVPixelFormat(m_fot->format), w, h, AV_PIX_FMT_YUYV422, SWS_BILINEAR, nullptr, nullptr, nullptr);

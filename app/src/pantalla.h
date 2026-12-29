@@ -1,5 +1,5 @@
 #pragma once
-// Un monitor prestado: una ventana que lo tapa entero y enseña el vídeo que llega. Descomprime y pinta en su propio hilo.
+// A lent monitor: a window covering it completely and displaying incoming video. Decodes and renders on its own thread.
 #include "monitor.h"
 #include <QMutex>
 #include <QSize>
@@ -12,13 +12,13 @@
 struct AVFrame;
 struct wl_callback;
 
-// H.264 a imágenes, con la gráfica si puede. No guarda imágenes por adelantado: entra una y sale esa misma.
+// H.264 to frames, using hardware if available. Never buffers ahead: one frame in, that same frame out.
 class Descompresor
 {
 public:
     explicit Descompresor(bool conGrafica = true);
     ~Descompresor();
-    // La imagen (NV12 o YUV420P, en memoria) vale hasta la siguiente llamada; nulo si no ha salido ninguna
+    // The frame (NV12 or YUV420P, in memory) stays valid until the next call; null if none came out
     const AVFrame *entra(const QByteArray &h264, bool *error);
     bool grafica() const { return m_usaGrafica; }
 private:
@@ -35,12 +35,12 @@ public:
     ~Pantalla() override;
     void imagen(bool completa, const QByteArray &h264);
     void mostrar(bool si);
-    QSize video() const { return {m_vw, m_vh}; } // lo que mide lo que llega; vacío si aún no ha llegado nada
+    QSize video() const { return {m_vw, m_vh}; } // size of the incoming video; empty if nothing has arrived yet
     struct Medida { int imagenes = 0; double ms = 0; bool grafica = false; QRgb centro = 0; QSize tam; };
-    Medida medida(); // desde la última vez
+    Medida medida(); // since last time
 Q_SIGNALS:
-    void primera();      // ya hay algo que enseñar
-    void pideCompleta(); // no se entiende lo que llega: hace falta una imagen completa
+    void primera();      // there is something to show
+    void pideCompleta(); // incoming stream isn't understood: need a keyframe
 protected:
     void exposeEvent(QExposeEvent *) override;
     bool nativeEvent(const QByteArray &tipo, void *mensaje, qintptr *resultado) override;
@@ -55,9 +55,9 @@ private:
     std::atomic<int> m_vw = 0, m_vh = 0;
     std::atomic<bool> m_visible = false, m_fin = false;
     bool m_repintar = false, m_libre = false, m_debe = false, m_espera = true;
-    QMutex m_mu, m_pintando; // el segundo: que no desaparezca la ventana a medio pintar
+    QMutex m_mu, m_pintando; // the second: prevent the window from disappearing mid-paint
     QWaitCondition m_hay;
-    wl_callback *m_cuadro = nullptr; // en Wayland, el siguiente cuadro que ha de pedir el escritorio
+    wl_callback *m_cuadro = nullptr; // on Wayland, the next frame to be requested by the compositor
     std::deque<Trozo> m_cola;
     Medida m_medida;
     std::unique_ptr<class QOpenGLContext> m_gl;

@@ -1,5 +1,5 @@
 @echo off
-rem Compila en Windows. Uso: compilar.cmd <carpeta de Qt msvc2022_64> <carpeta de OpenSSL 3> <carpeta de FFmpeg> <carpeta de salida>
+rem Builds on Windows. Usage: compilar.cmd <Qt msvc2022_64 folder> <OpenSSL 3 folder> <FFmpeg folder> <output folder>
 setlocal
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VS=%%i
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1

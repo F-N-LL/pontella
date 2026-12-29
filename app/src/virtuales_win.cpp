@@ -1,4 +1,4 @@
-// Pide los monitores a nuestro servicio (servicio_win.cpp) y mira cuáles son. Existen mientras no se cuelgue
+// Requests monitors from our service (servicio_win.cpp) and checks which ones appear. They exist until disconnect
 #include "virtuales_win.h"
 #include "servicio_win.h"
 #include <QCoreApplication>
@@ -39,7 +39,7 @@ public:
         for (DWORD i = 0; EnumDisplayDevicesW(nullptr, i, &d, 0); ++i)
             if ((d.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) && !QString::fromWCharArray(d.DeviceID).compare(QString::fromWCharArray(PONTELLA_CONTROLADOR), Qt::CaseInsensitive)) l << QString::fromWCharArray(d.DeviceName);
         if (l.size() == m_cuantos) return l;
-        // Si Windows estaba en «duplicar» o en «solo una pantalla», las nuevas no salen aparte: se extiende
+        // If Windows was in "duplicate" or "PC screen only", new monitors won't extend: switch to extend
         if (++m_mirado == 12) SetDisplayConfig(0, nullptr, 0, nullptr, SDC_APPLY | SDC_TOPOLOGY_EXTEND);
         return {};
     }

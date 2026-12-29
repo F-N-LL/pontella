@@ -61,7 +61,7 @@ func servirWeb() {
 		c := app.con
 		app.mu.Unlock()
 		if err != nil || c == nil || !c.Imagen(d) {
-			w.WriteHeader(http.StatusTooManyRequests) // la página mandará una imagen completa
+			w.WriteHeader(http.StatusTooManyRequests) // the page will send a keyframe
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -91,7 +91,7 @@ func servirWeb() {
 			app.mando.esconder()
 		}
 	})
-	// Cualquier web abierta en el navegador podría llamar a esta dirección: sin la clave no se contesta
+	// Any web page open in the browser could hit this URL: refuse without the key
 	go http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("k") != clave || r.Host != l.Addr().String() {
 			http.NotFound(w, r)
@@ -127,7 +127,7 @@ var oidos struct {
 	t net.Conn
 }
 
-// sonido lleva a la página lo que suena en Arch y le dice cuándo abrir el micrófono.
+// sonido streams Arch's audio to the page and tells it when to open the microphone.
 func sonido(w http.ResponseWriter, r *http.Request) {
 	ultima.Lock()
 	dir := ultima.dir
@@ -168,7 +168,7 @@ func sonido(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// video pasa a la ventana la imagen de su monitor y, a la primera, también las órdenes de la cámara.
+// video feeds each window its monitor's frames and, on the first one, camera commands too.
 func video(w http.ResponseWriter, r *http.Request) {
 	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 	ultima.Lock()

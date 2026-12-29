@@ -29,13 +29,13 @@ protected:
 
 private:
     enum Pagina { Inicio, Eleccion, Mensaje, Conectado };
-    enum class Cara { Codigo, Peticion, Llamando, Corte, Fallo, Olvidar }; // qué acompaña al mensaje
+    enum class Cara { Codigo, Peticion, Llamando, Corte, Fallo, Olvidar }; // what goes alongside the message
     void hacerInicio();
     void hacerEleccion();
     void hacerMensaje();
     void hacerConectado();
     void tema(bool oscuro);
-    void ordenar(); // el orden del tabulador en el inicio
+    void ordenar(); // Tab order on the home screen
     void rehacerListas();
     void inicio(const QString &aviso = {}, bool malo = false);
     void esperar(const QString &titulo, const QString &texto, const QString &sistema = {});
@@ -43,12 +43,12 @@ private:
     void preguntarPeticion();
     void abierta();
     void conectados();
-    void verNueva(); // la versión nueva, si la hay
+    void verNueva(); // new version, if any
     void verArchivos();
     void avisarArchivos();
-    QString queHaPasado() const; // con los archivos
+    QString queHaPasado() const; // with files
     void cerrada(Enlace::Fin f);
-    void elegir(const QByteArray &huella); // dirección y modo
+    void elegir(const QByteArray &huella); // direction and mode
     void verMesa();
     Papel papelElegido() const;
     Modo modoElegido() const;
@@ -57,7 +57,7 @@ private:
     static QString porque(Enlace::Fin f, const QString &nombre);
     QString nombreOtro() const;
     QString sistemaOtro() const;
-    // Una página de mensaje: con quién, título, texto, código si lo hay y dos botones
+    // A message page: peer, title, text, optional code and two buttons
     void mostrar(Cara cara, const QString &titulo, const QString &texto, const QString &si, const QString &no, const QString &sistema = {}, const QString &codigo = {});
 
     struct Ficha { QWidget *caja; QLabel *etiqueta, *nombre, *detalle; };
@@ -70,7 +70,7 @@ private:
     QString m_llamando, m_fallo;
     Sesion::Piezas m_piezas;
     std::unique_ptr<Sesion> m_sesion;
-    // Inicio
+    // Home
     QWidget *m_aviso, *m_cajaCamara, *m_cajaMios, *m_cajaOtros, *m_vacio;
     QLabel *m_avisoTexto, *m_cuantosMios, *m_cuantosOtros;
     QVBoxLayout *m_mios, *m_otros;
@@ -79,13 +79,13 @@ private:
     QPushButton *m_ir;
     Actualizador *m_nueva;
     QCheckBox *m_busca = nullptr;
-    // Dirección y modo
+    // Direction and mode
     QByteArray m_elegido;
     QLabel *m_aQuien, *m_ultima, *m_explica;
     QRadioButton *m_dir[2], *m_modo[3];
     Mesa *m_mesa;
     QPushButton *m_conectar;
-    // Mensaje
+    // Message
     Cara m_cara = Cara::Llamando;
     Ficha m_estado, m_este, m_otro, m_esteAbajo;
     QWidget *m_quien, *m_cajaCodigo;
@@ -96,7 +96,7 @@ private:
     QCheckBox *m_siempre;
     QPushButton *m_si, *m_no;
     std::function<void()> m_alSi;
-    // Conectado
+    // Connected
     QWidget *m_enUso, *m_usoCamara, *m_usoMicro, *m_reparto, *m_atajo, *m_teclas, *m_control;
     Ficha m_queModo, m_pantallas;
     QLabel *m_conQuien, *m_marcha, *m_textoCamara, *m_textoMicro, *m_cualCamara, *m_resumen, *m_mando, *m_comoCambiar, *m_queControl, *m_notaControl;
@@ -104,17 +104,17 @@ private:
     QLabel *m_notaCopias;
     QWidget *m_cajaArchivos;
     Fila m_version, m_espera, m_sale, m_llega, m_noticia;
-    // Lo que se quitó sigue quitado si se corta sin querer y se vuelve
+    // Disabled items stay disabled across unintentional reconnects
     struct { QByteArray con; bool raton, teclado, copias; } m_quitado{};
     Mesa *m_activos;
     QPushButton *m_pasar, *m_cortar;
-    // Si se corta sin querer, quien llamó lo intenta de nuevo durante medio minuto
+    // On unintentional drop, the caller retries for half a minute
     static constexpr int Insiste = 30000;
     QByteArray m_ultimo;
     Papel m_ultimoPapel = Papel::Usar;
     Modo m_ultimoModo = Modo::Extender;
     QElapsedTimer m_corte;
-    bool m_estabaAlla = false, m_paraSesion = false; // paraSesion: la última llamada no era para emparejar
+    bool m_estabaAlla = false, m_paraSesion = false; // paraSesion: the last call wasn't for pairing
     QTimer m_otraVez, m_calma;
     friend class Pruebas;
 };

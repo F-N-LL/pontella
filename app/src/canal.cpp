@@ -49,7 +49,7 @@ void Canal::enviar(char t, const QByteArray &d)
 {
     if (!m_s || !m_listo) return;
     if (m_cola.isEmpty() && d.size() < (1 << 20)) { mensajes::enviar(m_s, t, d); return; }
-    if (m_cola.size() - m_ido > 256 * 1024 * 1024) { cerrar(); return; } // no lee
+    if (m_cola.size() - m_ido > 256 * 1024 * 1024) { cerrar(); return; } // not reading
     char c[5] = {t};
     qToLittleEndian(quint32(d.size()), c + 1);
     m_cola.append(c, 5).append(d);

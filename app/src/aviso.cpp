@@ -18,7 +18,7 @@ void avisarSistema(const QString &titulo, const QString &texto)
 #include <QTimer>
 void avisarSistema(const QString &titulo, const QString &texto)
 {
-    // En Windows sale de un icono junto al reloj: solo está mientras dura el aviso
+    // On Windows it comes from a tray icon: only shown while the notification lasts
     static QSystemTrayIcon *i = nullptr;
     static QTimer *t = nullptr;
     if (!i) {

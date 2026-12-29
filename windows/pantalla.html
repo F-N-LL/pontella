@@ -34,7 +34,7 @@ function mensaje(t, d) {
   entro.set(ts, performance.now())
   dec.decode(new EncodedVideoChunk({type: clave ? 'key' : 'delta', timestamp: ts, data: d.subarray(1)}))
 }
-// Lee para siempre los mensajes de una dirección; si se corta, vuelve a llamar
+// Reads messages from a URL forever; reconnects if dropped
 async function escuchar(ruta, alAbrir, mensaje) {
   for (;;) {
     try {
@@ -61,7 +61,7 @@ async function escuchar(ruta, alAbrir, mensaje) {
   }
 }
 escuchar(`video?n=${n}`, abrir, mensaje)
-// La flecha de Windows está en el monitor principal: se insiste hasta que la página la nota, que es cuando desaparece
+// The Windows cursor is on the primary monitor: keep nudging until the page notices it, which is when it disappears
 if (n === '0') {
   const pedir = setInterval(() => llamar('accion?a=flecha'), 200)
   addEventListener('mousemove', () => clearInterval(pedir), {once: true})
@@ -74,7 +74,7 @@ setInterval(() => {
   vistas = 0; tiempos = []
 }, 5000)
 
-// --- sonido: solo una de las ventanas. El colchón crece si el wifi da tirones, y la velocidad se ajusta un pelo para no acumular retraso
+// --- sound: only one of the windows. Buffer grows if Wi-Fi stutters, and rate nudges slightly to avoid building up lag
 const Obrero = `
 class Salida extends AudioWorkletProcessor {
   constructor() {
@@ -129,7 +129,7 @@ async function voz(c, si) {
   if (cerrarVoz) { cerrarVoz(); cerrarVoz = null }
   if (!si) return
   try {
-    // El navegador quita el eco: lo que suena por los altavoces no vuelve a la llamada
+    // The browser cancels echo: what plays through speakers doesn't loop back into the call
     const f = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
     if (yo !== vez) { f.getTracks().forEach(t => t.stop()); return }
     const fuente = c.createMediaStreamSource(f), n = new AudioWorkletNode(c, 'entrada', {numberOfOutputs: 1}), nada = new GainNode(c, {gain: 0})
@@ -142,7 +142,7 @@ async function voz(c, si) {
 }
 if (n === '0') sonido().catch(e => llamar('medida', 'sonido: ' + e))
 
-// --- cámara: solo se enciende cuando algo en Arch la abre
+// --- camera: only turns on when something on Arch opens it
 let turno = 0, pistaViva = null, quiero = null, ajustando = false
 const tamano = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}}
 const Mandos = ['brightness', 'contrast', 'saturation', 'sharpness', 'exposureMode', 'exposureTime', 'exposureCompensation', 'whiteBalanceMode', 'colorTemperature', 'focusMode', 'focusDistance']
@@ -153,7 +153,7 @@ function informar(nueva, asentada) {
   for (const m in c) if (!Array.isArray(c[m])) c[m] = {min: c[m].min, max: c[m].max, step: c[m].step}
   llamar('informe', JSON.stringify({nueva, asentada, capacidades: c, valores: elegir(pistaViva.getSettings())}))
 }
-// De uno en uno y siempre lo último pedido: al arrastrar un mando llegan muchos seguidos
+// One at a time and always the latest request: dragging a slider sends many in a row
 async function ajustar(o) {
   quiero = o
   if (ajustando) return
@@ -176,7 +176,7 @@ async function camara(si) {
   try {
     const pedir = v => navigator.mediaDevices.getUserMedia({video: v})
     let una = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && Camara.test(d.label))
-    if (!una) { // los nombres no se ven hasta haber abierto alguna
+    if (!una) { // labels aren't visible until one has been opened
       flujo = await pedir(tamano)
       una = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && Camara.test(d.label))
       if (una && flujo.getVideoTracks()[0].label !== una.label) { flujo.getTracks().forEach(t => t.stop()); flujo = null }
@@ -188,7 +188,7 @@ async function camara(si) {
       output(c) { const d = new Uint8Array(c.byteLength); c.copyTo(d); cadena = cadena.then(() => llamar('camara', d)).then(r => { if (!r.ok) forzar = true }).catch(() => forzar = true) },
       error(e) { llamar('medida', 'cámara: ' + e); turno++ }
     })
-    if (yo === turno) { pistaViva = pista; informar(true); setTimeout(() => { if (yo === turno) informar(false, true) }, 1500) } // al abrirla, el navegador aún no ha leído los valores de verdad
+    if (yo === turno) { pistaViva = pista; informar(true); setTimeout(() => { if (yo === turno) informar(false, true) }, 1500) } // on open, the browser hasn't read the real values yet
     llamar('medida', `cámara: ${pista.label} ${JSON.stringify(pista.getSettings())}`)
     while (yo === turno) {
       const {value: f, done} = await lector.read()

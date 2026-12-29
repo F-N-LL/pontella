@@ -24,7 +24,7 @@ Actualizador::Actualizador(const QString &sistema, QObject *padre) : QObject(pad
     connect(&m_cada, &QTimer::timeout, this, &Actualizador::mirar);
     m_otra.setSingleShot(true);
     connect(&m_otra, &QTimer::timeout, this, &Actualizador::mirar);
-    if (vale()) QDir(carpeta()).removeRecursively(); // lo de la vez anterior
+    if (vale()) QDir(carpeta()).removeRecursively(); // from the previous run
 }
 
 QString Actualizador::carpeta() { return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/pontella/actualizacion"; }
@@ -47,8 +47,8 @@ QString Actualizador::instalado()
 
 QNetworkReply *Actualizador::pedir(const QString &que)
 {
-    QNetworkRequest r(QUrl(m_base + que)); // las redirecciones nunca bajan de https a http
-    r.setHeader(QNetworkRequest::UserAgentHeader, "Pontella"); // nada de este equipo, ni su versión
+    QNetworkRequest r(QUrl(m_base + que)); // redirects never downgrade from https to http
+    r.setHeader(QNetworkRequest::UserAgentHeader, "Pontella"); // nothing about this computer, not even its version
     r.setRawHeader("Accept-Encoding", "identity");
     r.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     r.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
@@ -76,13 +76,13 @@ void Actualizador::mirar()
         q->deleteLater();
         if (!m_cada.isActive()) return;
         if (q->error() == QNetworkReply::NoError) { m_fallidas = 0; mirado(q->readAll()); return; }
-        // Al encender puede no haber red todavía, y Windows baja el certificado raíz la primera vez que hace falta, pero tarde para esa conexión
+        // At boot the network may not be up yet, and Windows downloads the root cert the first time it's needed, too late for that connection
         static constexpr int esperas[] = {30, 300, 3600};
         m_otra.start(esperas[std::min(m_fallidas++, 2)] * 1000);
     });
 }
 
-// Solo se anuncia lo que lleva una firma buena para este sistema
+// Only announce releases with a valid signature for this system
 void Actualizador::mirado(const QByteArray &d)
 {
     if (m_estado == Estado::Bajando || m_estado == Estado::Poniendo) return;
@@ -122,7 +122,7 @@ void Actualizador::poner()
     connect(m_baja, &QNetworkReply::readyRead, this, coger);
     connect(m_baja, &QNetworkReply::finished, this, [this, q = m_baja.data(), coger] {
         q->deleteLater();
-        if (q != m_baja) return; // se ha parado
+        if (q != m_baja) return; // stopped
         if (q->error() == QNetworkReply::NoError) coger();
         m_baja = nullptr;
         m_f.close();
@@ -167,7 +167,7 @@ void Actualizador::instalada(bool bien)
 void Actualizador::instalar()
 {
     const QString ruta = QDir::toNativeSeparators(m_f.fileName()), con = "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /ACTUALIZAR=si";
-    // Abierto sin dejar que nadie lo cambie, se comprueba otra vez y se ejecuta: lo comprobado es lo que se instala
+    // Opened without letting anyone modify it, verified again and executed: what was verified is what runs
     const HANDLE h = CreateFileW(reinterpret_cast<LPCWSTR>(ruta.utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) { fallar(Fallo::Instalar); return; }
     QCryptographicHash s(QCryptographicHash::Sha256);
@@ -181,7 +181,7 @@ void Actualizador::instalar()
     e.lpParameters = reinterpret_cast<LPCWSTR>(con.utf16());
     e.nShow = SW_SHOWNORMAL;
     if (!ShellExecuteExW(&e) || !e.hProcess) { CloseHandle(h); fallar(Fallo::Instalar); return; }
-    // El instalador cierra Pontella y la vuelve a abrir. Si acaba y seguimos aquí, es que no ha podido o no se le ha dado permiso
+    // The installer closes Pontella and relaunches it. If it exits and we're still here, it failed or was denied permission
     auto *fin = new QWinEventNotifier(e.hProcess, this);
     connect(fin, &QWinEventNotifier::activated, this, [this, fin, h, p = e.hProcess] {
         fin->setEnabled(false);

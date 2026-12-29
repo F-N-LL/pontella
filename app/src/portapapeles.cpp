@@ -18,11 +18,11 @@
 #endif
 
 static const QString Marca = QStringLiteral("application/x-pontella");
-// Lo que ponen los gestores de contraseñas para que no quede en los historiales
+// What password managers set so entries stay out of clipboard history
 static const QString SecretoKde = QStringLiteral("x-kde-passwordManagerHint");
 static QString deWindows(const char *n) { return QStringLiteral("application/x-qt-windows-mime;value=\"%1\"").arg(QLatin1String(n)); }
 
-// En Wayland, un programa que no está delante solo ve el portapapeles por la vía de KDE
+// On Wayland, a background app can only see the clipboard via KDE's interface
 #ifdef PONTELLA_KDE
 static const QMimeData *mirar() { return KSystemClipboard::instance()->mimeData(QClipboard::Clipboard); }
 static void poner(QMimeData *m) { KSystemClipboard::instance()->setMimeData(m, QClipboard::Clipboard); }
@@ -41,7 +41,7 @@ static QByteArray huella(const Portapapeles::Copia &c)
 Portapapeles::Portapapeles(SistemaCopias *sistema, QObject *padre) : QObject(padre), m_aparte(sistema), m_sistema(sistema)
 {
     m_espera.setSingleShot(true);
-    m_espera.setInterval(120); // algunos programas lo cambian varias veces seguidas
+    m_espera.setInterval(120); // some apps update it several times in a row
     connect(&m_espera, &QTimer::timeout, this, &Portapapeles::leer);
     if (sistema) { connect(sistema, &SistemaCopias::cambia, this, [this] { m_espera.start(); }); return; }
 #ifdef PONTELLA_KDE
@@ -92,7 +92,7 @@ std::unique_ptr<QMimeData> Portapapeles::aMime(const Copia &c, const QStringList
             if (!i.loadFromData(p.datos, "PNG")) continue;
             m->setData("image/png", p.datos);
 #ifdef Q_OS_WIN
-            m->setImageData(i); // casi ningún programa de Windows entiende PNG
+            m->setImageData(i); // almost no Windows app understands PNG
 #endif
         } else continue;
         algo = true;
@@ -124,12 +124,12 @@ void Portapapeles::leer()
 
 void Portapapeles::reenviar()
 {
-    if (m_ultimo != m_archivos) m_ultimo.clear(); // los archivos ya saben ellos si han llegado
+    if (m_ultimo != m_archivos) m_ultimo.clear(); // files already track whether they arrived
     m_deNuevo = true;
     leer();
 }
 
-// Apunta lo copiado y dice si hay que mandarlo
+// Records what was copied and reports whether it should be sent
 bool Portapapeles::nuevo(const QByteArray &h)
 {
     m_ultimo = h;
@@ -143,7 +143,7 @@ bool Portapapeles::nuevo(const QByteArray &h)
 void Portapapeles::mandar(const QMimeData *m)
 {
     const bool deNuevo = std::exchange(m_deNuevo, false);
-    if (!m || m->hasFormat(Marca)) return; // lo ha puesto Pontella
+    if (!m || m->hasFormat(Marca)) return; // placed by Pontella
     const auto urls = m->hasUrls() ? m->urls() : QList<QUrl>();
     QStringList rutas;
     QCryptographicHash h(QCryptographicHash::Sha256);
@@ -157,7 +157,7 @@ void Portapapeles::mandar(const QMimeData *m)
     }
     if (archivos) {
         ++m_vez;
-        // De una carpeta no se sabe si ha cambiado por dentro: copiarla otra vez la vuelve a mandar
+        // We can't tell if a folder's contents changed: copying it again sends it again
         if (h.result() == m_ultimo && (deNuevo || !carpeta || m_desde.elapsed() < 2000)) return;
         m_desde.start();
         m_archivos = h.result();
@@ -172,7 +172,7 @@ void Portapapeles::mandar(const QMimeData *m)
         if (m->hasHtml()) c.partes << Parte{"html", m->html().toUtf8()};
     } else if (m->hasFormat("image/png")) c.partes << Parte{"png", m->data("image/png")};
     else if (m->hasImage()) imagen = qvariant_cast<QImage>(m->imageData());
-    // Comprimir una imagen puede tardar: fuera del hilo de las ventanas
+    // Compressing an image can take time: do it off the UI thread
     QThreadPool::globalInstance()->start([yo = QPointer<Portapapeles>(this), vez = ++m_vez, c, imagen]() mutable {
         if (!imagen.isNull()) {
             QBuffer b;
@@ -200,7 +200,7 @@ void Portapapeles::pon(std::unique_ptr<QMimeData> m)
 void Portapapeles::ponerArchivos(const QStringList &rutas)
 {
     ++m_vez;
-    m_ultimo.clear(); // lo de antes se puede volver a copiar
+    m_ultimo.clear(); // previous content can be copied again
     pon(aMime({}, rutas));
 }
 
@@ -211,7 +211,7 @@ void Portapapeles::recibir(const QByteArray &d)
         if (!separar(d, &c)) return;
         const auto h = huella(c);
         QMetaObject::invokeMethod(qApp, [yo, vez, c, h] {
-            if (!yo || vez != yo->m_vez) return; // entretanto se ha copiado otra cosa
+            if (!yo || vez != yo->m_vez) return; // something else was copied meanwhile
             auto m = aMime(c);
             if (!m) return;
             yo->m_ultimo = h;

@@ -1,5 +1,5 @@
 #pragma once
-// Forma de todos los mensajes: 1 byte de tipo, 4 de longitud (little endian) y los datos
+// Wire format for all messages: 1-byte type, 4-byte length (little endian), then payload
 #include <QSslSocket>
 #include <QTimer>
 #include <QtEndian>
@@ -28,7 +28,7 @@ inline Hay leer(QSslSocket *s, quint32 tope, char *t, QByteArray *d)
     *d = s->read(n);
     return Hay::Uno;
 }
-// Cierra sin prisa: lo último que se ha mandado llega a salir aunque su dueño desaparezca ya
+// Close gracefully: the last bytes sent still make it out even if the owner is destroyed right away
 inline void soltar(QSslSocket *s, QObject *dueno)
 {
     s->disconnect(dueno);

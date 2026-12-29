@@ -1,5 +1,5 @@
 #pragma once
-// Lo común de los escritorios de Linux
+// Common code for Linux desktops
 #include "destino.h"
 #include "sitios.h"
 #include <QDBusConnection>
@@ -13,10 +13,10 @@ std::unique_ptr<Destino> destinoKwin(const QString &carpeta);
 #endif
 bool hayGnome();
 std::unique_ptr<Destino> destinoGnome(const QString &carpeta);
-std::unique_ptr<SistemaCopias> copiasGnome(); // para quien presta; nulo si no se puede
-QString principalGnome(); // el nombre de su monitor principal
+std::unique_ptr<SistemaCopias> copiasGnome(); // for the lending side; null if unavailable
+QString principalGnome(); // name of its primary monitor
 
-// Mientras se conserve lo que devuelve, el equipo no se suspende
+// While the returned object is held, the computer won't suspend
 inline QDBusUnixFileDescriptor noDormir()
 {
     QDBusInterface lg("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", QDBusConnection::systemBus());
@@ -24,7 +24,7 @@ inline QDBusUnixFileDescriptor noDormir()
     return r.isValid() ? r.value() : QDBusUnixFileDescriptor();
 }
 
-// Quien presta: que tampoco se apague la pantalla ni se bloquee
+// Lending side: also prevent screen blanking and locking
 struct Despierto {
     QDBusUnixFileDescriptor f = noDormir();
     uint n = 0;

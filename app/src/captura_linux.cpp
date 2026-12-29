@@ -1,6 +1,6 @@
-// Quien presta, en Linux con Wayland. Ningún programa puede quedarse con el teclado y el ratón desde fuera, así que se hace desde
-// las propias ventanas que tapan los monitores: el puntero se bloquea y se pide que los atajos del escritorio no se los quede él.
-// Desde este equipo no se ven las teclas; para ir al otro con los dos Ctrl está pontella-dosctrl (../instalar-sistema.sh).
+// Lending side on Linux with Wayland. No app can grab keyboard and mouse from outside, so it is done from
+// the windows covering the monitors: the pointer is locked and desktop shortcuts are inhibited.
+// Keys aren't visible from this side; to switch to the other peer with both Ctrl keys we use pontella-dosctrl (../instalar-sistema.sh).
 #include "captura.h"
 #include "destino_linux.h"
 #include "portapapeles.h"
@@ -42,7 +42,7 @@ wl_surface *superficie(QWindow *w)
 {
     if (!w->handle()) return nullptr;
 #if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)
-    return static_cast<wl_surface *>(QGuiApplication::platformNativeInterface()->nativeResourceForWindow("surface", w)); // winId() es solo un número de orden
+    return static_cast<wl_surface *>(QGuiApplication::platformNativeInterface()->nativeResourceForWindow("surface", w)); // winId() is just a sequence number
 #else
     return reinterpret_cast<wl_surface *>(w->winId());
 #endif
@@ -55,7 +55,7 @@ public:
     {
         m_foco.setSingleShot(true);
         m_foco.setInterval(400);
-        // Se ha bloqueado la sesión o ha salido un aviso delante: se devuelve el mando
+        // Session locked or a prompt popped up in front: return control
         connect(&m_foco, &QTimer::timeout, this, [this] { if (m_alla && !m_v.contains(QGuiApplication::focusWindow())) cambiar(false); });
     }
     ~CapturaWl() override { terminar(); }
@@ -90,7 +90,7 @@ public:
         m_marcha = true;
         connect(&m_ctrl, &QProcess::readyReadStandardOutput, this, [this] {
             m_ctrl.readAllStandardOutput();
-            // Al volver, las mismas teclas llegan por los dos caminos
+            // When returning, the same keys arrive via both paths
             if (!m_alla && m_cambio.elapsed() > 500) cambiar(true);
         });
         if (avisaDosCtrl()) m_ctrl.start(dosCtrl(), QStringList());
@@ -117,11 +117,11 @@ public:
         if (!m_marcha || m_alla == alla) return;
         m_cambio.start();
         m_ctrlI = m_ctrlD = false;
-        if (!alla) { // que no se quede nada pulsado en el otro equipo
+        if (!alla) { // don't leave anything held down on the other peer
             volcar();
             for (const auto c : std::exchange(m_teclas, {})) Q_EMIT tecla(c, false);
             for (const auto c : std::exchange(m_botones, {})) Q_EMIT boton(c, false);
-            soltar(); // antes de que se escondan las ventanas
+            soltar(); // before the windows hide
         }
         m_alla = alla;
         if (alla) m_foco.start(espera(3000)); else m_foco.stop();
@@ -141,8 +141,8 @@ protected:
         case QEvent::KeyPress: case QEvent::KeyRelease: {
             const auto *k = static_cast<QKeyEvent *>(e);
             const bool si = e->type() == QEvent::KeyPress;
-            if (k->isAutoRepeat() || k->nativeScanCode() < 9) return true; // las repeticiones las hace el otro
-            const auto c = quint16(k->nativeScanCode() - 8); // la posición física: la distribución la pone el otro equipo
+            if (k->isAutoRepeat() || k->nativeScanCode() < 9) return true; // key repeat is handled by the other peer
+            const auto c = quint16(k->nativeScanCode() - 8); // physical position: the layout is set by the other peer
             if (c == 29) m_ctrlI = si;
             if (c == 97) m_ctrlD = si;
             volcar();
@@ -181,7 +181,7 @@ protected:
 
 private:
     struct Garra { zwp_locked_pointer_v1 *raton = nullptr; zwp_keyboard_shortcuts_inhibitor_v1 *atajos = nullptr; };
-    // La primera vez GNOME pregunta si se le pueden quitar los atajos, y mientras tanto las ventanas no tienen el foco
+    // First time GNOME asks whether shortcuts can be inhibited, and meanwhile the windows lose focus
     int espera(int ms) const { return m_atajos && !m_contestado ? 60000 : ms; }
     void agarrar(QWindow *w)
     {
@@ -203,7 +203,7 @@ private:
         }
         if (auto *d = pantallaWl()) wl_display_flush(d);
     }
-    // Un ratón de juegos manda mil avisos por segundo: los seguidos se suman, sin perder los trozos de píxel
+    // A gaming mouse sends a thousand reports per second: coalesce consecutive ones without losing sub-pixel fractions
     void alMover(double dx, double dy)
     {
         if (!m_alla || !m_v.contains(QGuiApplication::focusWindow())) return;
@@ -242,11 +242,11 @@ struct Salida {
     zxdg_output_v1 *x = nullptr;
     QString nombre;
     int w = 0, h = 0, giro = 0;
-    QRect r; // en las medidas del escritorio, ya escaladas
+    QRect r; // in desktop coordinates, already scaled
 };
 }
 
-// En una conexión propia: Qt no dice los píxeles de verdad cuando la escala no es un número entero
+// On our own connection: Qt doesn't report true pixels when scaling is fractional
 QList<Monitor> Captura::monitores()
 {
     if (!hay()) return {};
@@ -275,7 +275,7 @@ QList<Monitor> Captura::monitores()
     }
     wl_display_roundtrip(d);
     wl_display_roundtrip(d);
-    wl_display_disconnect(d); // y con ella, todo lo de arriba
+    wl_display_disconnect(d); // and with it, everything above
 
     QString principal = hayGnome() ? principalGnome() : QString();
     if (principal.isEmpty() && qGuiApp->primaryScreen()) principal = qGuiApp->primaryScreen()->name();
@@ -290,7 +290,7 @@ QList<Monitor> Captura::monitores()
         igual = igual && std::abs(k - k0) < .01;
         l << Monitor{int(std::lround((s->r.x() - t.l[0]->r.x()) * k0)), int(std::lround((s->r.y() - t.l[0]->r.y()) * k0)), s->w, s->h, s->nombre};
     }
-    // Con escalas distintas quedarían huecos o se pisarían: se ponen en fila, en el orden en que están
+    // Different scales would leave gaps or overlap: line them up in a row in their existing order
     if (!igual) {
         QList<int> orden;
         for (int i = 0; i < l.size(); ++i) orden << i;
@@ -303,7 +303,7 @@ QList<Monitor> Captura::monitores()
     return l;
 }
 
-// Para pintar solo cuando el escritorio lo pide: con la pantalla apagada no devuelve lo pintado, y esperarlo dejaría Pontella colgado
+// Paint only when the compositor asks: with the screen off it won't return frames, and waiting would hang Pontella
 wl_callback *pedirCuadro(QWindow *w, void (*f)(void *), void *y)
 {
     auto *s = pantallaWl() ? superficie(w) : nullptr;

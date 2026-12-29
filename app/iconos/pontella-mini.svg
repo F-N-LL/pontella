@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <!-- Para 16, 24 y 32 px; desde 48, la imagen de pontella-256.png -->
+  <!-- For 16, 24 and 32 px; from 48 up, use pontella-256.png -->
   <defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="48" y1="0" x2="216" y2="0"><stop offset=".46" stop-color="#EDF4FC"/><stop offset=".54" stop-color="#38BDF8"/></linearGradient></defs>
   <rect width="256" height="256" rx="52" fill="#9CB0C7"/>
   <rect x="14" y="14" width="228" height="228" rx="40" fill="#121C2C"/>

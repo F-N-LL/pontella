@@ -1,6 +1,6 @@
 #pragma once
-// Lo que hace el equipo que PRESTA: quedarse con su teclado y su ratón mientras se trabaja en el otro.
-// Una versión por sistema: captura_win.cpp y captura_linux.cpp.
+// What the LENDING computer does: grabs its keyboard and mouse while working on the other one.
+// One implementation per system: captura_win.cpp and captura_linux.cpp.
 #include "monitor.h"
 #include <QObject>
 #include <memory>
@@ -14,15 +14,15 @@ class Captura : public QObject
 public:
     using QObject::QObject;
     static bool hay();
-    static bool avisaDosCtrl(); // ¿los dos Ctrl sirven también para ir, o solo para volver?
+    static bool avisaDosCtrl(); // can both Ctrl keys also switch over, or only switch back?
     static std::unique_ptr<Captura> crear();
     static QList<Monitor> monitores();
     virtual bool empezar(const Monitor &principal) = 0;
     virtual void terminar() = 0;
-    virtual void cambiar(bool alla) = 0; // al otro equipo, o de vuelta
+    virtual void cambiar(bool alla) = 0; // to the other peer, or back
     virtual void esconderFlecha() {}
-    virtual void ventanas(const QList<QWindow *> &) {}      // las que tapan los monitores
-    virtual SistemaCopias *copias() { return nullptr; }     // si el portapapeles va por su cuenta; vale hasta terminar()
+    virtual void ventanas(const QList<QWindow *> &) {}      // the windows covering the monitors
+    virtual SistemaCopias *copias() { return nullptr; }     // if the clipboard runs on its own; valid until terminar()
 Q_SIGNALS:
     void mover(int dx, int dy);
     void boton(quint16 evdev, bool si);
@@ -31,7 +31,7 @@ Q_SIGNALS:
     void cambia(bool alla);
 };
 
-// Para las pruebas: cambia de equipo, pero no toca nada
+// For tests: switches peer, touches nothing
 class CapturaNula : public Captura
 {
 public:

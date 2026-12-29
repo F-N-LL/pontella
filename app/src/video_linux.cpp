@@ -30,7 +30,7 @@ VideoPw::VideoPw(quint32 nodo, QSize tam, bool existe, QObject *padre) : QObject
     }();
     auto *s = pw_stream_new(m_core, "pontella-pantalla", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "Screen", nullptr));
     pw_stream_add_listener(s, &m_oye->h, &ev, this);
-    // El tamaño y las imágenes por segundo que se piden aquí son los que tendrá la pantalla
+    // The size and frame rate requested here are what the display will get
     uint8_t m[1024];
     spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
     spa_rectangle t = SPA_RECTANGLE(uint32_t(tam.width()), uint32_t(tam.height()));
@@ -50,7 +50,7 @@ VideoPw::VideoPw(quint32 nodo, QSize tam, bool existe, QObject *padre) : QObject
     m_obrero = std::thread([this] { trabajar(); });
     pw_thread_loop_start(m_hilo);
     if (!existe) return;
-    // GNOME no da la imagen de un monitor que está quieto hasta que algo se mueve en él. Pararla y seguir hace que lo dibuje entero
+    // GNOME doesn't deliver a frame for a static monitor until something moves. Stopping and resuming forces a full redraw
     auto *r = new QTimer(this);
     connect(r, &QTimer::timeout, this, [this, r, n = 0]() mutable {
         { const std::lock_guard g(m_mu); if (!m_ultima.empty() || ++n > 20) { r->stop(); return; } }
@@ -94,7 +94,7 @@ void VideoPw::formato(quint32 id, const spa_pod *f)
     uint8_t m[512];
     spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
     const auto cursor = [](int l) { return int(sizeof(spa_meta_cursor) + sizeof(spa_meta_bitmap)) + l * l * 4; };
-    // En memoria normal: hay que copiarla para comprimirla en otro hilo
+    // In regular memory: copy it so we can encode on another thread
     const spa_pod *p[] = {static_cast<spa_pod *>(spa_pod_builder_add_object(&b, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
         SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(4, 2, 8), SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int((1 << SPA_DATA_MemFd) | (1 << SPA_DATA_MemPtr)))),
         static_cast<spa_pod *>(spa_pod_builder_add_object(&b, SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta, SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Cursor),
@@ -109,7 +109,7 @@ void VideoPw::recibir()
     while (auto *b = pw_stream_dequeue_buffer(m_flujo)) {
         const auto *m = static_cast<spa_meta *>(spa_buffer_find_meta(b->buffer, SPA_META_Cursor));
         if (m && m->data && m->size >= sizeof(spa_meta_cursor)) algo |= leerPuntero(m);
-        // Los que solo traen el puntero vienen sin imagen
+        // Cursor-only buffers come without an image
         const auto &d = b->buffer->datas[0];
         if (d.data && d.chunk->size && !(d.chunk->flags & SPA_CHUNK_FLAG_CORRUPTED)) std::swap(b, imagen);
         if (b) pw_stream_queue_buffer(m_flujo, b);
@@ -133,18 +133,18 @@ void VideoPw::recibir()
     m_hay.notify_all();
 }
 
-// Devuelve si ha cambiado algo
+// Returns whether anything changed
 bool VideoPw::leerPuntero(const spa_meta *m)
 {
     const auto *c = static_cast<const spa_meta_cursor *>(m->data);
     const std::lock_guard g(m_mu);
     auto &p = m_puntero;
-    if (!spa_meta_cursor_is_valid(c)) return std::exchange(p.hay, false); // está en otra pantalla
+    if (!spa_meta_cursor_is_valid(c)) return std::exchange(p.hay, false); // on another screen
     bool cambia = !p.hay || p.x != c->position.x || p.y != c->position.y;
     p.hay = true;
     p.x = c->position.x;
     p.y = c->position.y;
-    // El dibujo solo viene cuando es otro
+    // Bitmap only arrives when the shape changes
     if (c->bitmap_offset < sizeof(spa_meta_cursor) || c->bitmap_offset + sizeof(spa_meta_bitmap) > m->size) return cambia;
     const auto *b = SPA_PTROFF(c, c->bitmap_offset, const spa_meta_bitmap);
     const size_t w = b->size.width, h = b->size.height, paso = b->stride > 0 ? size_t(b->stride) : w * 4;
@@ -186,12 +186,12 @@ void VideoPw::trabajar()
             if (m_fin) return;
             m_nueva = false;
             completa = std::exchange(m_completa, false);
-            m_trabajo = m_ultima; // «ultima» se queda: hace falta si piden otra completa y no cambia nada
+            m_trabajo = m_ultima; // Keep "ultima": needed if a keyframe is requested and nothing changed
             puntero = m_puntero;
             tam = m_tamUltima;
         }
         dibujar(m_trabajo, tam, puntero);
-        if (!x || deX != tam) { // al replicar, el usuario puede cambiarle la resolución
+        if (!x || deX != tam) { // when mirroring, the user can change its resolution
             deX = tam;
             completa = true;
             x.reset();

@@ -1,4 +1,4 @@
-// Lo que ven los programas de este Windows cuando usa los aparatos de otro equipo: el sonido, el micrófono y la cámara
+// What programs on this Windows see when using another computer's devices: sound, microphone and camera
 #include "aparatos.h"
 #include "camara_win.h"
 #include "pantalla.h"
@@ -18,7 +18,7 @@ extern "C" {
 }
 
 namespace {
-// VB-CABLE, si el usuario lo tiene: lo que se pone en «CABLE Input» sale por el micrófono «CABLE Output»
+// VB-CABLE, if installed: audio played to "CABLE Input" comes out of the "CABLE Output" microphone
 bool esCable(IMMDevice *d)
 {
     ComPtr<IPropertyStore> p;
@@ -60,14 +60,14 @@ public:
     {
         m_oye = std::thread([this] {
             const Com com;
-            hablar(); // si la última vez se quedó a medias
+            hablar(); // in case it was left half-done last time
             ComPtr<IMMDevice> este;
             bool avisado = false;
             bucleSonido(m_fin, ModoSonido::LoQueSuena, [&](ComPtr<IMMDevice> *d) {
                 ComPtr<IMMDevice> q;
                 const auto id = porDefecto(eRender, eConsole, &q);
                 if (id.isEmpty()) return id;
-                if (esCable(q.Get())) { // si no, el otro equipo se oiría a sí mismo
+                if (esCable(q.Get())) { // otherwise the other computer would hear itself
                     if (!std::exchange(avisado, true)) qWarning("sonido: Windows tiene VB-CABLE como salida; hay que elegir otra para oírlo en el otro equipo");
                     return QString();
                 }
@@ -119,7 +119,7 @@ public:
     bool microEnUso() const override { return m_enUso; }
 
 private:
-    // Lo que suena ha de oírse en el otro equipo, no en los dos. Se apunta, por si Pontella no llega a devolverlo
+    // Audio should play on the other computer, not both. Saved in case Pontella exits before restoring it
     void callar(IMMDevice *d)
     {
         ComPtr<IAudioEndpointVolume> v;
@@ -161,13 +161,13 @@ private:
     std::thread m_oye, m_habla, m_mira;
 };
 
-// La cámara la pone camara_dll.cpp, que carga Windows. Aquí se crea y se le dejan las imágenes en memoria compartida
+// The camera is provided by camara_dll.cpp, loaded by Windows. Here we create it and leave frames in shared memory
 class CamaraWin11 : public CamaraVirtual
 {
     Q_OBJECT
 public:
     using Crear = decltype(&MFCreateVirtualCamera);
-    static Crear crear() // Windows 11 o posterior
+    static Crear crear() // Windows 11 or later
     {
         static const auto f = [] { const HMODULE m = LoadLibraryExW(L"mfsensorgroup.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); return m ? reinterpret_cast<Crear>(GetProcAddress(m, "MFCreateVirtualCamera")) : nullptr; }();
         return f;
@@ -182,7 +182,7 @@ public:
     }
     bool abrir() override
     {
-        // La prueba lee la DLL directamente, sin crear la cámara
+        // Tests read the DLL directly without creating the camera
         if (qEnvironmentVariableIsEmpty("PONTELLA_CAMARA")) m_hilo = std::thread([this] {
             const Com com;
             MFStartup(MF_VERSION, MFSTARTUP_LITE);
@@ -206,7 +206,7 @@ public:
         bool error;
         const AVFrame *f = m_dec.entra(h264, &error);
         if (!f) return;
-        // Entera y centrada, con franjas negras si no es 16:9
+        // Whole and centered, letterboxed if not 16:9
         constexpr int An = Fotogramas::An, Al = Fotogramas::Al;
         const double e = std::min(double(An) / f->width, double(Al) / f->height);
         const int w = int(f->width * e) & ~1, h = int(f->height * e) & ~1, x = ((An - w) / 2) & ~1, y = ((Al - h) / 2) & ~1;
@@ -232,7 +232,7 @@ private:
         m_f = nullptr;
         m_h = nullptr;
     }
-    // La memoria solo existe mientras un programa usa la cámara
+    // The memory only exists while an app is using the camera
     void mirar()
     {
         if (!m_f) for (const auto *n : MemoriaCamara) {

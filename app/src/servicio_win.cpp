@@ -1,6 +1,6 @@
-// Servicio de Windows (y programa que lo instala, junto con la cámara virtual) que crea y quita los monitores virtuales (hace falta ser administrador, y así solo se pide al instalar).
-// Pontella le escribe «1920x1080 1080x1920» y los monitores existen mientras no cuelgue: si Pontella se cierra o falla, desaparecen.
-// Los pone Virtual Display Driver (MIT), que lee los tamaños de un archivo solo al arrancar su dispositivo.
+// Windows service (and installer helper, along with the virtual camera) that creates and removes virtual monitors (needs admin, so it's only asked at install time).
+// Pontella writes "1920x1080 1080x1920" to it and the monitors exist while connected: if Pontella closes or crashes, they disappear.
+// Provided by Virtual Display Driver (MIT), which reads resolutions from a file only when its device starts.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -28,7 +28,7 @@ std::wstring carpeta()
     return s.substr(0, s.find_last_of(L'\\'));
 }
 
-// Solo tamaños razonables: lo pide un programa sin privilegios
+// Reasonable sizes only: requested by an unprivileged process
 std::vector<SIZE> leer(const char *t)
 {
     std::vector<SIZE> l;
@@ -56,14 +56,14 @@ bool escribir(const std::wstring &donde, const std::vector<SIZE> &l)
     return bien;
 }
 
-// Los monitores de una sesión. Al soltarlo, Windows retira el dispositivo
+// A session's monitors. Closing the handle makes Windows remove the device
 class Pantallas
 {
 public:
     ~Pantallas()
     {
         if (m_dev) SwDeviceClose(m_dev);
-        // Lo que hubiera en el registro, si el usuario tiene el mismo controlador por su cuenta
+        // Whatever was in the registry, in case the user installed the same driver themselves
         if (m_puesta) {
             if (m_antes.empty()) RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, Clave, L"VDDPATH");
             else RegSetKeyValueW(HKEY_LOCAL_MACHINE, Clave, L"VDDPATH", REG_SZ, m_antes.c_str(), DWORD((m_antes.size() + 1) * sizeof(wchar_t)));
@@ -106,7 +106,7 @@ private:
     bool m_puesta = false;
 };
 
-// Espera a que acabe lo pedido, a que se cumpla el tiempo o a que haya que terminar
+// Waits until the operation completes, times out or shutdown is requested
 bool esperar(HANDLE t, OVERLAPPED &o, BOOL ya, DWORD ms, DWORD *n)
 {
     if (!ya && GetLastError() == ERROR_PIPE_CONNECTED) return true;
@@ -118,7 +118,7 @@ bool esperar(HANDLE t, OVERLAPPED &o, BOOL ya, DWORD ms, DWORD *n)
 
 DWORD atender()
 {
-    // Solo quien tiene la sesión abierta en este equipo, nunca por la red
+    // Only interactive local session users, never over the network
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, FALSE};
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)", SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr)) return GetLastError();
     const HANDLE t = CreateNamedPipeW(PONTELLA_TUBO, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 256, 256, 0, &sa);
@@ -127,7 +127,7 @@ DWORD atender()
     OVERLAPPED o{};
     o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     DWORD n = 0;
-    // Sin nadie durante un rato, se apaga: Pontella lo vuelve a arrancar cuando haga falta
+    // Idle for a while, shut down: Pontella starts it again when needed
     while (esperar(t, o, ConnectNamedPipe(t, &o), 60000, &n)) {
         char b[128]{};
         if (esperar(t, o, ReadFile(t, b, sizeof b - 1, nullptr, &o), 5000, &n)) {
@@ -136,7 +136,7 @@ DWORD atender()
             const auto l = leer(b);
             const HRESULT r = l.empty() ? E_INVALIDARG : p.poner(l);
             const int k = sprintf_s(b, "%08lx", static_cast<unsigned long>(r));
-            if (esperar(t, o, WriteFile(t, b, DWORD(k), nullptr, &o), 5000, &n) && SUCCEEDED(r)) esperar(t, o, ReadFile(t, b, sizeof b, nullptr, &o), INFINITE, &n); // hasta que cuelgue
+            if (esperar(t, o, WriteFile(t, b, DWORD(k), nullptr, &o), 5000, &n) && SUCCEEDED(r)) esperar(t, o, ReadFile(t, b, sizeof b, nullptr, &o), INFINITE, &n); // until disconnect
         }
         DisconnectNamedPipe(t);
         if (WaitForSingleObject(fin, 0) == WAIT_OBJECT_0) break;
@@ -186,7 +186,7 @@ DWORD correr(std::wstring orden)
     return r;
 }
 
-// Para que Windows no pregunte si se confía en quien firma el controlador: se le dice que sí solo mientras se instala
+// So Windows doesn't prompt whether to trust the driver's signer: trust it only while installing
 class Confianza
 {
 public:
@@ -201,7 +201,7 @@ public:
             CryptMsgGetParam(m, CMSG_SIGNER_CERT_INFO_PARAM, 0, b.data(), &n);
             const auto c = CertGetSubjectCertificateFromStore(dentro, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, reinterpret_cast<CERT_INFO *>(b.data()));
             m_en = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, 0, CERT_SYSTEM_STORE_LOCAL_MACHINE, L"TrustedPublisher");
-            if (c && m_en) CertAddCertificateContextToStore(m_en, c, CERT_STORE_ADD_NEW, &m_c); // falla si ya estaba: entonces no es nuestro
+            if (c && m_en) CertAddCertificateContextToStore(m_en, c, CERT_STORE_ADD_NEW, &m_c); // fails if already present: then it isn't ours
             if (c) CertFreeCertificateContext(c);
         }
         CryptMsgClose(m);
@@ -224,14 +224,14 @@ const wchar_t *Camara = L"SOFTWARE\\Classes\\CLSID\\" PONTELLA_CAMARA;
 
 int instalar()
 {
-    // La cámara virtual no necesita más que esto: Pontella la crea al conectar (solo en Windows 11)
+    // The virtual camera needs no more than this: Pontella creates it on connect (Windows 11 only)
     const auto dll = carpeta() + L"\\pontella-camara.dll", en = std::wstring(Camara) + L"\\InprocServer32";
     if (RegSetKeyValueW(HKEY_LOCAL_MACHINE, en.c_str(), nullptr, REG_SZ, dll.c_str(), DWORD((dll.size() + 1) * sizeof(wchar_t))) || RegSetKeyValueW(HKEY_LOCAL_MACHINE, en.c_str(), L"ThreadingModel", REG_SZ, L"Both", 10)) fwprintf(stderr, L"La cámara virtual no se ha podido registrar.\n");
     const auto c = carpeta() + L"\\controlador\\";
     {
         const Confianza vale(c + L"MttVDD.cat");
         const DWORD e = correr(L"/add-driver \"" + c + L"MttVDD.inf\"");
-        if (e && e != ERROR_NO_MORE_ITEMS && e != ERROR_SUCCESS_REBOOT_REQUIRED) return falla(L"El controlador de pantallas", e); // 259: ya estaba
+        if (e && e != ERROR_NO_MORE_ITEMS && e != ERROR_SUCCESS_REBOOT_REQUIRED) return falla(L"El controlador de pantallas", e); // 259: already installed
     }
     const SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE);
     if (!m) return falla(L"Los servicios");
@@ -243,7 +243,7 @@ int instalar()
     wchar_t d[] = L"Crea los monitores virtuales de Pontella mientras se usan los de otro equipo.";
     SERVICE_DESCRIPTIONW t{d};
     ChangeServiceConfig2W(s, SERVICE_CONFIG_DESCRIPTION, &t);
-    // Como cualquier otro, y además quien tiene la sesión abierta lo puede arrancar
+    // Like any other service, plus interactive users can start it
     PSECURITY_DESCRIPTOR sd = nullptr;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)", SDDL_REVISION_1, &sd, nullptr) || !SetServiceObjectSecurity(s, DACL_SECURITY_INFORMATION, sd)) return falla(L"Los permisos del servicio");
     LocalFree(sd);
@@ -262,7 +262,7 @@ int quitar()
         CloseServiceHandle(s);
     }
     CloseServiceHandle(m);
-    // El controlador se deja: es de un tercero y lo puede estar usando otro programa. Sin el servicio no hace nada
+    // Leave the driver behind: it is third-party and another program may use it. Without the service it does nothing
     return 0;
 }
 }

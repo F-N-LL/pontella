@@ -3,7 +3,7 @@
 
 QString porDefecto(EDataFlow que, ERole papel, ComPtr<IMMDevice> *cual)
 {
-    static const QString otro = qEnvironmentVariable("PONTELLA_MICRO"); // para las pruebas: su identificador
+    static const QString otro = qEnvironmentVariable("PONTELLA_MICRO"); // for tests: its device ID
     ComPtr<IMMDeviceEnumerator> e;
     ComPtr<IMMDevice> d;
     LPWSTR id = nullptr;
@@ -15,8 +15,8 @@ QString porDefecto(EDataFlow que, ERole papel, ComPtr<IMMDevice> *cual)
     return s;
 }
 
-// Lo común: abre el aparato que toque y llama a «tanda» cada vez que Windows pide o da sonido.
-// Si se cambia de aparato (se enchufan unos cascos), empieza de nuevo con el otro.
+// Shared loop: opens the active device and calls "tanda" whenever Windows wants or gives audio.
+// If the device changes (e.g. headphones plugged in), restarts with the new one.
 void bucleSonido(const std::atomic<bool> &fin, ModoSonido modo, const std::function<QString(ComPtr<IMMDevice> *)> &buscar, WORD canales, bool flotante, const std::function<bool(IUnknown *, UINT32)> &tanda, const std::function<bool(IAudioClient *)> &abierto, const std::function<void()> &aparte)
 {
     const bool entra = modo != ModoSonido::Suena;
@@ -30,7 +30,7 @@ void bucleSonido(const std::atomic<bool> &fin, ModoSonido modo, const std::funct
             ComPtr<IAudioClient> c;
             const QString id = buscar(&d);
             if (id.isEmpty() || FAILED(d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &c))) return;
-            if (modo == ModoSonido::Micro) { // como en una llamada: Windows quita el eco y el ruido
+            if (modo == ModoSonido::Micro) { // as in a call: Windows cancels echo and noise
                 ComPtr<IAudioClient2> c2;
                 AudioClientProperties p{};
                 p.cbSize = sizeof p;
@@ -51,7 +51,7 @@ void bucleSonido(const std::atomic<bool> &fin, ModoSonido modo, const std::funct
             if (!abierto(c.Get())) return;
             if (FAILED(c->Start())) return;
             for (int vueltas = 1; !fin; ++vueltas) {
-                const bool nada = WaitForSingleObject(toca, 500) == WAIT_TIMEOUT; // si no suena nada, tampoco avisa
+                const bool nada = WaitForSingleObject(toca, 500) == WAIT_TIMEOUT; // if nothing is playing, it doesn't signal either
                 UINT32 lleno = 0;
                 if (FAILED(c->GetCurrentPadding(&lleno)) || (!(nada && entra) && !tanda(s.Get(), entra ? 0 : tam - lleno))) break;
                 if ((nada || vueltas % 100 == 0) && buscar(nullptr) != id) break;

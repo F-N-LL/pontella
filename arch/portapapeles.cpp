@@ -15,7 +15,7 @@
 #include <QUrl>
 #include <QtEndian>
 
-// Formato: 4 bytes con lo que ocupa la cabecera, la cabecera en JSON {secreto, partes:[{tipo, nombre, largo}]} y las partes seguidas
+// Format: 4-byte header length, JSON header {secreto, partes:[{tipo, nombre, largo}]}, followed by the parts
 static constexpr qint64 Tope = 100 << 20;
 static const QString Marca = QStringLiteral("application/x-tahoe-puente"), Clave = QStringLiteral("x-kde-passwordManagerHint");
 struct Parte { QString tipo, nombre; QByteArray datos; };
@@ -41,7 +41,7 @@ static QByteArray huella(const QList<Parte> &l)
 Portapapeles::Portapapeles(QObject *padre) : QObject(padre)
 {
     m_espera.setSingleShot(true);
-    m_espera.setInterval(120); // algunos programas lo cambian varias veces seguidas
+    m_espera.setInterval(120); // some apps update it several times in a row
     connect(&m_espera, &QTimer::timeout, this, &Portapapeles::leer);
     connect(KSystemClipboard::instance(), &KSystemClipboard::changed, this, [this](QClipboard::Mode m) { if (m == QClipboard::Clipboard) m_espera.start(); });
 }
@@ -95,7 +95,7 @@ void Portapapeles::recibir(const QByteArray &d)
     m_ultimo = huella(l);
     auto *m = new QMimeData;
     QList<QUrl> urls;
-    // Los archivos se dejan en una carpeta propia; las de hace más de un día se borran
+    // Files go into our own folder; folders older than a day are deleted
     const QDir base(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/tahoe-puente/portapapeles");
     for (const auto &v : base.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) if (v.lastModified().daysTo(QDateTime::currentDateTime()) > 1) QDir(v.filePath()).removeRecursively();
     const QDir aqui(base.filePath(QString::number(QDateTime::currentMSecsSinceEpoch())));
@@ -104,7 +104,7 @@ void Portapapeles::recibir(const QByteArray &d)
         else if (p.tipo == "html") m->setHtml(QString::fromUtf8(p.datos));
         else if (p.tipo == "png") m->setData("image/png", p.datos);
         else if (p.tipo == "archivo") {
-            const auto nombre = QFileInfo(p.nombre).fileName(); // nunca fuera de la carpeta
+            const auto nombre = QFileInfo(p.nombre).fileName(); // never outside the folder
             if (nombre.isEmpty() || nombre == ".." || nombre == "." || !aqui.mkpath(".")) continue;
             QFile f(aqui.filePath(nombre));
             if (f.open(QIODevice::WriteOnly) && f.write(p.datos) == p.datos.size()) urls << QUrl::fromLocalFile(f.fileName());
@@ -112,6 +112,6 @@ void Portapapeles::recibir(const QByteArray &d)
     }
     if (!urls.isEmpty()) m->setUrls(urls);
     m->setData(Marca, "1");
-    if (c["secreto"].toBool()) m->setData(Clave, "secret"); // el historial de KDE no lo guarda
+    if (c["secreto"].toBool()) m->setData(Clave, "secret"); // KDE clipboard history won't save it
     KSystemClipboard::instance()->setMimeData(m, QClipboard::Clipboard);
 }

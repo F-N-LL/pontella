@@ -1,5 +1,5 @@
 #pragma once
-// Conexión de control con otro equipo. Ver ../PROTOCOLO.md
+// Control connection with another peer. See ../PROTOCOLO.md
 #include "identidad.h"
 #include "monitor.h"
 #include <QElapsedTimer>
@@ -17,31 +17,31 @@ public:
     enum class Fase { Abriendo, Saludo, Numeros, Codigo, Peticion, Abierta, Cerrada };
     Q_ENUM(Fase)
 
-    // Entrante: el otro ha llamado y el cifrado ya está en marcha
+    // Incoming: the peer connected and TLS is already active
     Enlace(Identidad *yo, QSslSocket *s, quint16 miPuerto, QObject *padre);
-    // Saliente. Para emparejar, sin huella; para una sesión, con la del equipo esperado.
+    // Outgoing. Without fingerprint when pairing; with the expected peer's for a session.
     Enlace(Identidad *yo, const QString &direccion, quint16 puerto, const QByteArray &esperado, Papel papel, Modo modo, quint16 miPuerto, QObject *padre);
 
     void empezar();
-    void codigoIgual();          // el usuario confirma que los dos equipos enseñan el mismo número
-    void responder(bool si);     // a una petición de sesión
-    void sinPreguntar() { m_sinPreguntar = true; } // vuelve tras un corte
+    void codigoIgual();          // user confirms both computers show the same code
+    void responder(bool si);     // to a session request
+    void sinPreguntar() { m_sinPreguntar = true; } // returning after a drop
     void terminar(Fin f = Fin::Usuario);
-    void mandar(char t, const QByteArray &d) { if (m_fase == Fase::Abierta) enviar(t, d); } // minúsculas: lo de la sesión
-    QSslSocket *ceder(); // esta conexión pasa a ser un canal
+    void mandar(char t, const QByteArray &d) { if (m_fase == Fase::Abierta) enviar(t, d); } // lowercase: session messages
+    QSslSocket *ceder(); // this connection becomes a channel
     Fase fase() const { return m_fase; }
     bool entrante() const { return m_entrante; }
     bool sesion() const { return m_sesion; }
-    bool confirmado() const { return m_yoSi; } // el usuario de aquí ya ha dado por bueno el código
+    bool confirmado() const { return m_yoSi; } // local user already approved the code
     bool abiertaAlgunaVez() const { return m_oido.isValid(); }
     Papel papel() const { return m_papel; }
-    Modo modo() const { return m_modo; } // lo elige quien llama
+    Modo modo() const { return m_modo; } // chosen by the caller
     const Equipo &otro() const { return m_otro; }
     static QSslConfiguration cifrado(const Identidad &yo);
 
 Q_SIGNALS:
-    void presentado();             // ha dicho qué quiere; hasta entonces no ocupa sitio
-    void codigo(const QString &n); // seis cifras
+    void presentado();             // stated what it wants; until then it takes no slot
+    void codigo(const QString &n); // six digits
     void emparejado();
     void peticion();
     void abierta();

@@ -35,7 +35,7 @@ QString Identidad::limpio(const QString &nombre)
 {
     QString s;
     for (const QChar c : nombre) {
-        if (c.category() == QChar::Other_Format || c.category() == QChar::Other_Control) continue; // nada que cambie el orden del texto
+        if (c.category() == QChar::Other_Format || c.category() == QChar::Other_Control) continue; // nothing that alters text direction
         s += c.isSpace() ? QChar(' ') : c;
         if (s.size() == 40) break;
     }
@@ -46,7 +46,7 @@ bool Identidad::escribir(const QString &nombre, const QByteArray &datos) const
 {
     QSaveFile f(m_carpeta + '/' + nombre);
     if (!f.open(QIODevice::WriteOnly)) return false;
-    // En Windows la carpeta del usuario ya es privada
+    // On Windows the user's folder is already private
     f.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     return f.write(datos) == datos.size() && f.commit();
 }
@@ -61,7 +61,7 @@ static QByteArray pem(BIO *b)
     return QByteArray(p, n);
 }
 
-// Certificado firmado por sí mismo: la confianza la da el emparejado, no una autoridad
+// Self-signed certificate: trust comes from pairing, not a CA
 bool Identidad::crear(QString *error)
 {
     const auto falla = [error] { *error = tr("No se ha podido crear la identidad de este equipo."); return false; };
@@ -69,7 +69,7 @@ bool Identidad::crear(QString *error)
     Suyo<X509, X509_free> x(X509_new());
     unsigned char serie[16];
     if (!k || !x || RAND_bytes(serie, sizeof serie) != 1) return falla();
-    serie[0] = (serie[0] & 0x7f) | 0x40; // positivo y sin ceros delante
+    serie[0] = (serie[0] & 0x7f) | 0x40; // positive and without leading zeros
     Suyo<BIGNUM, BN_free> n(BN_bin2bn(serie, sizeof serie, nullptr));
     Suyo<X509_NAME, X509_NAME_free> quien(X509_NAME_new());
     if (!n || !quien || !X509_set_version(x.get(), 2) || !BN_to_ASN1_INTEGER(n.get(), X509_get_serialNumber(x.get()))
@@ -80,19 +80,19 @@ bool Identidad::crear(QString *error)
         return falla();
     Suyo<BIO, BIO_free_all> bk(BIO_new(BIO_s_mem())), bx(BIO_new(BIO_s_mem()));
     if (!bk || !bx || !PEM_write_bio_PrivateKey(bk.get(), k.get(), nullptr, nullptr, 0, nullptr, nullptr) || !PEM_write_bio_X509(bx.get(), x.get())) return falla();
-    // En un solo archivo, para que nunca quede uno sin el otro
+    // In a single file, so one is never left without the other
     if (!escribir("identidad.pem", pem(bk.get()) + pem(bx.get()))) { *error = tr("No se puede escribir en %1.").arg(QDir::toNativeSeparators(m_carpeta)); return false; }
     return true;
 }
 
 bool Identidad::preparar(QString *error)
 {
-    // El mismo cifrado en todos los sistemas; el de Windows trata de otra forma las claves y los certificados
+    // Same encryption on all systems; Windows treats keys and certificates differently
     if (QSslSocket::activeBackend() != "openssl" && !QSslSocket::setActiveBackend("openssl")) { *error = tr("Falta OpenSSL. Vuelve a instalar Pontella."); return false; }
     if (!QDir().mkpath(m_carpeta)) { *error = tr("No se puede crear %1.").arg(QDir::toNativeSeparators(m_carpeta)); return false; }
     QFile f(m_carpeta + "/identidad.pem");
     if (!f.exists() && !crear(error)) return false;
-    // Si existe pero no se entiende, no se cambia: habría que emparejar otra vez todos los equipos
+    // If it exists but can't be read, don't overwrite it: every peer would have to be paired again
     const QByteArray d = f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
     m_cert = QSslCertificate(d, QSsl::Pem);
     m_clave = QSslKey(d, QSsl::Ec, QSsl::Pem);
@@ -109,7 +109,7 @@ bool Identidad::preparar(QString *error)
     if (l.open(QIODevice::ReadOnly)) {
         for (const auto &v : QJsonDocument::fromJson(l.readAll()).array()) {
             const auto o = v.toObject();
-            // Hasta la 0.2.1 era un sí o no para todo: no se sabe para qué se dio, así que se vuelve a preguntar
+            // Up to 0.2.1 it was an all-or-nothing toggle: we don't know what it was granted for, so ask again
             const auto solo = o["automatico"].toArray();
             Equipo e{QByteArray::fromHex(o["huella"].toString().toLatin1()), limpio(o["nombre"].toString()), o["sistema"].toString(), o["direccion"].toString(), quint16(o["puerto"].toInt()), {solo.contains("prestar"), solo.contains("usar")}, Monitor::aModo(o["modo"].toString()), o["papel"].toString()};
             if (e.huella.size() == 32) m_equipos << e;
@@ -140,7 +140,7 @@ void Identidad::guardar(const Equipo &nuevo)
 
 void Identidad::olvidar(const QByteArray &huella)
 {
-    const QByteArray h = huella; // puede venir de la propia lista
+    const QByteArray h = huella; // may come from the list itself
     m_equipos.removeIf([&h](const Equipo &e) { return e.huella == h; });
     guardarLista();
 }

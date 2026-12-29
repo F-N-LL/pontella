@@ -1,5 +1,5 @@
 #pragma once
-// La cámara del PC como webcam de Arch: descomprime lo que llega y lo escribe en un dispositivo v4l2loopback.
+// The PC's camera as an Arch webcam: decodes incoming video and writes it to a v4l2loopback device.
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
@@ -10,23 +10,23 @@ class Camara : public QObject
 public:
     explicit Camara(QObject *padre = nullptr);
     ~Camara() override;
-    // Lo que ve la aplicación Cámara (D-Bus): org.tahoe.Puente /Camara
+    // What the Camera app sees (D-Bus): org.tahoe.Puente /Camara
     QString estado() const;
     void ajustar(const QJsonObject &o);
-    void informe(const QJsonObject &o); // qué sabe hacer la cámara del PC y cómo está
-    void conectar(bool si);          // hay un PC al otro lado
+    void informe(const QJsonObject &o); // what the PC's camera supports and its current state
+    void conectar(bool si);          // there is a PC on the other side
     void imagen(const QByteArray &h264);
 Q_SIGNALS:
     void cambia();
-    void poner(const QByteArray &json); // ajustes para la cámara del PC
-    void hacefalta(bool si);         // alguna aplicación la ha abierto: solo entonces se enciende la de verdad
+    void poner(const QByteArray &json); // controls for the PC's camera
+    void hacefalta(bool si);         // an application opened it: only then turn on the real one
 private:
     void mirar();
     void negro();
     void guardar();
-    QJsonObject m_capaz, m_valores, m_fabrica, m_pc; // m_pc: lo que ha elegido el usuario
+    QJsonObject m_capaz, m_valores, m_fabrica, m_pc; // m_pc: what the user chose
     QString m_error;
-    double m_zoom = 1, m_x = .5, m_y = .5; // el recorte se hace aquí: vale para cualquier cámara y en todas las aplicaciones
+    double m_zoom = 1, m_x = .5, m_y = .5; // cropping happens here: works for any camera and in all applications
     bool m_byn = false, m_viva = false;
     QTimer m_guarda;
     int m_fd = -1;

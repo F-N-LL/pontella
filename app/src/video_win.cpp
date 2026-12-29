@@ -10,7 +10,7 @@
 using Microsoft::WRL::ComPtr;
 
 namespace {
-// Windows da la flecha aparte de la imagen
+// Windows delivers the cursor separately from the image
 struct Flecha {
     DXGI_OUTDUPL_POINTER_SHAPE_INFO f{};
     std::vector<uint8_t> d;
@@ -23,7 +23,7 @@ struct Flecha {
             const int px = sitio.x + x, py = sitio.y + y;
             if (px < 0 || py < 0 || px >= t.width() || py >= t.height()) continue;
             uint8_t *q = p + py * paso + px * 4;
-            if (f.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME) { // un bit deja o borra lo de debajo y otro lo invierte
+            if (f.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME) { // one bit preserves or clears underneath, the other inverts it
                 const int b = 0x80 >> (x % 8);
                 const bool deja = d[size_t(y) * f.Pitch + size_t(x / 8)] & b, gira = d[size_t(y + alto()) * f.Pitch + size_t(x / 8)] & b;
                 for (int i = 0; i < 3; ++i) q[i] = uint8_t((deja ? q[i] : 0) ^ (gira ? 255 : 0));
@@ -36,15 +36,15 @@ struct Flecha {
     }
 };
 
-// La copia de un monitor. Windows la corta a menudo (cambio de resolución, aviso de administrador): se vuelve a abrir
+// Capture of one monitor. Windows drops it often (resolution change, UAC prompt): reopen it
 struct Copia {
     ComPtr<ID3D11Device> dev;
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<IDXGIOutputDuplication> dup;
-    ComPtr<ID3D11Texture2D> mem; // la última imagen, sin la flecha
-    QSize t;                     // como se ve en el escritorio
+    ComPtr<ID3D11Texture2D> mem; // latest frame, without cursor
+    QSize t;                     // as seen on the desktop
     DXGI_MODE_ROTATION giro = DXGI_MODE_ROTATION_IDENTITY;
-    // Con el monitor girado, Windows da la imagen sin girar
+    // On a rotated monitor, Windows gives the unrotated image
     void enderezar(const uint8_t *p, size_t paso, std::vector<uint8_t> *a) const
     {
         const size_t w = size_t(t.width()), h = size_t(t.height());
@@ -70,7 +70,7 @@ struct Copia {
                 dup->GetDesc(&d);
                 t = QSize(int(d.ModeDesc.Width), int(d.ModeDesc.Height));
                 giro = std::max(d.Rotation, DXGI_MODE_ROTATION_IDENTITY);
-                if (!tam.isEmpty() && (t != tam || giro != DXGI_MODE_ROTATION_IDENTITY)) return false; // aún no tiene su tamaño
+                if (!tam.isEmpty() && (t != tam || giro != DXGI_MODE_ROTATION_IDENTITY)) return false; // doesn't have its size yet
                 const bool tumbada = giro == DXGI_MODE_ROTATION_ROTATE90 || giro == DXGI_MODE_ROTATION_ROTATE270;
                 D3D11_TEXTURE2D_DESC x{};
                 x.Width = UINT(tumbada ? t.height() : t.width());
@@ -99,10 +99,10 @@ void VideoWin::trabajar()
     std::unique_ptr<Compresor> x;
     std::unique_ptr<Copia> c;
     Flecha flecha;
-    bool hay = false, falta = false; // hay imagen; hay cambios sin mandar
+    bool hay = false, falta = false; // have a frame; have unsent changes
     int vacias = 0;
     std::vector<uint8_t> debajo, derecha;
-    QSize tam; // el de x
+    QSize tam; // x's
     while (!m_fin) {
         if (!m_ver) { c.reset(); hay = false; Sleep(20); continue; }
         if (!c) {
@@ -143,7 +143,7 @@ void VideoWin::trabajar()
         auto *p = static_cast<uint8_t *>(m.pData);
         size_t paso = m.RowPitch;
         if (c->giro != DXGI_MODE_ROTATION_IDENTITY) { c->enderezar(p, paso, &derecha); p = derecha.data(); paso = size_t(tam.width()) * 4; }
-        // La flecha se pinta, se comprime y se deja lo que había debajo, para la próxima
+        // Paint cursor, encode, then restore what was underneath for next time
         const bool pinta = flecha.visible && !flecha.d.empty();
         const int a = std::clamp(int(flecha.sitio.y), 0, tam.height()), b = pinta ? std::clamp(int(flecha.sitio.y) + flecha.alto(), a, tam.height()) : a;
         debajo.assign(p + size_t(a) * paso, p + size_t(b) * paso);
@@ -152,7 +152,7 @@ void VideoWin::trabajar()
         if (!debajo.empty()) memcpy(p + size_t(a) * paso, debajo.data(), debajo.size());
         c->ctx->Unmap(c->mem.Get(), 0);
         falta = false;
-        // La gráfica se puede haber reiniciado: se empieza otra vez con lo que haya
+        // The GPU may have reset: start over with whatever is available
         if (l.isEmpty()) { if (++vacias > 5) { x.reset(); vacias = 0; } m_completa = true; }
         else vacias = 0;
         for (const auto &t : l) Q_EMIT paquete(t.completa, t.datos);

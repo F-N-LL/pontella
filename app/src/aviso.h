@@ -1,4 +1,4 @@
 #pragma once
 #include <QString>
-// Un aviso del sistema, para cuando Pontella no está a la vista
+// A system notification, for when Pontella is not visible
 void avisarSistema(const QString &titulo, const QString &texto);

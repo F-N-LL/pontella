@@ -1,5 +1,5 @@
-// pontella-camara: anuncia otra vez a PipeWire la cámara virtual de Pontella (la retira y la vuelve a poner). Va con el grupo «video»,
-// el único que puede escribir en su «uevent» (70-pontella-camara.rules). No admite argumentos ni hace nada más.
+// pontella-camara: re-announces Pontella's virtual camera to PipeWire (removes and re-adds it). Runs under the "video" group,
+// the only one allowed to write to its "uevent" (70-pontella-camara.rules). Takes no arguments and does nothing else.
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -17,14 +17,14 @@ int main(void)
         if (f < 0) continue;
         const ssize_t m = read(f, n, sizeof n - 1);
         close(f);
-        if (m <= 0 || (!strstr(n, "Pontella") && !strstr(n, "(PC)"))) continue; // «(PC)»: la que creó el Puente anterior
-        // access() mira los permisos de quien llama, no los del grupo prestado: solo vale para quien ya puede usar la cámara
+        if (m <= 0 || (!strstr(n, "Pontella") && !strstr(n, "(PC)"))) continue; // "(PC)": the one created by the earlier Puente
+        // access() checks the caller's permissions, not the borrowed group's: only allowed for someone who can already use the camera
         snprintf(r, sizeof r, "/dev/%s", e->d_name);
         if (access(r, R_OK | W_OK)) continue;
         snprintf(r, sizeof r, V "/%s/uevent", e->d_name);
         if ((f = open(r, O_WRONLY | O_CLOEXEC)) < 0) return 1;
         const int quitada = write(f, "remove", 6) == 6;
-        usleep(700000); // PipeWire necesita verla desaparecer
+        usleep(700000); // PipeWire needs to see it disappear
         return !(quitada && write(f, "add", 3) == 3);
     }
     return 1;

@@ -44,7 +44,7 @@ Sesion::Sesion(Red *red, const Piezas &p, QObject *padre) : QObject(padre), m_re
     }
     m_propio.setSingleShot(true);
     connect(&m_propio, &QTimer::timeout, this, &Sesion::reglas);
-    if (m_papel == Papel::Prestar) QMetaObject::invokeMethod(this, [this] { prestar(); }, Qt::QueuedConnection); // con las señales ya conectadas
+    if (m_papel == Papel::Prestar) QMetaObject::invokeMethod(this, [this] { prestar(); }, Qt::QueuedConnection); // with signals already connected
 }
 
 Sesion::~Sesion()
@@ -68,12 +68,12 @@ void Sesion::fallar(const QString &porque)
     if (m_enlace) m_enlace->terminar(Enlace::Fin::NoPuede);
 }
 
-// --- quién maneja. En quien usa, su dueño: puede no dejar, y si toca su ratón o su teclado, lo del otro no llega
+// --- who is in control. On the using side, its owner: they can block it, and touching their mouse or keyboard blocks the peer
 bool Sesion::pasa(char t, quint16 c, bool si)
 {
     if (t != 'b' && t != 'k') return dejaRaton();
     auto &l = t == 'k' ? m_teclas : m_botones;
-    if (!si) return l.remove(c); // si no, se soltó al cambiar las reglas
+    if (!si) return l.remove(c); // otherwise it was released when the rules changed
     if (!(t == 'k' ? dejaTeclado() : dejaRaton())) return false;
     l << c;
     return true;
@@ -100,12 +100,12 @@ void Sesion::reglas()
     if (!dejaTeclado()) soltar('k', m_teclas);
     if (!presto) {
         if (m_enlace) m_enlace->mandar('c', QByteArray(1, char((dejaRaton() ? 1 : 0) + (dejaTeclado() ? 2 : 0))));
-        if (m_destino && m_alla && dejaRaton()) m_destino->mando(true); // si llegó mientras no se le dejaba
+        if (m_destino && m_alla && dejaRaton()) m_destino->mando(true); // if it arrived while disallowed
     }
     Q_EMIT cambia();
 }
 
-// --- quien presta
+// --- lending side
 void Sesion::prestar()
 {
     if (!m_enlace) return;
@@ -119,7 +119,7 @@ void Sesion::prestar()
     connect(m_captura.get(), &Captura::cambia, this, [this](bool alla) {
         m_alla = alla;
         if (m_enlace) m_enlace->mandar('t', QByteArray(1, alla ? 1 : 0));
-        // El principal, el último: es el que se queda delante
+        // Primary last: it stays on top
         for (qsizetype i = m_pantallas.size(); i-- > 0;) m_pantallas[i]->mostrar(alla);
         if (alla) for (const int ms : {60, 250, 700}) QTimer::singleShot(ms, this, [this] { if (m_captura) m_captura->esconderFlecha(); });
         Q_EMIT cambia();
@@ -132,7 +132,7 @@ void Sesion::prestar()
         connect(m_camara.get(), &Camara::informe, this, [this](const QJsonObject &o) { if (m_cam) m_cam->enviar('j', QJsonDocument(o).toJson(QJsonDocument::Compact)); });
         connect(m_camara.get(), &Camara::imagen, this, [this](bool completa, const QByteArray &d) {
             if (!m_cam) return;
-            // Si se acumulan, se corta hasta la siguiente completa
+            // If frames pile up, drop until the next keyframe
             if (m_cam->pendiente() > 400000) { m_camSalta = true; return; }
             if (m_camSalta && !completa) { m_camara->pedirCompleta(); return; }
             m_camSalta = false;
@@ -145,14 +145,14 @@ void Sesion::prestar()
     m_despierto = Despierto::mantener();
 #endif
     m_enlace->mandar('d', QJsonDocument(Monitor::aJson(m_mons)).toJson(QJsonDocument::Compact));
-    // Si se replica, el otro equipo dice antes cuántos monitores va a enseñar y de qué tamaño
+    // When mirroring, the peer first says how many monitors it will show and at what size
     if (m_modo == Modo::Extender) ensenar(m_mons);
 }
 
 void Sesion::movido(int x, int y)
 {
     if (!m_enlace || !pasa('m')) return;
-    // Que el puntero vaya igual de deprisa que la mano aunque la imagen se vea más grande o más pequeña
+    // Keep pointer speed matching hand movement even if the image is shown larger or smaller
     double k = 1;
     if (const QSize v = m_modo == Modo::Extender || m_pantallas.isEmpty() ? QSize() : m_pantallas[0]->video(); !v.isEmpty()) k = double(v.width()) / Monitor::encaje(v, {m_mons[0].w, m_mons[0].h}).width();
     m_restoX += x * k;
@@ -167,7 +167,7 @@ void Sesion::ensenar(const QList<Monitor> &suyos)
 {
     if (!m_pantallas.isEmpty()) return;
     if (suyos.isEmpty() || suyos.size() > m_mons.size()) { m_enlace->terminar(Enlace::Fin::Protocolo); return; }
-    m_mons.resize(suyos.size()); // los que sobren siguen siendo de este equipo
+    m_mons.resize(suyos.size()); // any extra ones stay with this computer
     for (int i = 0; i < m_mons.size(); ++i) {
         auto *p = new Pantalla(i, m_mons[i], m_piezas.oculta);
         m_pantallas << p;
@@ -175,27 +175,27 @@ void Sesion::ensenar(const QList<Monitor> &suyos)
         connect(p, &Pantalla::pideCompleta, this, [this, i] { if (m_video[i]) m_video[i]->enviar('r'); });
     }
     m_captura->ventanas(QList<QWindow *>(m_pantallas.begin(), m_pantallas.end()));
-    // Hasta que no hay algo que enseñar, este equipo sigue siendo de su dueño
+    // Until there is something to show, this computer stays with its owner
     connect(m_pantallas[0], &Pantalla::primera, this, [this] {
         if (!m_captura->empezar(m_mons[0])) { fallar(tr("El sistema no deja usar el teclado y el ratón.")); return; }
         m_captura->cambiar(true);
     });
-    for (auto &c : m_video) if (c) c->enviar('r'); // lo que haya llegado antes de tener dónde verlo se ha perdido
+    for (auto &c : m_video) if (c) c->enviar('r'); // anything that arrived before we had a place to display it is lost
     abrirCanales();
     Q_EMIT cambia();
 }
 
-// --- quien usa
+// --- using side
 void Sesion::usar(const QList<Monitor> &l)
 {
     if (l.isEmpty() || !m_mons.isEmpty()) { m_enlace->terminar(Enlace::Fin::Protocolo); return; }
     m_mons = l;
     if (m_modo != Modo::Extender) {
         auto propios = m_piezas.monitores();
-        propios.removeIf([](const Monitor &m) { return m.nombre.isEmpty() || m.nombre.contains("Pontella-") || m.nombre.startsWith("Meta-"); }); // las virtuales que aún no se hayan ido
+        propios.removeIf([](const Monitor &m) { return m.nombre.isEmpty() || m.nombre.contains("Pontella-") || m.nombre.startsWith("Meta-"); }); // virtual ones that haven't disappeared yet
         if (propios.isEmpty()) { fallar(tr("Este equipo no tiene ninguna pantalla encendida que se pueda replicar. Prueba a extender.")); return; }
         if (m_modo == Modo::Mixto) {
-            // Los demás, puestos junto a este como estaban junto al del otro equipo
+            // The rest, positioned next to this one as they were next to the peer's
             const auto &yo = m_mons[0] = propios[0];
             for (int i = 1; i < m_mons.size(); ++i) {
                 const auto p = Monitor::junto(l[i], {l[0].w, l[0].h}, {0, 0, yo.w, yo.h});
@@ -203,7 +203,7 @@ void Sesion::usar(const QList<Monitor> &l)
                 m_mons[i].y = p.y();
             }
         } else m_mons = propios.first(std::min(propios.size(), l.size()));
-        // Si se apaga o se desenchufa lo que se estaba viendo, mejor decirlo que dejar la imagen parada
+        // If what was being shown is turned off or unplugged, better report it than freeze the image
         connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] { QTimer::singleShot(1500, this, [this] {
             const auto hay = m_piezas.monitores();
             for (const auto &m : m_mons) if (!m.nombre.isEmpty() && std::none_of(hay.begin(), hay.end(), [&](const Monitor &q) { return q.nombre == m.nombre; })) { fallar(tr("Se ha desconectado la pantalla que se estaba replicando.")); return; }
@@ -216,7 +216,7 @@ void Sesion::usar(const QList<Monitor> &l)
         auto *c = n >= 0 && n < Monitor::Max ? m_video[n].data() : nullptr;
         if (!c) return;
         c->enviar('v', QByteArray(1, completa ? 1 : 0) + d);
-        // Si la red no da abasto se deja de comprimir: mejor saltarse imágenes que acumular retraso
+        // If the network can't keep up, pause encoding: better drop frames than build up latency
         if (c->pendiente() < 400000 || std::exchange(m_pausa[n], true)) return;
         m_destino->pausar(n, true);
         auto *t = new QTimer(c);
@@ -244,7 +244,7 @@ void Sesion::usar(const QList<Monitor> &l)
     if (m_piezas.camaraVirtual) m_camaraVirtual = m_piezas.camaraVirtual();
     if (m_sonidoVirtual) {
         connect(m_sonidoVirtual.get(), &SonidoVirtual::suena, this, [this](const QByteArray &d) {
-            // Si la red se atasca, mejor perder un trozo que ir con retraso el resto del rato
+            // If the network stalls, better drop a chunk than lag from then on
             if (m_son && m_son->pendiente() < 40000) m_son->enviar('s', d);
         });
         connect(m_sonidoVirtual.get(), &SonidoVirtual::micro, this, [this](bool si) { m_micOn = si; if (m_son) m_son->enviar('m', QByteArray(1, si)); Q_EMIT cambia(); });
@@ -262,7 +262,7 @@ void Sesion::usar(const QList<Monitor> &l)
 void Sesion::datos(char t, const QByteArray &d)
 {
     if (m_fin) return;
-    if (m_papel == Papel::Prestar) { // no recibe órdenes: solo qué va a enseñar el otro y qué deja que se le maneje
+    if (m_papel == Papel::Prestar) { // receives no commands: only what the peer will show and what it allows controlling
         if (t == 'c' && !d.isEmpty()) { m_alli = d[0]; Q_EMIT cambia(); }
         if (t == 'e' && m_captura && m_modo != Modo::Extender) ensenar(Monitor::deJson(QJsonDocument::fromJson(d).array()));
         return;
@@ -281,7 +281,7 @@ void Sesion::datos(char t, const QByteArray &d)
     }
 }
 
-// --- una conexión por cosa. Las abre quien llamó, y si se cortan las vuelve a abrir.
+// --- one connection per stream. Opened by the caller, and reopened if dropped.
 void Sesion::abrirCanales()
 {
     if (m_enlace->entrante()) return;
@@ -364,7 +364,7 @@ void Sesion::tomarCopias(Canal *c)
         if (t == 'p' && m_compartir) m_portapapeles->recibir(d);
         if (t == 't' && !d.isEmpty()) { m_compartirAlli = d[0]; Q_EMIT cambia(); }
     });
-    // Al conectar vale lo que ya estuviera copiado en quien presta
+    // On connect, whatever was already copied on the lending side applies
     const auto listo = [this, c] {
         c->enviar('t', QByteArray(1, m_compartir));
         if (m_papel == Papel::Prestar) m_portapapeles->reenviar();
@@ -390,7 +390,7 @@ void Sesion::compartir(bool copias)
     Q_EMIT cambia();
 }
 
-// El ahorro del wifi añade hasta 100 ms de retardo. Lo cambia un programita con permiso solo para eso (../instalar-sistema.sh).
+// Wi-Fi power saving adds up to 100 ms of latency. Toggled by a tiny helper with permission only for that (../instalar-sistema.sh).
 void Sesion::wifi(bool rapido)
 {
 #ifdef Q_OS_LINUX
