@@ -24,7 +24,7 @@ Windows y Linux, en cualquier combinación. Sin cuentas, sin nube y sin cables.
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0--or--later-2563EB?style=flat-square)
 ![Estado](https://img.shields.io/badge/estado-en%20desarrollo-F59E0B?style=flat-square)
 
-**Descargar 0.3.0:** [Windows](https://github.com/paell0/pontella/releases/download/v0.3.0/Pontella-0.3.0-instalador.exe) · [Ubuntu 24.04](https://github.com/paell0/pontella/releases/download/v0.3.0/pontella_0.3.0_ubuntu24.04_amd64.deb) · [Ubuntu 26.04](https://github.com/paell0/pontella/releases/download/v0.3.0/pontella_0.3.0_ubuntu26.04_amd64.deb) · [Arch Linux](https://github.com/paell0/pontella/releases/download/v0.3.0/pontella-0.3.0-1-x86_64.pkg.tar.zst)
+**Descargar 0.3.1:** [Windows](https://github.com/paell0/pontella/releases/download/v0.3.1/Pontella-0.3.1-instalador.exe) · [Ubuntu 24.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu24.04_amd64.deb) · [Ubuntu 26.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu26.04_amd64.deb) · [Arch Linux](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella-0.3.1-1-x86_64.pkg.tar.zst)
 
 [Qué hace](#qué-hace) · [Modos](#modos-de-pantalla) · [¿O un switch KVM?](#pontella-o-un-switch-kvm) · [Instalar](#instalar) · [Primeros pasos](#primeros-pasos) · [Seguridad](#seguridad-y-privacidad) · [Preguntas](#preguntas-frecuentes) · [Compilar](app/LEEME.md#compilar)
 
@@ -124,7 +124,7 @@ Para juegos rápidos, o para ver la BIOS, sigue siendo mejor un switch KVM. Pont
 
 ## Instalar
 
-Instala Pontella en **los dos** equipos. Descarga la 0.3.0 para [Windows](https://github.com/paell0/pontella/releases/download/v0.3.0/Pontella-0.3.0-instalador.exe), [Ubuntu 24.04](https://github.com/paell0/pontella/releases/download/v0.3.0/pontella_0.3.0_ubuntu24.04_amd64.deb), [Ubuntu 26.04](https://github.com/paell0/pontella/releases/download/v0.3.0/pontella_0.3.0_ubuntu26.04_amd64.deb), [Arch Linux](https://github.com/paell0/pontella/releases/download/v0.3.0/pontella-0.3.0-1-x86_64.pkg.tar.zst), mira [todas las versiones](https://github.com/paell0/pontella/releases) o [hazlo tú](app/instaladores/LEEME.md). Usa la misma versión en los dos.
+Instala Pontella en **los dos** equipos. Descarga la 0.3.1 para [Windows](https://github.com/paell0/pontella/releases/download/v0.3.1/Pontella-0.3.1-instalador.exe), [Ubuntu 24.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu24.04_amd64.deb), [Ubuntu 26.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu26.04_amd64.deb), [Arch Linux](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella-0.3.1-1-x86_64.pkg.tar.zst), mira [todas las versiones](https://github.com/paell0/pontella/releases) o [hazlo tú](app/instaladores/LEEME.md). Usa la misma versión en los dos.
 
 **Windows**: ejecuta `Pontella-<versión>-instalador.exe`. Todavía no va firmado, así que SmartScreen avisará.
 

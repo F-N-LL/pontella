@@ -4,6 +4,10 @@ Notable changes to Pontella, following [Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-29
+
+It still connects to 0.3.0 and 0.2.x.
+
 ### Changed
 
 - The window opens bigger, so everything fits without scrolling. You can still make it smaller.
@@ -66,7 +70,8 @@ First version of the app for any mix of Windows, Ubuntu and KDE.
 - Whoever is at the controlled computer comes first, and can turn off the other's mouse or keyboard.
 - Installers for Windows, Ubuntu and Arch. English and Spanish.
 
-[Unreleased]: https://github.com/paell0/pontella/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/paell0/pontella/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/paell0/pontella/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/paell0/pontella/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/paell0/pontella/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/paell0/pontella/compare/v0.1.0...v0.2.0
