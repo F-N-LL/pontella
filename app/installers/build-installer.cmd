@@ -16,7 +16,6 @@ set /p R=<"%VS%\VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt"
 for /d %%d in ("%VS%\VC\Redist\MSVC\%R%\x64\Microsoft.VC*.CRT") do copy /y "%%d\*.dll" "%P%" >nul
 if not exist "%P%\vcruntime140.dll" echo Missing Visual C++ runtime in "%VS%".& exit /b 1
 
-rem Installed folder name "licencias" kept for compatibility with existing Windows installations
 mkdir "%P%\licencias"
 copy /y "%~dp0licenses\*.txt" "%P%\licencias" >nul || exit /b 1
 copy /y "%~dp0controlador\LICENSE" "%P%\licencias\Virtual-Display-Driver.txt" >nul || exit /b 1

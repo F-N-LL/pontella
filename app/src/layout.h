@@ -9,7 +9,6 @@
 class Layouts
 {
 public:
-    // Filename kept for compatibility with existing user settings
     explicit Layouts(const QString &dir) : m_file(dir + "/sitio.json") {}
     static QString signature(const QList<Monitor> &l) { QString f; for (const auto &m : l) f += (m.name.isEmpty() ? "" : "=") + QStringLiteral("%1x%2,%3,%4;").arg(m.w).arg(m.h).arg(m.x).arg(m.y); return f; }
     QJsonObject get(const QString &sig) const { return all()[sig].toObject(); }

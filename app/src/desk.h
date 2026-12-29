@@ -38,8 +38,8 @@ class Desk : public QWidget
     Q_DECLARE_TR_FUNCTIONS(Desk)
 public:
     Desk() { setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed); }
-    void showPreview(const QString &self, const QString &peer, Role role, Mode mode, int localCount); // both computers
-    void showActive(Role role, Mode mode, int count);                                                 // only the monitors in use
+    void showPreview(const QString &self, const QString &peer, Role role, Mode mode, int localCount);
+    void showActive(Role role, Mode mode, int count);
     QSize sizeHint() const override { return {300, m_preview ? 236 : 54}; }
     QSize minimumSizeHint() const override { return {200, sizeHint().height()}; }
 protected:

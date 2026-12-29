@@ -50,7 +50,6 @@ class WinVirtualAudio : public VirtualAudio
 {
     Q_OBJECT
 public:
-    // Saved mute marker file name kept for compatibility with existing installs
     explicit WinVirtualAudio(const QString &dir) : m_marker(dir + "/silencio") {}
     ~WinVirtualAudio() override
     {

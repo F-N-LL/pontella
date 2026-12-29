@@ -41,7 +41,7 @@ public:
 
 Q_SIGNALS:
     void introduced();           // stated what it wants; until then it takes no slot
-    void code(const QString &n); // six digits
+    void code(const QString &n);
     void paired();
     void requested();
     void opened();

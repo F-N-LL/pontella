@@ -23,5 +23,4 @@ S
 # The Camera app from arch-tahoe uses the PC's camera while connected
 mkdir -p ~/.config/tahoe; echo org.tahoe.Puente > ~/.config/tahoe/camara-externa
 systemctl --user daemon-reload; systemctl --user enable -q tahoe-puente; systemctl --user restart tahoe-puente
-# Windows program
 if command -v go >/dev/null; then (cd windows; GOOS=windows CGO_ENABLED=0 go build -trimpath -ldflags "-H windowsgui -s -w" -o ~/.cache/tahoe-puente/Puente.exe .); fi

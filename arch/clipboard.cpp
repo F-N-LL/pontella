@@ -17,11 +17,9 @@
 
 // Format: 4-byte header length, JSON header {secreto, partes:[{tipo, nombre, largo}]}, followed by the parts
 static constexpr qint64 MaxSize = 100 << 20;
-// Legacy MIME marker kept for compatibility
 static const QString Marker = QStringLiteral("application/x-tahoe-puente"), SecretHint = QStringLiteral("x-kde-passwordManagerHint");
 struct Part { QString type, name; QByteArray data; };
 
-// Wire JSON keys kept in Spanish for compatibility with the Windows client
 static QByteArray pack(const QList<Part> &l, bool secret)
 {
     QJsonArray a;

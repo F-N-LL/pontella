@@ -40,7 +40,7 @@ public:
     static std::unique_ptr<QMimeData> toMime(const Clip &c, const QStringList &paths = {});
 Q_SIGNALS:
     void copied(const QByteArray &d);
-    void files(const QStringList &paths); // files and folders
+    void files(const QStringList &paths);
     void otherContent();
 private:
     void sendMime(const QMimeData *m);

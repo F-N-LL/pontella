@@ -68,7 +68,7 @@ void Session::fail(const QString &reason)
     if (m_link) m_link->close(Link::CloseReason::Unsupported);
 }
 
-// --- who is in control. On the using side, its owner: they can block it, and touching their mouse or keyboard blocks the peer
+// Who is in control. On the using side, its owner: they can block it, and touching their mouse or keyboard blocks the peer
 bool Session::isAllowed(char t, quint16 c, bool pressed)
 {
     if (t != 'b' && t != 'k') return mouseAllowed();
@@ -279,11 +279,10 @@ void Session::onData(char t, const QByteArray &d)
     }
 }
 
-// --- one connection per stream. Opened by the caller, and reopened if dropped.
+// One connection per stream. Opened by the caller, and reopened if dropped.
 void Session::openChannels()
 {
     if (m_link->incoming()) return;
-    // Channel names kept in Spanish for network protocol compatibility
     for (int i = 0; i < m_mons.size(); ++i) openChannel("video", i);
     openChannel("sonido", 0);
     openChannel("camara", 0);
@@ -393,7 +392,6 @@ void Session::setShareClipboard(bool on)
 void Session::setWifiFast(bool fast)
 {
 #ifdef Q_OS_LINUX
-    // Installed helper paths and "rapido" argument kept for compatibility
     for (const char *p : {"/usr/lib/pontella/pontella-wifi", "/usr/local/bin/pontella-wifi", "/usr/local/bin/tahoe-wifi"})
         if (QFile::exists(p)) { QProcess::startDetached(p, {fast ? "rapido" : "normal"}); return; }
 #else

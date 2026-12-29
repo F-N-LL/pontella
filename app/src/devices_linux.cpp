@@ -31,7 +31,6 @@ class PwAudio : public VirtualAudio
 {
     Q_DECLARE_TR_FUNCTIONS(PwAudio)
 public:
-    // Marker file name kept on disk for compatibility with existing installs
     explicit PwAudio(const QString &dir) : m_marker(dir + "/sonido-elegido") { pw_init(nullptr, nullptr); }
     ~PwAudio() override
     {
@@ -46,7 +45,6 @@ public:
     bool open(const QString &peerName) override
     {
         spa_ringbuffer_init(&m_ring);
-        // PipeWire node and thread names kept for compatibility with existing rules and saved WirePlumber defaults
         m_loop = pw_thread_loop_new("pontella-sonido", nullptr);
         m_ctx = pw_context_new(pw_thread_loop_get_loop(m_loop), nullptr, 0);
         m_core = m_ctx ? pw_context_connect(m_ctx, nullptr, 0) : nullptr;
@@ -162,7 +160,6 @@ constexpr int OutW = 1280, OutH = 720;
 // PipeWire only inspects the device when it appears: re-announce it so it offers (or hides) the camera
 void announceCamera(const QString &path)
 {
-    // Installed helper path kept for compatibility; when packaged, it does the re-announce
     if (const QString p = "/usr/lib/pontella/pontella-camara"; QFile::exists(p)) { QProcess::startDetached(p, {}); return; }
     const auto tell = [f = "/sys/devices/virtual/video4linux/" + QFileInfo(path).fileName() + "/uevent"](const char *what) {
         QFile u(f);
@@ -176,7 +173,6 @@ class V4lCamera : public VirtualCamera
 {
     Q_OBJECT
 public:
-    // Saved camera settings file and JSON keys kept for compatibility
     explicit V4lCamera(const QString &dir) : m_file(dir + "/camara.json")
     {
         connect(&m_watcher, &QTimer::timeout, this, [this] { pollUsers(); });
@@ -239,7 +235,7 @@ public:
         announceCamera(m_path);
         m_filler.start(200); // without frames, applications wouldn't list it
         m_watcher.start(700);
-        // For the Camera app. Old D-Bus name, path, interface and method names kept for compatibility
+        // For the Camera app
         auto bus = QDBusConnection::sessionBus();
         bus.registerObject("/Camara", "org.tahoe.Puente.Camara", this, QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals);
         for (const char *n : ServiceNames) if (bus.registerService(n)) m_dbus << n;
@@ -255,7 +251,6 @@ public:
                 : e == "NotAllowedError" ? tr("Windows is blocking it: check Settings → Privacy → Camera on the other computer.") : tr("Camera error: %1").arg(e);
         } else {
             m_error.clear();
-            // Protocol JSON keys kept in Spanish for compatibility
             m_caps = o["capacidades"].toObject();
             m_values = o["valores"].toObject();
             m_defaults = o["fabrica"].toObject();
@@ -288,7 +283,6 @@ public:
     }
 
 public Q_SLOTS:
-    // D-Bus method and signal names and JSON keys kept in Spanish for compatibility with the Camera app
     Q_SCRIPTABLE QString Estado()
     {
         return QString::fromUtf8(QJsonDocument(QJsonObject{{"conectada", m_fd >= 0}, {"dispositivo", m_path}, {"encendida", m_live}, {"error", m_error}, {"capacidades", m_caps}, {"valores", m_values}, {"fabrica", m_defaults}, {"local", localState()}}).toJson(QJsonDocument::Compact));
@@ -348,7 +342,7 @@ private:
     const QString m_file;
     QString m_path, m_error;
     QStringList m_dbus;
-    QJsonObject m_caps, m_values, m_defaults, m_remote; // m_remote: what the user chose
+    QJsonObject m_caps, m_values, m_defaults, m_remote;
     double m_zoom = 1, m_x = .5, m_y = .5; // cropping happens here: works for any camera and in all applications
     bool m_bw = false, m_live = false, m_inUse = false;
     int m_fd = -1;

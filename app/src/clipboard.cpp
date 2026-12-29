@@ -53,7 +53,6 @@ Clipboard::Clipboard(ClipboardBackend *backend, QObject *parent) : QObject(paren
 
 QByteArray Clipboard::pack(const Clip &c)
 {
-    // Wire JSON keys and part types kept in Spanish for network protocol compatibility
     QJsonArray a;
     for (const auto &p : c.parts) a << QJsonObject{{"tipo", p.type}, {"largo", p.data.size()}};
     const QByteArray j = QJsonDocument(QJsonObject{{"secreto", c.secret}, {"partes", a}}).toJson(QJsonDocument::Compact);
@@ -212,7 +211,7 @@ void Clipboard::receive(const QByteArray &d)
         if (!unpack(d, &c)) return;
         const auto h = hashClip(c);
         QMetaObject::invokeMethod(qApp, [self, seq, c, h] {
-            if (!self || seq != self->m_seq) return; // something else was copied meanwhile
+            if (!self || seq != self->m_seq) return;
             auto m = toMime(c);
             if (!m) return;
             self->m_lastHash = h;

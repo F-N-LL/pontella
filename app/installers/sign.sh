@@ -3,14 +3,12 @@
 # Writes actualizar.json there, to be uploaded to the release alongside them. The private key never goes in the repo: PONTELLA_PRIVATE_KEY sets
 # its path (otherwise ~/.pontella-firma/firma.key). If lost, existing users will have to install the next version by hand.
 set -e
-# Default key path and PONTELLA_CLAVE_PRIVADA fallback kept for compatibility
 K=${PONTELLA_PRIVATE_KEY:-${PONTELLA_CLAVE_PRIVADA:-$HOME/.pontella-firma/firma.key}}; A=$(cd "$(dirname "$0")/.." && pwd); cd "${1:?Usage: sign.sh <folder>}"
 V=${PONTELLA_VERSION:-$(sed -n 's/^project(pontella VERSION \([0-9.]*\).*/\1/p' "$A/CMakeLists.txt")}
 # The app's public key must match the signing key
 P=$(openssl pkey -in "$K" -pubout -outform DER | tail -c 32 | od -An -tx1 | tr -d ' \n')
 [ -n "${PONTELLA_PRIVATE_KEY:-$PONTELLA_CLAVE_PRIVADA}" ] || grep -q "\"$P\"" "$A/src/signature.h" || { echo "That key does not match src/signature.h."; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-# Manifest filename, JSON keys, package names and signed prefix kept for auto-update compatibility
 n=0; echo "{\"version\": \"$V\", \"paquetes\": {" > "$T/j"
 for f in *; do
   case "$f" in

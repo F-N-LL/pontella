@@ -22,8 +22,8 @@ public:
     static QString installedPackage(); // package kind: windows, ubuntu24.04, ubuntu26.04, arch; empty if not installed from a package
     bool available() const { return !m_system.isEmpty(); }
     void setEnabled(bool on); // now and daily
-    void install();           // downloads, verifies and installs
-    void cancel();            // the download
+    void install();
+    void cancel();
     State state() const { return m_state; }
     Error error() const { return m_error; }
     QString version() const { return m_version; }
@@ -54,6 +54,6 @@ private:
     Error m_error = Error::None;
     QString m_version, m_filename, m_sha, m_sig;
     qint64 m_totalBytes = 0, m_received = 0;
-    std::function<void(const QString &path)> m_installHook; // tests
+    std::function<void(const QString &path)> m_installHook;
     friend class Tests;
 };

@@ -43,7 +43,6 @@ static inline int pontella_verify_signature(const char *version, const char *sys
     char text[256];
     if (pontella_version(version) < 0 || !*system || strlen(system) > 32 || strspn(system, "abcdefghijklmnopqrstuvwxyz0123456789.") != strlen(system)
         || !pontella_hex(digest, dummy, sizeof dummy) || !pontella_hex(sig, f, sizeof f) || !pontella_hex(PONTELLA_PUBLIC_KEY, key, sizeof key)) return 0;
-    /* Signed prefix kept for auto-update compatibility with existing versions */
     const int n = snprintf(text, sizeof text, "pontella-actualizacion\n%s\n%s\n%s\n", version, system, digest);
     EVP_PKEY *k = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL, key, sizeof key);
     EVP_MD_CTX *c = EVP_MD_CTX_new();

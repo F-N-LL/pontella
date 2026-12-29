@@ -29,7 +29,6 @@ public:
     AudioStream(bool playback, uint32_t channels, spa_audio_format f, const char *name, bool echoCancel, std::function<void(void *, uint32_t)> callback) : m_playback(playback), m_stride(channels * (f == SPA_AUDIO_FORMAT_F32_LE ? 4 : 2)), m_callback(std::move(callback))
     {
         pw_init(nullptr, nullptr);
-        // PipeWire node and thread names kept for compatibility with existing rules
         m_loop = pw_thread_loop_new("pontella-aparato", nullptr);
         m_ctx = pw_context_new(pw_thread_loop_get_loop(m_loop), nullptr, 0);
         // Cancels whatever is playing on the default speakers from the microphone
@@ -120,7 +119,7 @@ private:
     std::unique_ptr<AudioStream> m_s;
 };
 
-// --- camera. Names and units match docs/protocol.md; exposure is already in tenths of a millisecond
+// Names and units match docs/protocol.md; exposure is already in tenths of a millisecond
 struct ControlDesc { const char *name; uint32_t id; const char *mode; uint32_t autoId; };
 const ControlDesc Controls[] = {{"brightness", V4L2_CID_BRIGHTNESS, nullptr, 0}, {"contrast", V4L2_CID_CONTRAST, nullptr, 0}, {"saturation", V4L2_CID_SATURATION, nullptr, 0}, {"sharpness", V4L2_CID_SHARPNESS, nullptr, 0},
     {"exposureCompensation", V4L2_CID_GAIN, nullptr, 0}, {"colorTemperature", V4L2_CID_WHITE_BALANCE_TEMPERATURE, "whiteBalanceMode", V4L2_CID_AUTO_WHITE_BALANCE},
@@ -199,7 +198,6 @@ private:
             values[m.mode] = has && isAuto(m, getCtrl(f, m.autoId)) ? "continuous" : "manual";
             defaults[m.mode] = has && isAuto(m, a.default_value) ? "continuous" : "manual";
         }
-        // Protocol JSON keys kept in Spanish for compatibility
         return {{"capacidades", caps}, {"valores", values}, {"fabrica", defaults}};
     }
     static void writeControls(int f, const QJsonObject &o)

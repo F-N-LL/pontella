@@ -8,7 +8,6 @@
 #include <unistd.h>
 int main(int c, char **v)
 {
-    // CLI values "rapido"/"normal" kept for compatibility with installed helper
     if (c != 2 || (strcmp(v[1], "rapido") && strcmp(v[1], "normal"))) return 2;
     const int s = socket(AF_INET, SOCK_DGRAM, 0);
     DIR *d = opendir("/sys/class/net");

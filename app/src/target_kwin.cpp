@@ -237,7 +237,7 @@ private:
 #endif
     }
 
-    // --- layout: as arranged on the desk; local ones on the left. Repositioning in Settings is remembered.
+    // Layout: as arranged on the desk; local ones on the left. Repositioning in Settings is remembered.
     QString layoutSig() const { QList<Monitor> l; for (const auto &p : m_slots) l << p->mon; return Layouts::signature(l); }
     void arrange()
     {

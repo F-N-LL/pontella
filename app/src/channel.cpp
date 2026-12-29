@@ -14,7 +14,6 @@ Channel::Channel(QSslSocket *s, const QString &type, int n, QObject *parent) : Q
 Channel::Channel(Identity *self, const QString &address, quint16 port, const QByteArray &expected, const QString &type, int n, QObject *parent)
     : QObject(parent), m_sock(new QSslSocket(this)), m_ready(false), m_expected(expected), m_type(type), m_address(address), m_n(n), m_port(port)
 {
-    // Wire JSON keys/values kept in Spanish for network protocol compatibility
     m_greeting = QJsonDocument(QJsonObject{{"version", Link::Version}, {"quiere", "canal"}, {"tipo", type}, {"n", n}}).toJson(QJsonDocument::Compact);
     m_sock->setSslConfiguration(Link::tlsConfig(*self));
     setup();

@@ -9,7 +9,6 @@
 
 enum class Role { Lend, Use }; // what this computer does: lend its monitors and keyboard, or use the peer's
 inline Role opposite(Role r) { return r == Role::Lend ? Role::Use : Role::Lend; }
-// Wire and saved config values kept in Spanish for protocol/disk compatibility
 inline QString toText(Role r) { return r == Role::Lend ? QStringLiteral("prestar") : QStringLiteral("usar"); }
 
 struct Peer {
@@ -18,7 +17,7 @@ struct Peer {
     quint16 port = 0;
     // Can connect without asking, depending on this computer's role: lending monitors is not giving away control
     std::array<bool, 2> autoAccept = {};
-    Mode mode = Mode::Extend; // last chosen when calling
+    Mode mode = Mode::Extend;
     QString role = {}; // and what this computer did: prestar, usar; empty if not chosen yet
 };
 
@@ -38,7 +37,7 @@ public:
     void setCheckUpdates(bool on) { m_checkUpdates = on; saveSettings(); }
     QString name() const { return m_name; }
     bool autoAccept(const QByteArray &fingerprint, Role r) const { const auto *p = peer(fingerprint); return p && p->autoAccept[int(r)]; }
-    static QString system(); // windows, linux
+    static QString system();
     static QString sanitize(const QString &name); // remote name, safe to display
 
     const QList<Peer> &peers() const { return m_peers; }

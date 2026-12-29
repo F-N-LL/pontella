@@ -3,7 +3,7 @@
 
 QString defaultDevice(EDataFlow flow, ERole role, ComPtr<IMMDevice> *out)
 {
-    static const QString overrideId = qEnvironmentVariable("PONTELLA_MIC"); // for tests: its device ID
+    static const QString overrideId = qEnvironmentVariable("PONTELLA_MIC");
     ComPtr<IMMDeviceEnumerator> e;
     ComPtr<IMMDevice> d;
     LPWSTR id = nullptr;

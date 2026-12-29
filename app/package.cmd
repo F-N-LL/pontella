@@ -5,7 +5,6 @@ mkdir "%~5" 2>nul
 copy /y "%~4\pontella.exe" "%~5\Pontella.exe" >nul || exit /b 1
 copy /y "%~4\pontella-pantallas.exe" "%~5" >nul || exit /b 1
 copy /y "%~4\pontella-camara.dll" "%~5" >nul || exit /b 1
-rem Driver folder name kept for compatibility with existing installations
 xcopy /y /i /q "%~dp0installers\controlador\MttVDD.*" "%~5\controlador" >nul || exit /b 1
 copy /y "%~2\bin\libssl-3-x64.dll" "%~5" >nul || exit /b 1
 copy /y "%~2\bin\libcrypto-3-x64.dll" "%~5" >nul || exit /b 1

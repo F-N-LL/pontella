@@ -117,7 +117,6 @@ func runTasks() {
 }
 
 func alreadyOpen() bool {
-	// Window class name kept for single-instance detection compatibility
 	h, _, _ := pFind.Call(ptr("PuenteControl"), 0)
 	if h != 0 {
 		pShow.Call(h, 9)

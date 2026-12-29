@@ -74,7 +74,7 @@ setInterval(() => {
   frames = 0; times = []
 }, 5000)
 
-// --- sound: only one of the windows. Buffer grows if Wi-Fi stutters, and rate nudges slightly to avoid building up lag
+// Sound: only one of the windows. Buffer grows if Wi-Fi stutters, and rate nudges slightly to avoid building up lag
 const Worklet = `
 class Output extends AudioWorkletProcessor {
   constructor() {
@@ -142,12 +142,11 @@ async function setVoice(c, on) {
 }
 if (n === '0') startAudio().catch(e => post('metrics', 'audio: ' + e))
 
-// --- camera: only turns on when something on Arch opens it
+// Camera: only turns on when something on Arch opens it
 let camSeq = 0, liveTrack = null, wanted = null, applying = false
 const idealSize = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}}
 const Controls = ['brightness', 'contrast', 'saturation', 'sharpness', 'exposureMode', 'exposureTime', 'exposureCompensation', 'whiteBalanceMode', 'colorTemperature', 'focusMode', 'focusDistance']
 const pick = o => Object.fromEntries(Controls.filter(m => o[m] !== undefined).map(m => [m, o[m]]))
-// Wire JSON keys kept in Spanish for compatibility with the Arch side
 function sendReport(nueva, asentada) {
   if (!liveTrack) return
   const c = pick(liveTrack.getCapabilities())

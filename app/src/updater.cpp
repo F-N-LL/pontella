@@ -27,7 +27,6 @@ Updater::Updater(const QString &system, QObject *parent) : QObject(parent), m_sy
     if (available()) QDir(cacheDir()).removeRecursively(); // from the previous run
 }
 
-// Cache folder path kept for compatibility with existing installations
 QString Updater::cacheDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/pontella/actualizacion"; }
 
 QString Updater::installedPackage()
@@ -71,7 +70,6 @@ void Updater::setEnabled(bool on)
 void Updater::check()
 {
     if (m_state == State::Downloading || m_state == State::Installing) return;
-    // Manifest filename and JSON schema kept for auto-update compatibility with existing versions
     auto *q = request("/latest/download/actualizar.json");
     connect(q, &QNetworkReply::readyRead, q, [q] { if (q->bytesAvailable() > 65536) q->abort(); });
     connect(q, &QNetworkReply::finished, this, [this, q] {
@@ -168,7 +166,6 @@ void Updater::onInstalled(bool ok)
 #ifdef Q_OS_WIN
 void Updater::runInstaller()
 {
-    // /ACTUALIZAR=si kept for installer auto-update compatibility
     const QString path = QDir::toNativeSeparators(m_file.fileName()), args = "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /ACTUALIZAR=si";
     // Opened without letting anyone modify it, verified again and executed: what was verified is what runs
     const HANDLE h = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);

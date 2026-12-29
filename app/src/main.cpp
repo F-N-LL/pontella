@@ -22,7 +22,6 @@ static int runPontella(QApplication &a)
     // Language goes first: help text is translated too
     const auto args = QCoreApplication::arguments();
     QString lang;
-    // Spanish CLI flag aliases kept alongside English ones for compatibility
     for (int i = 1; i < args.size(); ++i) for (const QString o : {"--lang", "--idioma"}) {
         if (args[i] == o) lang = args.value(i + 1);
         else if (args[i].startsWith(o + '=')) lang = args[i].mid(o.size() + 1);
@@ -86,7 +85,7 @@ int main(int argc, char **argv)
     QApplication a(argc, argv);
     const QString exe = QCoreApplication::applicationFilePath(); // beforehand: when updating, the running executable has already been replaced
     const int r = runPontella(a);
-    if (r == Updater::RestartExitCode) QProcess::startDetached(exe, QCoreApplication::arguments().mid(1)); // the new one is in place
+    if (r == Updater::RestartExitCode) QProcess::startDetached(exe, QCoreApplication::arguments().mid(1));
 #ifdef PONTELLA_KDE
     // Everything of ours is already closed. KGuiAddons (6.33) hangs while destroying its clipboard: skip cleanup
     fflush(nullptr);

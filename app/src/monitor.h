@@ -33,7 +33,6 @@ struct Monitor {
         }
         return l;
     }
-    // Wire and saved config values kept in Spanish for protocol/disk compatibility
     static QString toText(Mode m) { return m == Mode::Mirror ? "replicar" : m == Mode::Mixed ? "mixto" : "extender"; }
     static Mode toMode(const QString &t) { return t == "replicar" ? Mode::Mirror : t == "mixto" ? Mode::Mixed : Mode::Extend; }
     // Where an image fits inside a monitor without distortion. If nearly exact, fill it: odd scales can be off by a pixel

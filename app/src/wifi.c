@@ -8,7 +8,6 @@
 #include <unistd.h>
 int main(int argc, char **argv)
 {
-    // "rapido" argument kept for compatibility with installed pontella-wifi helper
     if (argc != 2 || (strcmp(argv[1], "rapido") && strcmp(argv[1], "normal"))) return 2;
     const int s = socket(AF_INET, SOCK_DGRAM, 0);
     DIR *d = opendir("/sys/class/net");

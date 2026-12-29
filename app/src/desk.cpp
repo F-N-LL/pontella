@@ -34,7 +34,6 @@ void Icon::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const auto pen = [&p](const QColor &t, qreal w) { p.setPen(QPen(t, w, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); };
-    // Each in its original drawing coordinates
     const auto scale = [&](qreal w, qreal h) { p.scale(width() / w, height() / h); };
     pen(c.*m_color, 2);
     switch (m_kind) {
@@ -198,7 +197,6 @@ void Desk::paintEvent(QPaintEvent *)
         const QString suffix = label.mid(sep);
         p.drawText(QRectF(r.x(), r.y() + 7, r.width(), 18), Qt::AlignCenter, m.elidedText(label.left(sep), Qt::ElideRight, r.width() - 20 - m.horizontalAdvance(suffix)) + suffix);
     };
-    // Top: the computer whose screen is streamed
     const qreal topW = qMin(w - 2, qMax<qreal>(250, m_top.size() * 90 + 20));
     const QRectF topRect((w - topW) / 2, 4, topW, 70), botRect(1, 120, w - 2, 114);
     box(topRect, m_topLabel, false);
@@ -217,7 +215,6 @@ void Desk::paintEvent(QPaintEvent *)
     p.setFont(f);
     p.setPen(c.accentText);
     p.drawText(note, Qt::AlignCenter, t);
-    // Bottom: the lent monitors with the keyboard and mouse in charge
     box(botRect, m_bottomLabel, true);
     drawRow(p, {botRect.x() + 10, botRect.y() + 30, botRect.width() - 20, 48}, m_bottom, m_bottom.size() == 1 ? 230 : 160);
     const QString badges[] = {m_role == Role::Lend ? tr("Your keyboard") : tr("Its keyboard"), m_role == Role::Lend ? tr("Your mouse") : tr("Its mouse")};

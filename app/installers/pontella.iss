@@ -20,7 +20,6 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows 10 1809, minimum for Qt 6.12
 MinVersion=10.0.17763
-; Output filename kept for auto-update compatibility
 OutputBaseFilename=Pontella-{#Version}-instalador
 SetupIconFile=..\pontella.ico
 UninstallDisplayIcon={app}\Pontella.exe
@@ -45,7 +44,6 @@ en.Data=Do you also want to delete this computer's identity and its paired compu
 es.Data=¿Quieres borrar también la identidad de este equipo y sus equipos emparejados? Si vuelves a instalar Pontella, habrá que emparejarlos otra vez.
 
 [Tasks]
-; Task name "arranque" kept so upgrades remember the user's choice
 Name: "arranque"; Description: "{cm:Autostart}"; Flags: unchecked
 
 [InstallDelete]
@@ -77,7 +75,6 @@ Filename: "{app}\Pontella.exe"; Description: "{cm:LaunchProgram,Pontella}"; Flag
 Filename: "{app}\Pontella.exe"; Flags: nowait runasoriginaluser; Check: IsUpdating
 
 [UninstallDelete]
-; Installed folder name kept for compatibility
 Type: filesandordirs; Name: "{app}\pantallas"
 
 [UninstallRun]
@@ -87,7 +84,6 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 [Code]
 function IsUpdating: Boolean;
 begin
-  // Parameter name and value kept for auto-update compatibility with 0.3.0
   Result := ExpandConstant('{param:ACTUALIZAR|no}') = 'si';
 end;
 

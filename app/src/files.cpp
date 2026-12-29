@@ -12,7 +12,6 @@
 
 enum RejectReason : char { ByUser = 1, NoSpace, DiskError, Disabled };
 
-// Cache folder path kept for compatibility with existing installations
 QString FileTransfer::defaultDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/pontella/portapapeles"; }
 
 void FileTransfer::cleanup(const QString &base)
@@ -66,7 +65,7 @@ FileTransfer::Listing FileTransfer::scan(const QStringList &paths, const std::at
     return r;
 }
 
-// --- on the disk thread: outgoing. One after another: 4-byte length, JSON header and contents
+// Outgoing, on the disk thread. One after another: 4-byte length, JSON header and contents
 void DiskWorker::startRead(quint32 id, std::shared_ptr<FileTransfer::Listing> l)
 {
     m_inFile.close();
@@ -97,7 +96,6 @@ void DiskWorker::readChunk(quint32 id)
             if (!m_inFile.open(QIODevice::ReadOnly)) { fail(); return; }
             m_remaining = e.size;
         }
-        // Wire JSON keys kept in Spanish for network protocol compatibility
         const auto j = QJsonDocument(e.isDir ? QJsonObject{{"ruta", e.path}, {"carpeta", true}} : QJsonObject{{"ruta", e.path}, {"largo", e.size}, {"fecha", e.mtime}}).toJson(QJsonDocument::Compact);
         QByteArray n(4, 0);
         qToLittleEndian(quint32(j.size()), n.data());
@@ -108,7 +106,7 @@ void DiskWorker::readChunk(quint32 id)
     Q_EMIT chunkRead(id, d, eof);
 }
 
-// --- and incoming. Nothing the peer sends may escape the folder or exceed the announced size
+// Incoming. Nothing the peer sends may escape the folder or exceed the announced size
 void DiskWorker::startWrite(quint32 id, qint64 bytes)
 {
     abortReceive(0);
@@ -219,7 +217,6 @@ void DiskWorker::abortReceive(quint32 id)
     m_recvId = 0;
 }
 
-// --- on the main thread
 FileTransfer::FileTransfer(const QString &base, QObject *parent) : QObject(parent), m_base(base), m_disk(new DiskWorker(base))
 {
     m_disk->moveToThread(&m_thread);
@@ -232,7 +229,7 @@ FileTransfer::FileTransfer(const QString &base, QObject *parent) : QObject(paren
     connect(m_disk, &DiskWorker::readFailed, this, [this](quint32 id) {
         if (id != m_sendId) return;
         const Summary s = m_sending;
-        m_listing.reset(); // no longer what was copied
+        m_listing.reset();
         stopSending(true);
         notify(Notice::ReadError, s);
     });
@@ -341,7 +338,7 @@ void FileTransfer::clearOffer()
     m_nextListing.reset();
     m_auto = false;
     if (!m_sending.active) m_listing.reset(); // and if it's already on the way, let it arrive
-    if (m_notice == Notice::Ready || m_notice == Notice::Sent) m_notice = Notice::None; // no longer what is on the clipboard
+    if (m_notice == Notice::Ready || m_notice == Notice::Sent) m_notice = Notice::None;
     Q_EMIT changed();
 }
 

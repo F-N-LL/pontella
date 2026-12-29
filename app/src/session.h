@@ -48,7 +48,7 @@ public:
     bool allowKeyboard() const { return m_allowKeyboard; }
     bool peerAllowsMouse() const { return m_peerAllows & 1; }
     bool peerAllowsKeyboard() const { return m_peerAllows & 2; }
-    void setShareClipboard(bool on); // in both directions
+    void setShareClipboard(bool on);
     bool shareClipboard() const { return m_shareClip; }
     bool peerSharesClipboard() const { return m_peerShareClip; }
     FileTransfer *fileTransfer() const { return m_files.get(); } // null if no clipboard

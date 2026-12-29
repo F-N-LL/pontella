@@ -29,7 +29,7 @@ protected:
 
 private:
     enum Page { Home, Setup, Message, Connected };
-    enum class Kind { Code, Request, Calling, Dropped, Failed, Forget }; // what goes alongside the message
+    enum class Kind { Code, Request, Calling, Dropped, Failed, Forget };
     void buildHome();
     void buildSetup();
     void buildMessage();
@@ -48,7 +48,7 @@ private:
     void notifyFiles();
     QString fileStatusText() const;
     void onClosed(Link::CloseReason r);
-    void openSetup(const QByteArray &fingerprint); // direction and mode
+    void openSetup(const QByteArray &fingerprint);
     void refreshDesk();
     Role chosenRole() const;
     Mode chosenMode() const;

@@ -1,10 +1,4 @@
 // Puente (Windows side): lends this PC's monitors, keyboard, mouse and camera to the Arch laptop.
-//
-// main.go       startup and state
-// network.go    encrypted connection to the laptop
-// windows.go    control window and one fullscreen window per monitor
-// input.go      keyboard and mouse capture
-// web.go        local server feeding the windows
 package main
 
 import (
@@ -30,7 +24,6 @@ func init() {
 	flag.BoolVar(&hiddenMode, "hidden", false, "tests: off-screen windows, no input hooks, fake camera")
 	flag.BoolVar(&clipOnly, "clipboard", false, "tests: with -hidden, clipboard only, no visible windows")
 	flag.IntVar(&runSeconds, "seconds", 0, "tests: connect on startup and exit after this many seconds")
-	// Spanish CLI flag aliases kept for compatibility
 	flag.StringVar(&serverAddr, "servidor", "", "alias for -server")
 	flag.BoolVar(&hiddenMode, "oculto", false, "alias for -hidden")
 	flag.BoolVar(&clipOnly, "copias", false, "alias for -clipboard")

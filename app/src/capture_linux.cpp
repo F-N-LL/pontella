@@ -275,7 +275,7 @@ QList<Monitor> Capture::monitors()
     }
     wl_display_roundtrip(d);
     wl_display_roundtrip(d);
-    wl_display_disconnect(d); // and with it, everything above
+    wl_display_disconnect(d);
 
     QString primary = hasGnome() ? gnomePrimaryMonitor() : QString();
     if (primary.isEmpty() && qGuiApp->primaryScreen()) primary = qGuiApp->primaryScreen()->name();

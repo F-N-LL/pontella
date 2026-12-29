@@ -81,7 +81,7 @@ struct PeerSide {
     }
 };
 
-// Ed25519 signature over "0.0.2", "prueba" (signed test fixture value, kept as-is) and a checksum of all 1s
+// Ed25519 signature over "0.0.2", "prueba" and a checksum of all 1s
 static const char *const GoodSig = "834e4c4055050547aa4bd240116329f69938c10d0a657099d7b6c1e29dbde584aec874a2393b6c0072b1566489ce12faec0eafa7f76545028caf1e9882704509";
 
 struct FakeLocalInput : LocalInput {};
@@ -210,7 +210,6 @@ class Tests : public QObject
         }
         QByteArray readAll() { rest += sock.readAll(); return rest; }
     };
-    // Protocol JSON keys and values kept in Spanish for wire compatibility
     static QByteArray hello(const char *wants) { return QJsonDocument(QJsonObject{{"version", Link::Version}, {"nombre", "bad"}, {"sistema", "linux"}, {"puerto", 1}, {"quiere", wants}, {"papel", "prestar"}}).toJson(); }
 
 #ifdef Q_OS_WIN
@@ -722,7 +721,7 @@ private Q_SLOTS:
         for (const char *f : {"/a.txt", "/inside/b.txt", "/inside/more/.hidden"}) QVERIFY(writeFile(d + f, "12345"));
         QDir().mkpath(d + "/empty");
         QVERIFY(writeFile(t.path() + "/outside/no.txt", "secret"));
-        QVERIFY(writeFile(t.path() + "/other/mine", "x")); // same name
+        QVERIFY(writeFile(t.path() + "/other/mine", "x"));
         int skipped = 0;
 #ifdef Q_OS_LINUX
         QVERIFY(QFile::link(t.path() + "/outside", d + "/link") && QFile::link(d, d + "/inside/loop"));
@@ -754,7 +753,6 @@ private Q_SLOTS:
             qToLittleEndian(quint32(j.size()), n.data());
             return n + j + data;
         };
-        // Wire JSON keys kept in Spanish for protocol compatibility
         const auto fileEntry = [&](const QString &path, const QByteArray &data, qint64 len = -1) { return entry({{"ruta", path}, {"largo", len < 0 ? data.size() : len}}, data); };
         const auto dirEntry = [&](const QString &path) { return entry({{"ruta", path}, {"carpeta", true}}); };
         quint32 id = 0;
@@ -829,7 +827,6 @@ private Q_SLOTS:
         QVERIFY(pontella_version("0.10.0") > pontella_version("0.9.99") && pontella_version("1.0.0") > pontella_version("0.9999.9999"));
 
         QVERIFY(!Updater("").available());
-        // Manifest path and keys kept in Spanish for auto-update compatibility
         const auto publish = [&](const QJsonObject &changes = {}) {
             QJsonObject p{{"nombre", "p.bin"}, {"bytes", pkg.size()}, {"sha256", QString(64, '1')}, {"firma", GoodSig}}, o{{"version", "0.0.2"}};
             for (auto i = changes.begin(); i != changes.end(); ++i) if (i.key() == "version") o["version"] = i.value(); else p[i.key()] = i.value();
@@ -1289,7 +1286,7 @@ private Q_SLOTS:
             });
             const auto guard = qScopeGuard([&] { stop = true; if (reader.joinable()) reader.join(); });
             QTRY_VERIFY_WITH_TIMEOUT(cam->inUse() && count > 0, 5000);
-            QCOMPARE(int(luma), 16); // nothing to show, black
+            QCOMPARE(int(luma), 16);
             Encoder c(1280, 720, 30, 6000000, "libopenh264"); // Windows's uses the same work queues as the reader, and stalls it
             QVERIFY(c.valid());
             const std::vector<uint8_t> y(1280 * 720, 180), uv(1280 * 360, 90);
@@ -1818,7 +1815,7 @@ private Q_SLOTS:
     // PONTELLA_DEVICES=1: turns on the real camera and mic for a few seconds and plays a soft tone. Measures only: saves nothing
     void devices()
     {
-        const auto what = qEnvironmentVariable("PONTELLA_DEVICES"); // camera, sound, virtual
+        const auto what = qEnvironmentVariable("PONTELLA_DEVICES");
         if (what.isEmpty()) QSKIP("manual only: opens real camera and microphone");
         if (what == "virtual") { // virtual camera, session after session: some versions of v4l2loopback don't release it cleanly
             for (int i = 0; i < 5; ++i) {
@@ -1882,7 +1879,7 @@ private Q_SLOTS:
         sum = count = 0;
         QElapsedTimer tone;
         tone.start();
-        for (int k = 0; k < 150; ++k) { // 1.5 s
+        for (int k = 0; k < 150; ++k) {
             QByteArray p(480 * 4, 0);
             auto *m = reinterpret_cast<qint16 *>(p.data());
             for (int i = 0; i < 480; ++i) {
@@ -1930,7 +1927,7 @@ private Q_SLOTS:
         QVERIFY(log.filter("move").size() > seconds * 30);
         QVERIFY(qAbs(dx) < 40 && qAbs(dy) < 40); // goes and comes back: nothing lost along the way
         for (const char *q : {"button 272 1", "button 272 0", "key 30 1", "key 30 0", "wheel -120 0"}) QCOMPARE(log.count(QString(q)), 1);
-        QCOMPARE(log.filter("control 0").size(), 4); // three laps and the end
+        QCOMPARE(log.filter("control 0").size(), 4);
         QHash<QString, int> down;
         for (const auto &h : log) if (h.startsWith("key") || h.startsWith("button")) down[h.section(' ', 0, 1)] += h.endsWith('1') ? 1 : -1;
         for (const int n : down) QCOMPARE(n, 0);
@@ -1949,8 +1946,8 @@ private Q_SLOTS:
         QCOMPARE(place({1366, -200, 1920, 1080}, {r}), (QList<QPoint>{{1466, -150}}));
         QCOMPARE(place({-1920, 0, 1920, 1080}, {r}), (QList<QPoint>{{-1820, 50}}));
         QCOMPARE(place({0, 768, 1920, 1080}, {r}), (QList<QPoint>{{100, 818}}));
-        QCOMPARE(place({1366, 5000, 1920, 1080}, {r}), (QList<QPoint>{{1466, 718}})); // must touch
-        QCOMPARE(place({1366, 0, 1920, 1080}, {r, QRect(1466, 50, 1000, 700)}), (QList<QPoint>{{2466, 50}})); // that spot is already taken
+        QCOMPARE(place({1366, 5000, 1920, 1080}, {r}), (QList<QPoint>{{1466, 718}}));
+        QCOMPARE(place({1366, 0, 1920, 1080}, {r, QRect(1466, 50, 1000, 700)}), (QList<QPoint>{{2466, 50}}));
         QVERIFY(Layouts::signature({self}) != Layouts::signature({Monitor{0, 0, 1366, 768}}));
         PointerFence f;
         int n = -1;
@@ -2019,7 +2016,7 @@ private Q_SLOTS:
         QVERIFY(sumX() == 6 || (mode && sumX() < 6));
         QTest::qWait(500);
         QVERIFY(u.net.link() && p.net.link());
-        QCOMPARE(log.filter(QRegularExpression("^start ")).size(), opens.size()); // each video, once
+        QCOMPARE(log.filter(QRegularExpression("^start ")).size(), opens.size());
         p.net.closeLink();
     }
 private:

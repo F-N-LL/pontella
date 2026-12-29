@@ -31,7 +31,7 @@ QDBusMessage dbusCall(const QString &svc, const QString &path, const QString &if
     return m;
 }
 
-// --- what org.gnome.Mutter.DisplayConfig expects
+// What org.gnome.Mutter.DisplayConfig expects
 struct DisplayMode { QString id; int w = 0, h = 0; double hz = 0, scale = 1; QList<double> scales; QVariantMap props; };
 struct PhysicalMonitor { QString connector, vendor, product, serial; QList<DisplayMode> modes; QVariantMap props; };
 struct ConnectorInfo { QString connector, vendor, product, serial; };
@@ -103,7 +103,6 @@ struct DisplayState {
         if (l.transform % 2) s.transpose();
         return logicalLayout ? QSize(int(std::lround(s.width() / l.scale)), int(std::lround(s.height() / l.scale))) : s;
     }
-    // Virtual outputs, in the order they were created
     QStringList virtualConnectors() const
     {
         QStringList l;

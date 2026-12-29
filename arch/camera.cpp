@@ -28,7 +28,6 @@ static void announceCamera(const QString &path)
     QTimer::singleShot(700, qApp, [tell] { tell("add"); });
 }
 
-// Legacy config file path kept for compatibility
 static QString settingsFile() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/tahoe/puente/camara.json"; }
 
 Camera::Camera(QObject *parent) : QObject(parent)
@@ -56,7 +55,6 @@ void Camera::save()
     QSaveFile f(settingsFile());
     if (f.open(QIODevice::WriteOnly)) { f.write(QJsonDocument(QJsonObject{{"pc", m_remote}, {"fabrica", m_defaults}, {"local", QJsonObject{{"zoom", m_zoom}, {"x", m_x}, {"y", m_y}, {"byn", m_bw}}}}).toJson()); f.commit(); }
 }
-// D-Bus JSON keys kept in Spanish for compatibility with the Camera app
 QString Camera::state() const
 {
     return QString::fromUtf8(QJsonDocument(QJsonObject{{"conectada", m_fd >= 0}, {"dispositivo", m_path}, {"encendida", m_live}, {"error", m_error}, {"capacidades", m_caps}, {"valores", m_values}, {"fabrica", m_defaults},

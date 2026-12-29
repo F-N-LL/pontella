@@ -202,7 +202,7 @@ private:
     std::thread m_thread;
 };
 
-// --- camera. Control names match the earlier Puente, which the Camera app already understands.
+// Control names match the earlier Puente, which the Camera app already understands.
 struct ControlDesc { const char *name, *mode; bool camera; long prop; };
 const ControlDesc Controls[] = {{"brightness", nullptr, false, VideoProcAmp_Brightness}, {"contrast", nullptr, false, VideoProcAmp_Contrast}, {"saturation", nullptr, false, VideoProcAmp_Saturation},
     {"sharpness", nullptr, false, VideoProcAmp_Sharpness}, {"exposureCompensation", nullptr, false, VideoProcAmp_Gain}, {"colorTemperature", "whiteBalanceMode", false, VideoProcAmp_WhiteBalance},
@@ -297,7 +297,6 @@ private:
             values[m.mode] = f & VideoProcAmp_Flags_Auto ? "continuous" : "manual";
             defaults[m.mode] = r.flags & VideoProcAmp_Flags_Auto ? "continuous" : "manual";
         }
-        // Protocol JSON keys kept in Spanish for compatibility
         return {{"capacidades", caps}, {"valores", values}, {"fabrica", defaults}};
     }
     static void writeControls(const ControlIface &k, const QJsonObject &o)

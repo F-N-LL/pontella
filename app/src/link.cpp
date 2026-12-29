@@ -9,7 +9,6 @@
 #include <iterator>
 
 static constexpr quint32 MaxPacket = 16 * 1024; // control traffic only
-// Wire close reasons kept in Spanish for network protocol compatibility
 static const char *const Reasons[] = {"usuario", "rechazado", "ocupado", "no-emparejado", "otro-equipo", "yo-mismo", "version", "caducado", "cortado", "protocolo", "no-puede"};
 
 static QByteArray sha(std::initializer_list<QByteArray> l)
@@ -90,7 +89,6 @@ void Link::send(char t, const QByteArray &d) { if (m_sock) messages::send(m_sock
 
 void Link::sendGreeting()
 {
-    // Wire JSON keys and values kept in Spanish for network protocol compatibility
     QJsonObject o{{"version", Version}, {"nombre", m_self->name()}, {"sistema", Identity::system()}, {"puerto", m_localPort}};
     if (!m_incoming) {
         o["quiere"] = m_session ? "sesion" : "emparejar";
@@ -132,7 +130,6 @@ void Link::onMessage(char t, const QByteArray &d)
         }
         if (m_incoming && t == 'N' && !m_commitment.isEmpty()) {
             // If the nonce doesn't match the commitment, someone is trying to force matching codes
-            // Hash domain separator kept for pairing protocol compatibility
             if (sha({"pontella-compromiso", d}) != m_commitment) break;
             computeCode(d);
             return;
@@ -166,7 +163,7 @@ void Link::onGreeting(const QJsonObject &o)
     if (m_incoming && o["quiere"].toString() == "canal") {
         if (!m_self->peer(m_peer.fingerprint)) { close(CloseReason::Unpaired); return; }
         Q_EMIT channelRequested(o["tipo"].toString(), o["n"].toInt(-1));
-        close(CloseReason::Rejected); // if no one took it
+        close(CloseReason::Rejected);
         return;
     }
     m_peer.name = Identity::sanitize(o["nombre"].toString());
@@ -243,7 +240,7 @@ void Link::open()
     const Peer *known = m_self->peer(m_peer.fingerprint);
     if (!known) { close(CloseReason::Unpaired); return; }
     m_peer.autoAccept = known->autoAccept;
-    m_peer.mode = known->mode; // and keep the last choice so it isn't lost
+    m_peer.mode = known->mode;
     m_peer.role = known->role;
     m_self->save(m_peer);
     if (m_incoming) send('R');

@@ -26,7 +26,6 @@ import (
 
 const maxClipSize = 100 << 20
 
-// Wire JSON keys kept in Spanish for compatibility with the Arch side
 type clipPart struct {
 	Type string `json:"tipo"`
 	Name string `json:"nombre"`
@@ -256,7 +255,6 @@ func (c *clipData) receive() {
 	}
 	var l []item
 	var paths []string
-	// Cache directory name kept for compatibility
 	base := filepath.Join(dataDir, "portapapeles")
 	if v, err := os.ReadDir(base); err == nil { // older than a day is deleted
 		for _, e := range v {

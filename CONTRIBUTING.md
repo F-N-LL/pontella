@@ -22,6 +22,7 @@ Some tests take over the screens, the clipboard or the camera. They never run by
 
 - Code, comments, commit messages and interface source strings are in English.
 - Follow what is around: short code, and comments only for what the code can't say.
+- Some names stay in Spanish on purpose: protocol keys and values, saved files, installed programs and their arguments, shared memory, D-Bus and PipeWire names. Computers already running Pontella depend on them, so don't rename them.
 - After changing any text in the interface, update the [translations](docs/building.md#translations).
 - A change that older versions can't understand must raise `Link::Version` and be described in the [protocol](docs/protocol.md).
 - The camera and the microphone only turn on while something uses them. Changes must keep it that way.

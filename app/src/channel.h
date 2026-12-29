@@ -30,7 +30,6 @@ private:
     void flushQueue();
     QByteArray m_queue; // large payloads (a copied file) are sent in chunks so encryption doesn't stall the mouse
     qsizetype m_sent = 0;
-    // Channel name "portapapeles" kept for network protocol compatibility
     quint32 maxMessage() const { return !m_ready ? 1024u : m_type == "portapapeles" ? 110u << 20 : 8u << 20; }
     QPointer<QSslSocket> m_sock;
     bool m_ready;

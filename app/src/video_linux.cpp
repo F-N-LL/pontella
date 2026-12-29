@@ -28,7 +28,6 @@ PwVideo::PwVideo(quint32 node, QSize size, bool existing, QObject *parent) : QOb
         };
         return e;
     }();
-    // PipeWire stream name kept for compatibility
     auto *s = pw_stream_new(m_core, "pontella-pantalla", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "Screen", nullptr));
     pw_stream_add_listener(s, &m_listener->h, &ev, this);
     // The size and frame rate requested here are what the display will get

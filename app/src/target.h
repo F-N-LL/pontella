@@ -1,6 +1,5 @@
 #pragma once
 // What the USING computer does: creates virtual displays (or mirrors its own), encodes them and moves its keyboard and mouse.
-// One implementation per desktop: target_kwin.cpp (KDE), target_gnome.cpp (GNOME) and target_win.cpp (Windows).
 #include "monitor.h"
 #include <QObject>
 #include <memory>

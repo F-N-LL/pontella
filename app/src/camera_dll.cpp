@@ -62,7 +62,6 @@ protected:
     ComPtr<IMFAttributes> m_attrs;
 };
 
-// What Pontella writes and what the camera consumer sees
 class SharedFrames
 {
 public:

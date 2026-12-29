@@ -1,6 +1,5 @@
 #pragma once
 // What the LENDING computer does: grabs its keyboard and mouse while working on the other one.
-// One implementation per system: capture_win.cpp and capture_linux.cpp.
 #include "monitor.h"
 #include <QObject>
 #include <memory>

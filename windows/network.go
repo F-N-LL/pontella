@@ -49,7 +49,6 @@ func dial(addr string, timeout time.Duration) (*tls.Conn, error) {
 
 // discover tries the last known address and, if the router changed it, the rest of the home network.
 func discover() (*tls.Conn, error) {
-	// Saved address filename kept for compatibility
 	saved := filepath.Join(dataDir, "portatil.txt")
 	addr := serverAddr
 	if addr == "" {
@@ -150,7 +149,6 @@ func connect(mons []Monitor) (*Conn, error) {
 	lastAddr.Unlock()
 	c := &Conn{c: t, r: bufio.NewReader(t), cmd: make(chan []byte, 64), done: make(chan struct{})}
 	c.ready = sync.NewCond(&c.mu)
-	// Wire JSON key "pantallas" kept for compatibility with the Arch server
 	d, _ := json.Marshal(map[string]any{"pantallas": mons})
 	t.SetDeadline(time.Now().Add(5 * time.Second))
 	if _, err := t.Write(packMsg('H', d)); err != nil {

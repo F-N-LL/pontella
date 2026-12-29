@@ -72,7 +72,6 @@ public:
     }
     HRESULT create(const std::vector<SIZE> &l)
     {
-        // Installed folder, instance ID and device description kept for Windows installation compatibility
         const auto dir = exeDir() + L"\\pantallas";
         CreateDirectoryW(dir.c_str(), nullptr);
         if (!writeConfig(dir, l)) return HRESULT_FROM_WIN32(GetLastError());
@@ -226,7 +225,6 @@ const wchar_t *CameraClsidKey = L"SOFTWARE\\Classes\\CLSID\\" PONTELLA_CAMERA_CL
 int install()
 {
     // The virtual camera needs no more than this: Pontella creates it on connect (Windows 11 only)
-    // Installed binary and folder names kept for compatibility with existing Windows installations
     const auto dll = exeDir() + L"\\pontella-camara.dll", inproc = std::wstring(CameraClsidKey) + L"\\InprocServer32";
     if (RegSetKeyValueW(HKEY_LOCAL_MACHINE, inproc.c_str(), nullptr, REG_SZ, dll.c_str(), DWORD((dll.size() + 1) * sizeof(wchar_t))) || RegSetKeyValueW(HKEY_LOCAL_MACHINE, inproc.c_str(), L"ThreadingModel", REG_SZ, L"Both", 10)) fwprintf(stderr, L"Could not register virtual camera.\n");
     const auto drvDir = exeDir() + L"\\controlador\\";
@@ -271,7 +269,6 @@ int uninstall()
 
 int wmain(int argc, wchar_t **argv)
 {
-    // --instalar and --quitar kept for compatibility with existing installer and upgrades
     const std::wstring arg = argc > 1 ? argv[1] : L"";
     if (arg == L"--instalar") return install();
     if (arg == L"--quitar") return uninstall();

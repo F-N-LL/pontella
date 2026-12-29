@@ -55,7 +55,7 @@ public:
 Q_SIGNALS:
     void changed();
     void readyFiles(const QStringList &paths);
-    void finished(); // there is a new notification
+    void finished();
 private:
     void onMessage(char t, const QByteArray &d);
     void startSending();

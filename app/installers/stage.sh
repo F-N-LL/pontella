@@ -5,7 +5,6 @@ P="$2/usr/lib/pontella"
 install -Dm755 "$1/pontella" "$2/usr/bin/pontella"
 install -d "$P"
 read -ra C <<< "${CFLAGS:--O2} -Wall ${LDFLAGS:-}"
-# Installed helper names under /usr/lib/pontella are kept for compatibility with existing installs
 "${CC:-cc}" "${C[@]}" -o "$P/pontella-wifi" ../src/wifi.c
 "${CC:-cc}" "${C[@]}" -o "$P/pontella-dosctrl" ../src/bothctrl.c
 "${CC:-cc}" "${C[@]}" -o "$P/pontella-camara" camera.c

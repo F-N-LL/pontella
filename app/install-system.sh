@@ -10,7 +10,6 @@ M=/etc/modprobe.d/pontella.conf L=/etc/modules-load.d/pontella.conf U=/etc/udev/
 active() { command -v ufw >/dev/null && ufw status | grep -q '^Status: active\|^Estado: activo'; }
 networks() { ip -o -4 route show scope link | awk '$1 ~ /^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\./ && $3 !~ /^(docker|virbr|veth|br-|tun|wg)/ {print $1}' | sort -u; }
 
-# "quitar" kept alongside "remove" for compatibility
 if [ "$1" = remove ] || [ "$1" = quitar ]; then
   rm -f "$M" "$L" "$U" "$W" "$C"
   if active; then for r in $(networks); do for p in tcp udp; do ufw delete allow from "$r" to any port 47810 proto $p; done; done; fi

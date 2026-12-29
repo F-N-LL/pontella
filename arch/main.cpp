@@ -32,13 +32,12 @@
 #include <cstring>
 
 static constexpr quint16 DefaultPort = 47800;
-// Legacy config directory kept for compatibility
 static QString configPath(const char *n) { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/tahoe/puente/" + n; }
 template<typename T> static T readLe(const QByteArray &b, int i) { return i + int(sizeof(T)) <= b.size() ? qFromLittleEndian<T>(b.constData() + i) : T(0); }
 
 static char byteAt(const QByteArray &b, int i) { return i < b.size() ? b[i] : 0; }
 
-// Camera controls, for the Camera app (D-Bus interface and method names kept for compatibility)
+// Camera controls, for the Camera app
 class CameraControls : public QObject
 {
     Q_OBJECT
@@ -62,7 +61,6 @@ struct Display {
     quint64 serial = 0;
     PipeWireEncodedStream *video = nullptr;
     QPointer<QSslSocket> out;
-    // Virtual output prefix kept for compatibility with saved layouts
     QString name() const { return QStringLiteral("Puente-%1").arg(n + 1); }
 };
 
@@ -207,7 +205,6 @@ private:
         sl.created = [](void *, auto *, uint32_t) {};
         sl.failed = [](void *d, auto *, const char *e) { qWarning("display %d: %s", static_cast<Display *>(d)->n, e); };
         sl.serial = [](void *d, auto *, uint32_t a, uint32_t b) { auto *p = static_cast<Display *>(d); p->serial = quint64(a) << 32 | b; p->bridge->startEncoding(p); };
-        // Wire JSON key "pantallas" kept for compatibility with the Windows client
         const auto l = o["pantallas"].toArray();
         for (int i = 0; i < std::min<int>(4, l.size()); ++i) {
             const auto q = l[i].toObject();
@@ -283,13 +280,12 @@ private:
         v->setMaxFramerate(120);
     }
 
-    // --- layout: as arranged on the desk; laptop on the left. Repositioning in Settings is remembered.
+    // Layout: as arranged on the desk; laptop on the left. Repositioning in Settings is remembered.
     QString layoutKey() const { QString f; for (auto *p : m_displays) f += QStringLiteral("%1x%2,%3,%4;").arg(p->w).arg(p->h).arg(p->x).arg(p->y); return f; }
     void placeDisplays()
     {
         if (QGuiApplication::screens().size() < m_displays.size() + 1) { if (++m_retries < 12) m_placeTimer.start(); return; }
         m_retries = 0;
-        // Saved layout filename kept for compatibility
         QFile f(configPath("sitio.json"));
         const auto g = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()[layoutKey()].toObject() : QJsonObject();
         QStringList args;
@@ -331,7 +327,7 @@ private:
         QSaveFile w(configPath("sitio.json"));
         if (w.open(QIODevice::WriteOnly)) { w.write(QJsonDocument(t).toJson()); w.commit(); }
     }
-    // Wi-Fi power saving adds up to 100 ms of latency; installed helper path and args kept for compatibility
+    // Wi-Fi power saving adds up to 100 ms of latency
     static void setWifi(bool fast) { if (!qEnvironmentVariableIsSet("TAHOE_PUENTE_PUERTO")) QProcess::startDetached("/usr/local/bin/tahoe-wifi", {fast ? "rapido" : "normal"}); }
 
     zkde_screencast_unstable_v1 *m_cast = nullptr;

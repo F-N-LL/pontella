@@ -9,7 +9,6 @@ networks() { ip -o -4 route show scope link | awk '$1 ~ /^(10|192\.168|172\.(1[6
 # Only remove this package's symlinks, not anything another tool wrote
 remove_camera() { local f; for f in "$M" "$L"; do [[ $(readlink "$f") = "$D"/* ]] && rm -f "$f"; done; }
 
-# "poner"/"quitar" arguments kept for package script compatibility
 case "$1" in
 poner)
   setcap cap_net_admin=ep $D/pontella-wifi || echo "Pontella: Wi-Fi power saving cannot be disabled."

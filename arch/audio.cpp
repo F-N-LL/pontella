@@ -32,7 +32,6 @@ void Audio::setConnected(bool on)
     if (m_loop) return;
     spa_ringbuffer_init(&m_ring);
     m_ready = false;
-    // PipeWire thread and node names kept for compatibility with saved defaults
     m_loop = pw_thread_loop_new("puente-sonido", nullptr);
     m_ctx = pw_context_new(pw_thread_loop_get_loop(m_loop), nullptr, 0);
     m_core = m_ctx ? pw_context_connect(m_ctx, nullptr, 0) : nullptr;
@@ -124,7 +123,6 @@ void Audio::onState(void *self, pw_stream_state, pw_stream_state now, const char
 // First time only: afterwards WirePlumber remembers whether the user prefers these or the laptop's
 void Audio::setDefault()
 {
-    // Marker file path kept for compatibility
     const QString marker = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/tahoe/puente/sonido-elegido";
     if (!m_loop || QFile::exists(marker)) return;
     pw_thread_loop_lock(m_loop);

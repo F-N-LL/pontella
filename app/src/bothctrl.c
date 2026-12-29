@@ -50,7 +50,6 @@ static void openDevice(const char *name)
 }
 int main(int argc, char **argv)
 {
-    // "actividad" argument kept for compatibility with installed pontella-dosctrl helper
     activity = argc > 1 && !strcmp(argv[1], "actividad");
     f[0] = (struct pollfd){0, POLLIN, 0};
     f[1] = (struct pollfd){inotify_init1(IN_NONBLOCK | IN_CLOEXEC), POLLIN, 0};

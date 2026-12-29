@@ -81,7 +81,6 @@ bool Identity::create(QString *error)
     Owned<BIO, BIO_free_all> bk(BIO_new(BIO_s_mem())), bx(BIO_new(BIO_s_mem()));
     if (!bk || !bx || !PEM_write_bio_PrivateKey(bk.get(), k.get(), nullptr, nullptr, 0, nullptr, nullptr) || !PEM_write_bio_X509(bx.get(), x.get())) return fail();
     // In a single file, so one is never left without the other
-    // Saved filenames and JSON keys kept in Spanish for compatibility with existing configs
     if (!writeFile("identidad.pem", bioToPem(bk.get()) + bioToPem(bx.get()))) { *error = tr("Cannot write to %1.").arg(QDir::toNativeSeparators(m_dir)); return false; }
     return true;
 }

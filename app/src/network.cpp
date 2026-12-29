@@ -145,7 +145,7 @@ const Discovered *Network::findDiscovered(const QByteArray &fingerprint) const
     return i == m_discovered.cend() ? nullptr : &*i;
 }
 
-// --- announcements: every two seconds, broadcast name and port on the local network
+// Announcements: every two seconds, broadcast name and port on the local network
 void Network::announce(bool on)
 {
     if (!on) { m_announce.stop(); m_udp.close(); m_discovered.clear(); Q_EMIT discoveredChanged(); return; }
@@ -157,7 +157,6 @@ void Network::announce(bool on)
 
 QByteArray Network::beacon(bool reply) const
 {
-    // Broadcast JSON keys kept in Spanish for discovery protocol compatibility
     QJsonObject o{{"pontella", Link::Version}, {"id", idOf(m_self->fingerprint())}, {"nombre", m_self->name()}, {"sistema", Identity::system()}, {"puerto", port()}};
     if (reply) o["respuesta"] = true;
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
