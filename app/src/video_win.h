@@ -1,25 +1,25 @@
 #pragma once
-// Copia lo que se ve en un monitor de este Windows y lo comprime, en su propio hilo
+// Captures what is shown on a local Windows monitor and encodes it, on its own thread
 #include <QMutex>
 #include <QObject>
 #include <QSize>
 #include <atomic>
 #include <thread>
 
-class VideoWin : public QObject
+class WinVideo : public QObject
 {
     Q_OBJECT
 public:
-    VideoWin(const QString &monitor, QSize tam = {}); // «\\.\DISPLAY5»; sin tamaño, el que tenga en cada momento
-    ~VideoWin() override;
-    void ver(bool si) { m_completa = si; m_ver = si; }
-    void pausar(bool si) { m_pausa = si; }
+    WinVideo(const QString &monitor, QSize size = {}); // "\\.\DISPLAY5"; without size, uses whatever it has at the moment
+    ~WinVideo() override;
+    void setActive(bool on) { m_keyframe = on; m_active = on; }
+    void setPaused(bool on) { m_paused = on; }
 Q_SIGNALS:
-    void paquete(bool completa, const QByteArray &h264); // desde el otro hilo
+    void packet(bool keyframe, const QByteArray &h264); // from the other thread
 private:
-    void trabajar();
+    void run();
     const QString m_monitor;
-    const QSize m_tam;
-    std::atomic<bool> m_fin = false, m_ver = false, m_pausa = false, m_completa = false;
-    std::thread m_hilo;
+    const QSize m_size;
+    std::atomic<bool> m_stop = false, m_active = false, m_paused = false, m_keyframe = false;
+    std::thread m_thread;
 };

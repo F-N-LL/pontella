@@ -38,10 +38,10 @@ jobs:
             libpipewire-0.3-dev libwayland-dev wayland-protocols fonts-dejavu-core ${{ matrix.kde }}
       - name: Compile
         run: |
-          cmake -S app -B build -G Ninja -DPONTELLA_EXIGE_KDE=${{ matrix.kde && 'ON' || 'OFF' }}
+          cmake -S app -B build -G Ninja -DPONTELLA_REQUIRE_KDE=${{ matrix.kde && 'ON' || 'OFF' }}
           ninja -C build
       - name: Test
-        run: bash app/pruebas/todas.sh build/pruebas 3
+        run: bash app/tests/run_all.sh build/tests 3
 
   windows:
     name: Windows
@@ -80,9 +80,9 @@ jobs:
           mv ff/* libs/ffmpeg
       - name: Compile
         shell: cmd
-        run: app\compilar.cmd "%CD%\libs\qt" "%CD%\libs\openssl" "%CD%\libs\ffmpeg" "%CD%\build"
+        run: app\build.cmd "%CD%\libs\qt" "%CD%\libs\openssl" "%CD%\libs\ffmpeg" "%CD%\build"
       - name: Test
         run: |
           export PATH="$PWD/libs/qt/bin:$PWD/libs/openssl/bin:$PWD/libs/ffmpeg/bin:$PATH"
           export QT_QPA_FONTDIR='C:\Windows\Fonts'
-          bash app/pruebas/todas.sh build/pruebas.exe 3
+          bash app/tests/run_all.sh build/tests.exe 3

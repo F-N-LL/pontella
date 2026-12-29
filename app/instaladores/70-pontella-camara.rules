@@ -1,2 +1,0 @@
-# El grupo «video» puede anunciar la cámara virtual de Pontella; lo usa pontella-camara
-ACTION!="remove", SUBSYSTEM=="video4linux", DEVPATH=="/devices/virtual/video4linux/*", ATTR{name}=="*Pontella*|*(PC)*", RUN+="/usr/bin/chgrp video /sys%p/uevent", RUN+="/usr/bin/chmod g+w /sys%p/uevent"

@@ -1,6 +1,6 @@
 #pragma once
-// Recibe por PipeWire las imágenes de una pantalla virtual y las comprime. Si no da tiempo, se salta las intermedias.
-#include "aparatos.h"
+// Receives frames of a virtual display over PipeWire and encodes them. Drops intermediate frames if behind.
+#include "devices.h"
 #include <QByteArray>
 #include <QObject>
 #include <QSize>
@@ -14,39 +14,39 @@ struct pw_stream;
 struct spa_pod;
 struct spa_meta;
 
-class VideoPw : public QObject
+class PwVideo : public QObject
 {
     Q_OBJECT
 public:
-    VideoPw(quint32 nodo, QSize tam, bool existe = false, QObject *padre = nullptr); // existe: el tamaño y el ritmo los pone ella
-    ~VideoPw() override;
-    bool vale() const { return m_flujo; }
-    void ver(bool si);     // empieza (con una imagen completa) o para de comprimir; la pantalla sigue existiendo
-    void pausar(bool si);
-    void recibir();        // de PipeWire, en su hilo
-    void formato(quint32 id, const spa_pod *p);
-    // GNOME da el puntero aparte: la versión 50 no manda imágenes nuevas cuando solo se mueve él
-    struct Puntero { bool hay = false; int x = 0, y = 0, dx = 0, dy = 0, w = 0, h = 0; std::vector<uint8_t> dibujo; }; // RGBA, ya multiplicado
-    static void dibujar(std::vector<uint8_t> &bgrx, QSize tam, const Puntero &p);
+    PwVideo(quint32 node, QSize size, bool existing = false, QObject *parent = nullptr); // existing: it sets its own size and rate
+    ~PwVideo() override;
+    bool valid() const { return m_stream; }
+    void setActive(bool on); // starts (with a keyframe) or pauses encoding; the display keeps existing
+    void setPaused(bool on);
+    void onProcess();        // from PipeWire, on its thread
+    void onFormat(quint32 id, const spa_pod *p);
+    // GNOME sends the cursor separately: version 50 sends no new frames when only the cursor moves
+    struct Cursor { bool visible = false; int x = 0, y = 0, dx = 0, dy = 0, w = 0, h = 0; std::vector<uint8_t> bitmap; }; // premultiplied RGBA
+    static void drawCursor(std::vector<uint8_t> &bgrx, QSize size, const Cursor &c);
 Q_SIGNALS:
-    void paquete(bool completa, const QByteArray &h264);
-    void fallo(const QString &porque);
-    void cortada(); // GNOME deja de darla si al monitor le cambian la resolución: hay que pedirla otra vez
+    void packet(bool keyframe, const QByteArray &h264);
+    void failed(const QString &reason);
+    void disconnected(); // GNOME stops delivering frames if the monitor changes resolution: request it again
 private:
-    void trabajar();
-    bool leerPuntero(const spa_meta *m);
-    QSize m_tam, m_tamUltima; // con m_mu; el primero solo lo cambia el hilo de PipeWire
-    pw_thread_loop *m_hilo = nullptr;
+    void run();
+    bool readCursor(const spa_meta *m);
+    QSize m_size, m_lastSize; // guarded by m_mu; the first is only modified on the PipeWire thread
+    pw_thread_loop *m_loop = nullptr;
     pw_context *m_ctx = nullptr;
     pw_core *m_core = nullptr;
-    pw_stream *m_flujo = nullptr;
-    struct Oyente;
-    std::unique_ptr<Oyente> m_oye;
+    pw_stream *m_stream = nullptr;
+    struct Listener;
+    std::unique_ptr<Listener> m_listener;
     std::mutex m_mu;
-    std::condition_variable m_hay;
-    std::vector<uint8_t> m_ultima, m_trabajo; // BGRx, sin relleno al final de cada fila
-    Puntero m_puntero;
-    bool m_empezada = false; // solo del hilo de PipeWire
-    bool m_nueva = false, m_ver = false, m_pausa = false, m_completa = false, m_fin = false;
-    std::thread m_obrero;
+    std::condition_variable m_ready;
+    std::vector<uint8_t> m_lastFrame, m_workFrame; // BGRx, no row padding
+    Cursor m_cursor;
+    bool m_started = false; // PipeWire thread only
+    bool m_dirty = false, m_active = false, m_paused = false, m_keyframe = false, m_stop = false;
+    std::thread m_worker;
 };

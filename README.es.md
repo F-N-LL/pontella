@@ -124,7 +124,7 @@ Para juegos rápidos, o para ver la BIOS, sigue siendo mejor un switch KVM. Pont
 
 ## Instalar
 
-Instala Pontella en **los dos** equipos. Descarga la 0.3.1 para [Windows](https://github.com/paell0/pontella/releases/download/v0.3.1/Pontella-0.3.1-instalador.exe), [Ubuntu 24.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu24.04_amd64.deb), [Ubuntu 26.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu26.04_amd64.deb), [Arch Linux](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella-0.3.1-1-x86_64.pkg.tar.zst), mira [todas las versiones](https://github.com/paell0/pontella/releases) o [hazlo tú](app/instaladores/LEEME.md). Usa la misma versión en los dos.
+Instala Pontella en **los dos** equipos. Descarga la 0.3.1 para [Windows](https://github.com/paell0/pontella/releases/download/v0.3.1/Pontella-0.3.1-instalador.exe), [Ubuntu 24.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu24.04_amd64.deb), [Ubuntu 26.04](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella_0.3.1_ubuntu26.04_amd64.deb), [Arch Linux](https://github.com/paell0/pontella/releases/download/v0.3.1/pontella-0.3.1-1-x86_64.pkg.tar.zst), mira [todas las versiones](https://github.com/paell0/pontella/releases) o [hazlo tú](app/installers/LEEME.md). Usa la misma versión en los dos.
 
 **Windows**: ejecuta `Pontella-<versión>-instalador.exe`. Todavía no va firmado, así que SmartScreen avisará.
 
@@ -225,20 +225,20 @@ No. En Linux depende de Wayland, y no hay versión para macOS.
 | | |
 |---|---|
 | [Aplicación](app/LEEME.md) | Compilar, probar y situarse en el código |
-| [Instaladores](app/instaladores/LEEME.md) | Hacer los paquetes de cada sistema |
+| [Instaladores](app/installers/LEEME.md) | Hacer los paquetes de cada sistema |
 | [Protocolo](app/PROTOCOLO.md) | Emparejado, sesiones, modos y canales |
 | [Colaborar](CONTRIBUTING.md) | Avisar de un problema o proponer un cambio (en inglés) |
 | [Seguridad](SECURITY.md) | Avisar de una vulnerabilidad en privado (en inglés) |
 | [Cambios](CHANGELOG.md) | Qué trae cada versión (en inglés) |
 | [Versión original](LEEME.md) | La anterior, a la que sustituye esta |
 
-Los textos de la aplicación están en español en el código, y su traducción al inglés, en [`app/idiomas/pontella_en.ts`](app/idiomas/pontella_en.ts).
+El código, los comentarios y los mensajes de commit están en inglés; la traducción al español de la interfaz está en [`app/i18n/pontella_es.ts`](app/i18n/pontella_es.ts).
 
 ## Licencia
 
 Copyright © 2026 [paell0](https://github.com/paell0)
 
-Pontella es software libre con la [Licencia Pública General de GNU](LICENSE), versión 3 o, si lo prefieres, cualquier posterior (`GPL-3.0-or-later`). Puedes usarla, cambiarla y compartirla; si la distribuyes, modificada o no, tienes que dar el código con la misma licencia. No tiene garantía. Los componentes de terceros que van en el instalador de Windows conservan [sus propias licencias](app/instaladores/licencias/TERCEROS.txt).
+Pontella es software libre con la [Licencia Pública General de GNU](LICENSE), versión 3 o, si lo prefieres, cualquier posterior (`GPL-3.0-or-later`). Puedes usarla, cambiarla y compartirla; si la distribuyes, modificada o no, tienes que dar el código con la misma licencia. No tiene garantía. Los componentes de terceros que van en el instalador de Windows conservan [sus propias licencias](app/installers/licenses/TERCEROS.txt).
 
 ## Agradecimientos
 

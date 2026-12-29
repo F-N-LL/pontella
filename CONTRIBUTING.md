@@ -12,7 +12,7 @@ For a fix or a translation, go straight to a pull request. For a new feature or 
 
 1. Create a branch from `main`: `feature/…`, `fix/…` or `docs/…`.
 2. Make the change. [Building Pontella](docs/building.md) explains how to compile it and where everything is.
-3. Run the tests: `app/pruebas/todas.sh <build folder>/pruebas`. GitHub runs them too on every pull request. Add one for what you fix or add.
+3. Run the tests: `app/tests/run_all.sh <build folder>/tests`. GitHub runs them too on every pull request. Add one for what you fix or add.
 4. If people will notice the change, add a line under *Unreleased* in the [changelog](CHANGELOG.md).
 5. Open the pull request and say which systems you tried it on, and which you couldn't.
 
@@ -20,10 +20,11 @@ Some tests take over the screens, the clipboard or the camera. They never run by
 
 ## Style
 
-- The code, its comments and the interface's source strings are in Spanish. If you don't speak it, write in English and we'll sort it out in the review.
+- Code, comments, commit messages and interface source strings are in English.
 - Follow what is around: short code, and comments only for what the code can't say.
+- Some names stay in Spanish on purpose: protocol keys and values, saved files, installed programs and their arguments, shared memory, D-Bus and PipeWire names. Computers already running Pontella depend on them, so don't rename them.
 - After changing any text in the interface, update the [translations](docs/building.md#translations).
-- A change that older versions can't understand must raise `Enlace::Version` and be described in the [protocol](docs/protocol.md).
+- A change that older versions can't understand must raise `Link::Version` and be described in the [protocol](docs/protocol.md).
 - The camera and the microphone only turn on while something uses them. Changes must keep it that way.
 
 ## License

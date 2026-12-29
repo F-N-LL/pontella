@@ -230,13 +230,13 @@ No. On Linux it relies on Wayland, and there is no macOS version.
 | [Security](SECURITY.md) | Report a vulnerability in private |
 | [Changelog](CHANGELOG.md) | What each version brings |
 
-The code and its comments are in Spanish. Everything you need to use or build Pontella is also in English. To improve a translation, edit [`app/idiomas/pontella_en.ts`](app/idiomas/pontella_en.ts).
+Code, comments and commit messages are in English. To improve the Spanish translation, edit [`app/i18n/pontella_es.ts`](app/i18n/pontella_es.ts).
 
 ## License
 
 Copyright © 2026 [paell0](https://github.com/paell0)
 
-Pontella is free software under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (`GPL-3.0-or-later`). You can use, change and share it; if you distribute it, modified or not, you must provide the source under the same license. It comes with no warranty. The third-party components in the Windows installer keep [their own licenses](app/instaladores/licencias/TERCEROS.txt).
+Pontella is free software under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (`GPL-3.0-or-later`). You can use, change and share it; if you distribute it, modified or not, you must provide the source under the same license. It comes with no warranty. The third-party components in the Windows installer keep [their own licenses](app/installers/licenses/TERCEROS.txt).
 
 ## Acknowledgements
 

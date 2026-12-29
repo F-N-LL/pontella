@@ -1,8 +1,8 @@
 # Building Pontella
 
-[← Back to the README](../README.md) · Spanish: [app/LEEME.md](../app/LEEME.md), [app/instaladores/LEEME.md](../app/instaladores/LEEME.md)
+[← Back to the README](../README.md) · Installers: [app/installers/README.md](../app/installers/README.md) · Spanish: [app/LEEME.md](../app/LEEME.md), [app/installers/LEEME.md](../app/installers/LEEME.md)
 
-The application lives in [`app/`](../app). `arch/` and `windows/` hold the original version, which it replaces. All commands below run from `app/`.
+The application lives in [`app/`](../app). `arch/` and `windows/` hold the original version, which it replaces. All commands below run from `app/`. Code, comments and commit messages are written in English.
 
 - [Requirements](#requirements)
 - [Compile](#compile)
@@ -47,8 +47,8 @@ cmake -B ~/.cache/pontella -G Ninja && ninja -C ~/.cache/pontella
 Or compile and install for your user, without a package:
 
 ```bash
-./instalar.sh
-sudo ./instalar-sistema.sh   # once: virtual camera, Wi-Fi, both Ctrl keys, firewall
+./install.sh
+sudo ./install-system.sh   # once: virtual camera, Wi-Fi, both Ctrl keys, firewall
 ```
 
 > [!IMPORTANT]
@@ -57,49 +57,49 @@ sudo ./instalar-sistema.sh   # once: virtual camera, Wi-Fi, both Ctrl keys, fire
 **Windows**:
 
 ```bat
-.\compilar.cmd <Qt> <OpenSSL> <FFmpeg> <output>
-.\empaquetar.cmd <Qt> <OpenSSL> <FFmpeg> <output> <folder>
+.\build.cmd <Qt> <OpenSSL> <FFmpeg> <output>
+.\package.cmd <Qt> <OpenSSL> <FFmpeg> <output> <folder>
 ```
 
 The second command gathers everything needed to run it into one folder.
 
 ## Packages
 
-Run these from `app/instaladores/`.
+Run these from `app/installers/`. See [app/installers/README.md](../app/installers/README.md) for details.
 
 | System | Command | Notes |
 |---|---|---|
-| Windows | `.\hacer-instalador.cmd <Qt> <OpenSSL> <FFmpeg> <compiled> <output>` | After `compilar.cmd`. Needs Inno Setup 6.3 or later. Not signed |
-| Ubuntu | `./hacer-deb.sh [output]` | Once on each release: the 24.04 package doesn't work on 26.04 |
+| Windows | `.\build-installer.cmd <Qt> <OpenSSL> <FFmpeg> <compiled> <output>` | After `build.cmd`. Needs Inno Setup 6.3 or later. Not signed |
+| Ubuntu | `./build-deb.sh [output]` | Once on each release: the 24.04 package doesn't work on 26.04 |
 | Arch Linux | `BUILDDIR=/tmp/pontella makepkg -s` | The virtual camera needs `v4l2loopback-dkms` and your kernel headers |
 
-If you used `instalar.sh` before, delete `~/.local/bin/pontella` and `~/.local/share/applications/io.github.paell0.Pontella.desktop` first. They hide the packaged ones, and KWin would refuse permission.
+If you used `install.sh` before, delete `~/.local/bin/pontella` and `~/.local/share/applications/io.github.paell0.Pontella.desktop` first. They hide the packaged ones, and KWin would refuse permission.
 
 ## Tests
 
 ```bash
-QT_QPA_PLATFORM=offscreen ./pruebas
+QT_QPA_PLATFORM=offscreen ./tests
 ```
 
-`pruebas/todas.sh <program> [how many at once]` runs each test in its own process, which is much quicker. [GitHub does the same](../.github/workflows/tests.yml) on Ubuntu 24.04, Ubuntu 26.04 with KDE and Windows, for every pull request and every change to `main`. It covers everything that works without real screens, devices or a second computer.
+`tests/run_all.sh <program> [how many at once]` runs each test in its own process, which is much quicker. [GitHub does the same](../.github/workflows/tests.yml) on Ubuntu 24.04, Ubuntu 26.04 with KDE and Windows, for every pull request and every change to `main`. It covers everything that works without real screens, devices or a second computer.
 
 By default the tests only use 127.0.0.1 and temporary folders. On Windows, add `-o results.txt,txt` to see the output.
 
 | Variable | Effect |
 |---|---|
-| `PONTELLA_CAPTURAS=folder` | Saves pictures of every window, in both themes, sizes and languages |
-| `PONTELLA_SERVIR`, `PONTELLA_CONTRA` | With `pruebas entreEquipos`, pairs two machines through an SSH tunnel |
+| `PONTELLA_SCREENSHOTS=folder` | Saves pictures of every window, in both themes, sizes and languages |
+| `PONTELLA_SERVE`, `PONTELLA_PEER` | With `tests betweenMachines`, pairs two machines through an SSH tunnel |
 | `PONTELLA_REAL=seconds` | Shares real screens, with the windows out of sight and without grabbing input |
-| `PONTELLA_MODO=replicar` or `mixto` | Mirror, or mirror and extend |
-| `PONTELLA_MONITORES=1920x1080,1280x1024` | Pretends these are the monitors being lent |
-| `PONTELLA_TODO=falso` | Simulated camera, microphone and speakers |
+| `PONTELLA_MODE=replicar` or `mixto` | Mirror, or mirror and extend |
+| `PONTELLA_MONITORS=1920x1080,1280x1024` | Pretends these are the monitors being lent |
+| `PONTELLA_ALL=fake` | Simulated camera, microphone and speakers |
 
 > [!WARNING]
-> `PONTELLA_TODO=1` turns on the real camera and microphone and changes your clipboard, which it restores at the end. `PONTELLA_VISIBLE=seconds pruebas visible` takes over your screens, keyboard and mouse. Use a virtual machine.
+> `PONTELLA_ALL=1` turns on the real camera and microphone and changes your clipboard, which it restores at the end. `PONTELLA_VISIBLE=seconds tests visible` takes over your screens, keyboard and mouse. Use a virtual machine.
 
 ## Translations
 
-Source strings are in Spanish. English lives in [`app/idiomas/pontella_en.ts`](../app/idiomas/pontella_en.ts), which you can edit with Qt Linguist. After changing any text, run `idiomas/actualizar.sh` (needs the Qt tools, `qt6-tools` on Arch). The compiled `.qm` file is kept in the repository so that building needs nothing else.
+Source strings are in English. Spanish lives in [`app/i18n/pontella_es.ts`](../app/i18n/pontella_es.ts), which you can edit with Qt Linguist. After changing any text, run `i18n/update.sh` (needs the Qt tools, `qt6-tools` on Arch). The compiled `.qm` file is kept in the repository so that building needs nothing else.
 
 Pontella uses the first language in your system's list that it knows, or English if it knows none. `pontella --lang en` or `--lang es` forces one.
 
@@ -107,23 +107,23 @@ Pontella uses the first language in your system's list that it knows, or English
 
 | File | What it does |
 |---|---|
-| `src/identidad.*` | Own certificate and paired computers |
-| `src/enlace.*` | One connection: greeting, pairing and session |
-| `src/red.*` | Listening, announcements and the current connection |
-| `src/canal.*` | A separate connection for each heavy stream |
-| `src/sesion.*` | What is shared while connected |
-| `src/captura*` | Lending side: keyboard, mouse and monitor list |
-| `src/pantalla.*` | Lending side: decodes with FFmpeg and draws with OpenGL, one thread per monitor |
-| `src/destino*` | Using side: virtual or mirrored displays, video, keyboard and mouse (`_kwin`, `_gnome`, `_win`) |
+| `src/identity.*` | Own certificate and paired computers |
+| `src/link.*` | One connection: greeting, pairing and session |
+| `src/network.*` | Listening, announcements and the current connection |
+| `src/channel.*` | A separate connection for each heavy stream |
+| `src/session.*` | What is shared while connected |
+| `src/capture*` | Lending side: keyboard, mouse and monitor list |
+| `src/display.*` | Lending side: decodes with FFmpeg and draws with OpenGL, one thread per monitor |
+| `src/target*` | Using side: virtual or mirrored displays, video, keyboard and mouse (`_kwin`, `_gnome`, `_win`) |
 | `src/video_linux.*`, `src/video_win.*` | Getting each display's picture and compressing it |
-| `src/servicio_win.*`, `src/virtuales_win.*` | `pontella-pantallas`, the Windows service that creates virtual monitors |
-| `src/aparatos*`, `src/sonido_win.*` | Sound and camera, both real and virtual |
-| `src/camara_dll.cpp` | The Windows 11 virtual camera |
-| `src/portapapeles.*` | Clipboard text and images |
-| `src/archivos.*` | Copied files and folders: walking, sending in chunks and saving them |
-| `src/aviso.*` | System notifications |
-| `src/dosctrl.c`, `src/wifi.c` | Small Linux helpers: both Ctrl keys and whether the local mouse or keyboard is in use, and Wi-Fi power saving |
-| `src/ventana.*`, `src/mesa.*` | Interface and the desk drawing |
+| `src/service_win.*`, `src/virtual_displays_win.*` | `pontella-pantallas`, the Windows service that creates virtual monitors |
+| `src/devices*`, `src/audio_win.*` | Sound and camera, both real and virtual |
+| `src/camera_dll.cpp` | The Windows 11 virtual camera |
+| `src/clipboard.*` | Clipboard text and images |
+| `src/files.*` | Copied files and folders: walking, sending in chunks and saving them |
+| `src/notify.*` | System notifications |
+| `src/bothctrl.c`, `src/wifi.c` | Small Linux helpers: both Ctrl keys and whether the local mouse or keyboard is in use, and Wi-Fi power saving |
+| `src/window.*`, `src/desk.*` | Interface and the desk drawing |
 
 ## Good to know
 
@@ -136,9 +136,9 @@ Pontella uses the first language in your system's list that it knows, or English
 
 The version lives in `app/CMakeLists.txt`, and the packages take it from there. `main` always works; each change is made on its own branch (`feature/…`, `fix/…`) and noted under *Unreleased* in the [changelog](../CHANGELOG.md).
 
-To release: move those notes to the new version, update `app/CMakeLists.txt` and `pkgver` in the `PKGBUILD`, commit, and tag that commit with `git tag -a v0.2.0`. A change that breaks the protocol also raises `Enlace::Version`.
+To release: move those notes to the new version, update `app/CMakeLists.txt` and `pkgver` in the `PKGBUILD`, commit, and tag that commit with `git tag -a v0.2.0`. A change that breaks the protocol also raises `Link::Version`.
 
-Then put the four packages in one folder and sign them with `app/instaladores/firmar.sh <folder>`. It writes `actualizar.json`: upload it to the release along with the packages, **with the same file names**. Without it, nobody is told about the new version.
+Then put the four packages in one folder and sign them with `app/installers/sign.sh <folder>`. It writes `actualizar.json`: upload it to the release along with the packages, **with the same file names**. Without it, nobody is told about the new version.
 
 ### Update signatures
 
@@ -151,6 +151,6 @@ pontella-actualizacion
 <sha256>
 ```
 
-The public key is in `app/src/firma.h`. The private one is not in the project: it belongs to the maintainer and needs a backup, because losing it means everyone has to install the next version by hand. Pontella only announces a version that is newer than itself and correctly signed for its system. On Linux the package is installed by `pontella-actualizar`, which runs as root through `pkexec` and checks everything again on its own copy.
+The public key is in `app/src/signature.h`. The private one is not in the project: it belongs to the maintainer and needs a backup, because losing it means everyone has to install the next version by hand. Pontella only announces a version that is newer than itself and correctly signed for its system. On Linux the package is installed by `pontella-actualizar`, which runs as root through `pkexec` and checks everything again on its own copy.
 
-To try it without the real key, change `PONTELLA_CLAVE` and the CMake variable `PONTELLA_NOVEDADES`, and sign with `PONTELLA_CLAVE_PRIVADA=<key> PONTELLA_VERSION=<version>`. Copies that were not installed from a package never look for updates.
+To try it without the real key, change `PONTELLA_PUBLIC_KEY` and the CMake variable `PONTELLA_RELEASES_URL`, and sign with `PONTELLA_PRIVATE_KEY=<key> PONTELLA_VERSION=<version>`. Copies that were not installed from a package never look for updates.
