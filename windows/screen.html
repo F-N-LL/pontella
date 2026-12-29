@@ -1,0 +1,208 @@
+<!doctype html><meta charset="utf-8"><title>Puente</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script>
+const q = new URLSearchParams(location.search), k = q.get('k'), n = q.get('n')
+const canvas = document.getElementById('c'), g = canvas.getContext('2d', {alpha: false, desynchronized: true})
+const post = (r, d) => fetch(`/${r}${r.includes('?') ? '&' : '?'}k=${k}`, {method: 'POST', body: d})
+let dec, hasKey = false, frames = 0, times = [], size = ''
+const entered = new Map()
+
+function openDecoder() {
+  if (dec && dec.state !== 'closed') dec.close()
+  hasKey = false; entered.clear()
+  dec = new VideoDecoder({
+    output(f) {
+      if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight }
+      g.drawImage(f, 0, 0)
+      times.push(performance.now() - entered.get(f.timestamp)); entered.delete(f.timestamp)
+      size = f.displayWidth + 'x' + f.displayHeight; f.close(); frames++
+    },
+    error(e) { post('metrics', `monitor ${n}: ${e}`) }
+  })
+  dec.configure({codec: 'avc1.4D0033', optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware'})
+}
+function onMessage(t, d) {
+  if (t === 99) return runCamera(d[0] === 1)
+  if (t === 97) return applyControls(JSON.parse(new TextDecoder().decode(d)))
+  if (t !== 118) return
+  const key = d[0] === 1
+  if (!hasKey && !key) return
+  if (dec.state !== 'configured') throw new Error('decoder stopped')
+  hasKey = true
+  const ts = Math.round(performance.now() * 1000)
+  entered.set(ts, performance.now())
+  dec.decode(new EncodedVideoChunk({type: key ? 'key' : 'delta', timestamp: ts, data: d.subarray(1)}))
+}
+// Reads messages from a URL forever; reconnects if dropped
+async function listen(path, onOpen, handle) {
+  for (;;) {
+    try {
+      const r = await fetch(`/${path}${path.includes('?') ? '&' : '?'}k=${k}`)
+      if (!r.ok) throw new Error(r.status)
+      onOpen()
+      const reader = r.body.getReader()
+      let b = new Uint8Array(1 << 20), a = 0, z = 0
+      for (;;) {
+        const {value, done} = await reader.read()
+        if (done) break
+        if (z + value.length > b.length) {
+          const m = new Uint8Array(Math.max(b.length, (z - a + value.length) * 2)); m.set(b.subarray(a, z)); z -= a; a = 0; b = m
+        }
+        b.set(value, z); z += value.length
+        while (z - a >= 5) {
+          const s = (b[a + 1] | b[a + 2] << 8 | b[a + 3] << 16 | b[a + 4] << 24) >>> 0
+          if (z - a < 5 + s) break
+          handle(b[a], b.subarray(a + 5, a + 5 + s)); a += 5 + s
+        }
+      }
+    } catch (e) { console.warn(e) }
+    await new Promise(s => setTimeout(s, 400))
+  }
+}
+listen(`video?n=${n}`, openDecoder, onMessage)
+// The Windows cursor is on the primary monitor: keep nudging until the page notices it, which is when it disappears
+if (n === '0') {
+  const nudge = setInterval(() => post('action?a=cursor'), 200)
+  addEventListener('mousemove', () => clearInterval(nudge), {once: true})
+  setTimeout(() => clearInterval(nudge), 10000)
+}
+setInterval(() => {
+  if (!frames) return
+  times.sort((a, b) => a - b)
+  post('metrics', `monitor ${n}: ${size}, ${frames / 5} fps, decode ${times[times.length >> 1].toFixed(1)} ms (95%: ${times[Math.floor(times.length * .95)].toFixed(1)})`)
+  frames = 0; times = []
+}, 5000)
+
+// --- sound: only one of the windows. Buffer grows if Wi-Fi stutters, and rate nudges slightly to avoid building up lag
+const Worklet = `
+class Output extends AudioWorkletProcessor {
+  constructor() {
+    super(); this.b = new Float32Array(1 << 17); this.w = 0; this.r = 0; this.target = 2400; this.playing = false; this.fr = 0; this.underruns = 0; this.peak = 0; this.t = 0; this.avg = 0
+    this.port.onmessage = e => { const d = e.data, m = this.b.length - 1; for (let i = 0; i < d.length; i++) this.b[this.w + i & m] = d[i] / 32768; this.w += d.length }
+  }
+  process(_, [out]) {
+    const m = this.b.length - 1, n = out[0].length; let avail = (this.w - this.r) / 2
+    if (avail > this.target + 9600) { this.r = this.w - this.target * 2; avail = this.target }
+    if (!this.playing && avail >= this.target) { this.playing = true; this.avg = avail }
+    if (this.playing && avail < n + 8) { // ran out: does not count if music simply stopped
+      this.playing = false; this.emptyAt = currentTime; return this.report()
+    }
+    if (!this.playing) return this.report()
+    if (this.emptyAt && currentTime - this.emptyAt < .4) { this.underruns++; this.target = Math.min(7200, this.target + 720) }
+    this.emptyAt = 0
+    this.avg += (avail - this.avg) * .01
+    const e = this.avg - this.target, v = e > 960 ? 1.004 : e < -960 ? .996 : 1
+    for (let i = 0; i < n; i++) {
+      for (let c = 0; c < 2; c++) { const p = this.b[this.r + c & m], x = this.fr ? p + (this.b[this.r + 2 + c & m] - p) * this.fr : p; out[c][i] = x; if (x > this.peak) this.peak = x }
+      this.fr += v; const q = Math.floor(this.fr); this.r += q * 2; this.fr -= q
+      if (v === 1 && this.fr) this.fr = 0
+    }
+    return this.report()
+  }
+  report() { if (currentTime - this.t > 5) { this.t = currentTime; if (this.peak) this.port.postMessage([this.underruns, this.peak, this.avg / 48, this.target / 48]); this.peak = 0 } return true }
+}
+class Input extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Int16Array(960); this.n = 0 }
+  process([inp]) {
+    if (inp[0]) for (const x of inp[0]) { this.b[this.n++] = Math.max(-1, Math.min(1, x)) * 32767; if (this.n === 960) { this.port.postMessage(this.b.slice()); this.n = 0 } }
+    return true
+  }
+}
+registerProcessor('output', Output); registerProcessor('input', Input)`
+let micSeq = 0
+async function startAudio() {
+  const c = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'})
+  await c.audioWorklet.addModule(URL.createObjectURL(new Blob([Worklet], {type: 'text/javascript'})))
+  const out = new AudioWorkletNode(c, 'output', {numberOfInputs: 0, outputChannelCount: [2]}), gain = new GainNode(c, {gain: q.get('muted') === 'true' ? 0 : 1})
+  out.connect(gain).connect(c.destination)
+  out.port.onmessage = ({data: [underruns, peak, avail, target]}) => post('metrics', `audio: ${underruns} underruns, peak ${peak.toFixed(2)}, buffer ${avail.toFixed(0)} of ${target.toFixed(0)} ms, output ${((c.baseLatency + (c.outputLatency || 0)) * 1000).toFixed(0)} ms`)
+  c.resume()
+  listen('audio', () => setVoice(c, false), (t, d) => {
+    if (t === 115) { const x = new Int16Array(d.length >> 1); new Uint8Array(x.buffer).set(d.subarray(0, x.length * 2)); out.port.postMessage(x, [x.buffer]) }
+    if (t === 109) setVoice(c, d[0] === 1)
+  })
+}
+let stopVoice = null
+async function setVoice(c, on) {
+  const mine = ++micSeq
+  if (stopVoice) { stopVoice(); stopVoice = null }
+  if (!on) return
+  try {
+    // The browser cancels echo: what plays through speakers doesn't loop back into the call
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+    if (mine !== micSeq) { stream.getTracks().forEach(t => t.stop()); return }
+    const src = c.createMediaStreamSource(stream), n = new AudioWorkletNode(c, 'input', {numberOfOutputs: 1}), sink = new GainNode(c, {gain: 0})
+    src.connect(n).connect(sink).connect(c.destination)
+    let chain = Promise.resolve(), queued = 0
+    n.port.onmessage = e => { if (queued > 8) return; queued++; chain = chain.then(() => post('voice', e.data)).catch(() => {}).finally(() => queued--) }
+    stopVoice = () => { src.disconnect(); n.disconnect(); sink.disconnect(); n.port.onmessage = null; stream.getTracks().forEach(t => t.stop()); post('metrics', 'microphone: closed') }
+    post('metrics', 'microphone: ' + stream.getAudioTracks()[0].label)
+  } catch (e) { post('metrics', 'microphone: ' + e) }
+}
+if (n === '0') startAudio().catch(e => post('metrics', 'audio: ' + e))
+
+// --- camera: only turns on when something on Arch opens it
+let camSeq = 0, liveTrack = null, wanted = null, applying = false
+const idealSize = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}}
+const Controls = ['brightness', 'contrast', 'saturation', 'sharpness', 'exposureMode', 'exposureTime', 'exposureCompensation', 'whiteBalanceMode', 'colorTemperature', 'focusMode', 'focusDistance']
+const pick = o => Object.fromEntries(Controls.filter(m => o[m] !== undefined).map(m => [m, o[m]]))
+// Wire JSON keys kept in Spanish for compatibility with the Arch side
+function sendReport(nueva, asentada) {
+  if (!liveTrack) return
+  const c = pick(liveTrack.getCapabilities())
+  for (const m in c) if (!Array.isArray(c[m])) c[m] = {min: c[m].min, max: c[m].max, step: c[m].step}
+  post('report', JSON.stringify({nueva, asentada, capacidades: c, valores: pick(liveTrack.getSettings())}))
+}
+// One at a time and always the latest request: dragging a slider sends many in a row
+async function applyControls(o) {
+  wanted = o
+  if (applying) return
+  applying = true
+  while (wanted && liveTrack) {
+    const v = {...wanted}, c = liveTrack.getCapabilities(); wanted = null
+    for (const m in v) if (!(m in c)) delete v[m]
+    for (const [mode, val] of [['exposureMode', 'exposureTime'], ['whiteBalanceMode', 'colorTemperature'], ['focusMode', 'focusDistance']]) if (v[mode] && v[mode] !== 'manual') delete v[val]
+    try { await liveTrack.applyConstraints({...idealSize, advanced: [v]}) } catch (e) { post('metrics', 'controls: ' + e) }
+    await new Promise(s => setTimeout(s, 60))
+  }
+  applying = false
+  setTimeout(() => applying || sendReport(false), 250)
+}
+const PreferredCamera = /HD 2MP WEBCAM/i
+async function runCamera(on) {
+  const mine = ++camSeq
+  if (!on) return
+  let stream, enc
+  try {
+    const open = v => navigator.mediaDevices.getUserMedia({video: v})
+    let dev = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && PreferredCamera.test(d.label))
+    if (!dev) { // labels aren't visible until one has been opened
+      stream = await open(idealSize)
+      dev = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && PreferredCamera.test(d.label))
+      if (dev && stream.getVideoTracks()[0].label !== dev.label) { stream.getTracks().forEach(t => t.stop()); stream = null }
+    }
+    if (!stream) stream = await open(dev ? {deviceId: {exact: dev.deviceId}, ...idealSize} : idealSize)
+    const track = stream.getVideoTracks()[0], reader = new MediaStreamTrackProcessor({track, maxBufferSize: 1}).readable.getReader()
+    let i = 0, forceKey = true, chain = Promise.resolve(), w = 0, h = 0
+    enc = new VideoEncoder({
+      output(c) { const d = new Uint8Array(c.byteLength); c.copyTo(d); chain = chain.then(() => post('camera', d)).then(r => { if (!r.ok) forceKey = true }).catch(() => forceKey = true) },
+      error(e) { post('metrics', 'camera: ' + e); camSeq++ }
+    })
+    if (mine === camSeq) { liveTrack = track; sendReport(true); setTimeout(() => { if (mine === camSeq) sendReport(false, true) }, 1500) } // on open, the browser hasn't read the real values yet
+    post('metrics', `camera: ${track.label} ${JSON.stringify(track.getSettings())}`)
+    while (mine === camSeq) {
+      const {value: f, done} = await reader.read()
+      if (done) break
+      if (f.displayWidth !== w || f.displayHeight !== h) {
+        w = f.displayWidth; h = f.displayHeight; forceKey = true
+        enc.configure({codec: 'avc1.4D0028', width: w & ~1, height: h & ~1, bitrate: 6e6, framerate: 30, latencyMode: 'realtime', avc: {format: 'annexb'}})
+      }
+      if (enc.encodeQueueSize < 3) { enc.encode(f, {keyFrame: forceKey || i % 60 === 0}); forceKey = false; i++ }
+      f.close()
+    }
+  } catch (e) { post('metrics', 'camera: ' + e); if (mine === camSeq) post('report', JSON.stringify({error: e.name})) }
+  if (enc && enc.state !== 'closed') enc.close()
+  if (stream) { stream.getTracks().forEach(t => t.stop()); if (stream.getVideoTracks()[0] === liveTrack) liveTrack = null }
+}
+</script>

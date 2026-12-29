@@ -1,5 +1,5 @@
 #include "video_win.h"
-#include "aparatos.h"
+#include "devices.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -11,75 +11,75 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 // Windows delivers the cursor separately from the image
-struct Flecha {
-    DXGI_OUTDUPL_POINTER_SHAPE_INFO f{};
-    std::vector<uint8_t> d;
-    POINT sitio{};
+struct CursorShape {
+    DXGI_OUTDUPL_POINTER_SHAPE_INFO info{};
+    std::vector<uint8_t> data;
+    POINT pos{};
     bool visible = false;
-    int alto() const { return int(f.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME ? f.Height / 2 : f.Height); }
-    void pintar(uint8_t *p, int paso, QSize t) const
+    int height() const { return int(info.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME ? info.Height / 2 : info.Height); }
+    void draw(uint8_t *p, int stride, QSize size) const
     {
-        for (int y = 0; y < alto(); ++y) for (int x = 0; x < int(f.Width); ++x) {
-            const int px = sitio.x + x, py = sitio.y + y;
-            if (px < 0 || py < 0 || px >= t.width() || py >= t.height()) continue;
-            uint8_t *q = p + py * paso + px * 4;
-            if (f.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME) { // one bit preserves or clears underneath, the other inverts it
+        for (int y = 0; y < height(); ++y) for (int x = 0; x < int(info.Width); ++x) {
+            const int px = pos.x + x, py = pos.y + y;
+            if (px < 0 || py < 0 || px >= size.width() || py >= size.height()) continue;
+            uint8_t *q = p + py * stride + px * 4;
+            if (info.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME) { // one bit preserves or clears underneath, the other inverts it
                 const int b = 0x80 >> (x % 8);
-                const bool deja = d[size_t(y) * f.Pitch + size_t(x / 8)] & b, gira = d[size_t(y + alto()) * f.Pitch + size_t(x / 8)] & b;
-                for (int i = 0; i < 3; ++i) q[i] = uint8_t((deja ? q[i] : 0) ^ (gira ? 255 : 0));
+                const bool keep = data[size_t(y) * info.Pitch + size_t(x / 8)] & b, invert = data[size_t(y + height()) * info.Pitch + size_t(x / 8)] & b;
+                for (int i = 0; i < 3; ++i) q[i] = uint8_t((keep ? q[i] : 0) ^ (invert ? 255 : 0));
                 continue;
             }
-            const uint8_t *s = d.data() + size_t(y) * f.Pitch + size_t(x) * 4;
-            if (f.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR) for (int i = 0; i < 3; ++i) q[i] = s[3] ? uint8_t(q[i] ^ s[i]) : s[i];
+            const uint8_t *s = data.data() + size_t(y) * info.Pitch + size_t(x) * 4;
+            if (info.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR) for (int i = 0; i < 3; ++i) q[i] = s[3] ? uint8_t(q[i] ^ s[i]) : s[i];
             else for (int i = 0; i < 3; ++i) q[i] = uint8_t((s[i] * s[3] + q[i] * (255 - s[3])) / 255);
         }
     }
 };
 
 // Capture of one monitor. Windows drops it often (resolution change, UAC prompt): reopen it
-struct Copia {
+struct Duplicator {
     ComPtr<ID3D11Device> dev;
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<IDXGIOutputDuplication> dup;
-    ComPtr<ID3D11Texture2D> mem; // latest frame, without cursor
-    QSize t;                     // as seen on the desktop
-    DXGI_MODE_ROTATION giro = DXGI_MODE_ROTATION_IDENTITY;
+    ComPtr<ID3D11Texture2D> staging; // latest frame, without cursor
+    QSize size;                      // as seen on the desktop
+    DXGI_MODE_ROTATION rotation = DXGI_MODE_ROTATION_IDENTITY;
     // On a rotated monitor, Windows gives the unrotated image
-    void enderezar(const uint8_t *p, size_t paso, std::vector<uint8_t> *a) const
+    void unrotate(const uint8_t *p, size_t stride, std::vector<uint8_t> *out) const
     {
-        const size_t w = size_t(t.width()), h = size_t(t.height());
-        a->resize(w * h * 4);
-        auto *q = reinterpret_cast<uint32_t *>(a->data());
-        const auto de = [&](size_t x, size_t y) { return reinterpret_cast<const uint32_t *>(p + y * paso)[x]; };
+        const size_t w = size_t(size.width()), h = size_t(size.height());
+        out->resize(w * h * 4);
+        auto *q = reinterpret_cast<uint32_t *>(out->data());
+        const auto at = [&](size_t x, size_t y) { return reinterpret_cast<const uint32_t *>(p + y * stride)[x]; };
         for (size_t y = 0; y < h; ++y) for (size_t x = 0; x < w; ++x)
-            *q++ = giro == DXGI_MODE_ROTATION_ROTATE90 ? de(y, w - 1 - x) : giro == DXGI_MODE_ROTATION_ROTATE180 ? de(w - 1 - x, h - 1 - y) : de(h - 1 - y, x);
+            *q++ = rotation == DXGI_MODE_ROTATION_ROTATE90 ? at(y, w - 1 - x) : rotation == DXGI_MODE_ROTATION_ROTATE180 ? at(w - 1 - x, h - 1 - y) : at(h - 1 - y, x);
     }
-    bool abrir(const QString &nombre, QSize tam)
+    bool open(const QString &name, QSize expectedSize)
     {
-        ComPtr<IDXGIFactory1> fab;
-        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&fab)))) return false;
+        ComPtr<IDXGIFactory1> factory;
+        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
         ComPtr<IDXGIAdapter1> a;
-        for (UINT i = 0; fab->EnumAdapters1(i, a.ReleaseAndGetAddressOf()) == S_OK; ++i) {
+        for (UINT i = 0; factory->EnumAdapters1(i, a.ReleaseAndGetAddressOf()) == S_OK; ++i) {
             ComPtr<IDXGIOutput> o;
             for (UINT j = 0; a->EnumOutputs(j, o.ReleaseAndGetAddressOf()) == S_OK; ++j) {
                 DXGI_OUTPUT_DESC od;
                 ComPtr<IDXGIOutput1> o1;
-                if (FAILED(o->GetDesc(&od)) || QString::fromWCharArray(od.DeviceName) != nombre || FAILED(o.As(&o1))) continue;
+                if (FAILED(o->GetDesc(&od)) || QString::fromWCharArray(od.DeviceName) != name || FAILED(o.As(&o1))) continue;
                 if (FAILED(D3D11CreateDevice(a.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, nullptr, &ctx)) || FAILED(o1->DuplicateOutput(dev.Get(), &dup))) return false;
                 DXGI_OUTDUPL_DESC d;
                 dup->GetDesc(&d);
-                t = QSize(int(d.ModeDesc.Width), int(d.ModeDesc.Height));
-                giro = std::max(d.Rotation, DXGI_MODE_ROTATION_IDENTITY);
-                if (!tam.isEmpty() && (t != tam || giro != DXGI_MODE_ROTATION_IDENTITY)) return false; // doesn't have its size yet
-                const bool tumbada = giro == DXGI_MODE_ROTATION_ROTATE90 || giro == DXGI_MODE_ROTATION_ROTATE270;
-                D3D11_TEXTURE2D_DESC x{};
-                x.Width = UINT(tumbada ? t.height() : t.width());
-                x.Height = UINT(tumbada ? t.width() : t.height());
-                x.MipLevels = x.ArraySize = x.SampleDesc.Count = 1;
-                x.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-                x.Usage = D3D11_USAGE_STAGING;
-                x.CPUAccessFlags = D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE;
-                return SUCCEEDED(dev->CreateTexture2D(&x, nullptr, &mem));
+                size = QSize(int(d.ModeDesc.Width), int(d.ModeDesc.Height));
+                rotation = std::max(d.Rotation, DXGI_MODE_ROTATION_IDENTITY);
+                if (!expectedSize.isEmpty() && (size != expectedSize || rotation != DXGI_MODE_ROTATION_IDENTITY)) return false; // doesn't have its size yet
+                const bool rotated = rotation == DXGI_MODE_ROTATION_ROTATE90 || rotation == DXGI_MODE_ROTATION_ROTATE270;
+                D3D11_TEXTURE2D_DESC desc{};
+                desc.Width = UINT(rotated ? size.height() : size.width());
+                desc.Height = UINT(rotated ? size.width() : size.height());
+                desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+                desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                desc.Usage = D3D11_USAGE_STAGING;
+                desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE;
+                return SUCCEEDED(dev->CreateTexture2D(&desc, nullptr, &staging));
             }
         }
         return false;
@@ -87,74 +87,74 @@ struct Copia {
 };
 }
 
-VideoWin::VideoWin(const QString &monitor, QSize tam) : m_monitor(monitor), m_tam(tam) { m_hilo = std::thread([this] { trabajar(); }); }
-VideoWin::~VideoWin()
+WinVideo::WinVideo(const QString &monitor, QSize size) : m_monitor(monitor), m_size(size) { m_thread = std::thread([this] { run(); }); }
+WinVideo::~WinVideo()
 {
-    m_fin = true;
-    m_hilo.join();
+    m_stop = true;
+    m_thread.join();
 }
 
-void VideoWin::trabajar()
+void WinVideo::run()
 {
-    std::unique_ptr<Compresor> x;
-    std::unique_ptr<Copia> c;
-    Flecha flecha;
-    bool hay = false, falta = false; // have a frame; have unsent changes
-    int vacias = 0;
-    std::vector<uint8_t> debajo, derecha;
-    QSize tam; // x's
-    while (!m_fin) {
-        if (!m_ver) { c.reset(); hay = false; Sleep(20); continue; }
-        if (!c) {
-            c = std::make_unique<Copia>();
-            hay = false;
-            if (!c->abrir(m_monitor, m_tam)) { c.reset(); Sleep(200); continue; }
-            m_completa = true;
-            if (c->t != tam) { x.reset(); tam = c->t; }
+    std::unique_ptr<Encoder> enc;
+    std::unique_ptr<Duplicator> dup;
+    CursorShape cursor;
+    bool hasFrame = false, dirty = false; // have a frame; have unsent changes
+    int emptyCount = 0;
+    std::vector<uint8_t> savedRows, upright;
+    QSize encSize; // enc's
+    while (!m_stop) {
+        if (!m_active) { dup.reset(); hasFrame = false; Sleep(20); continue; }
+        if (!dup) {
+            dup = std::make_unique<Duplicator>();
+            hasFrame = false;
+            if (!dup->open(m_monitor, m_size)) { dup.reset(); Sleep(200); continue; }
+            m_keyframe = true;
+            if (dup->size != encSize) { enc.reset(); encSize = dup->size; }
         }
         DXGI_OUTDUPL_FRAME_INFO i{};
         ComPtr<IDXGIResource> r;
-        const HRESULT q = c->dup->AcquireNextFrame(falta && !m_pausa ? 0 : 30, &i, &r);
-        if (q != S_OK && q != DXGI_ERROR_WAIT_TIMEOUT) { c.reset(); continue; }
+        const HRESULT q = dup->dup->AcquireNextFrame(dirty && !m_paused ? 0 : 30, &i, &r);
+        if (q != S_OK && q != DXGI_ERROR_WAIT_TIMEOUT) { dup.reset(); continue; }
         if (q == S_OK) {
             ComPtr<ID3D11Texture2D> t;
-            if (i.LastPresentTime.QuadPart && SUCCEEDED(r.As(&t))) { c->ctx->CopyResource(c->mem.Get(), t.Get()); hay = falta = true; }
+            if (i.LastPresentTime.QuadPart && SUCCEEDED(r.As(&t))) { dup->ctx->CopyResource(dup->staging.Get(), t.Get()); hasFrame = dirty = true; }
             if (i.LastMouseUpdateTime.QuadPart) {
-                falta = falta || flecha.visible || i.PointerPosition.Visible;
-                flecha.visible = i.PointerPosition.Visible;
-                if (flecha.visible) flecha.sitio = i.PointerPosition.Position;
+                dirty = dirty || cursor.visible || i.PointerPosition.Visible;
+                cursor.visible = i.PointerPosition.Visible;
+                if (cursor.visible) cursor.pos = i.PointerPosition.Position;
             }
             if (i.PointerShapeBufferSize) {
                 UINT n;
-                flecha.d.resize(i.PointerShapeBufferSize);
-                if (FAILED(c->dup->GetFramePointerShape(i.PointerShapeBufferSize, flecha.d.data(), &n, &flecha.f))) flecha.visible = false;
-                falta = true;
+                cursor.data.resize(i.PointerShapeBufferSize);
+                if (FAILED(dup->dup->GetFramePointerShape(i.PointerShapeBufferSize, cursor.data.data(), &n, &cursor.info))) cursor.visible = false;
+                dirty = true;
             }
-            c->dup->ReleaseFrame();
+            dup->dup->ReleaseFrame();
         }
-        if (!hay || m_pausa || (!falta && !m_completa)) continue;
-        if (!x) {
-            x = std::make_unique<Compresor>(tam.width() & ~1, tam.height() & ~1, Compresor::Pantalla{});
-            if (!x->vale()) { qWarning("pantalla: no hay con qué comprimir"); return; }
-            qInfo("pantalla de %dx%d: %s", tam.width(), tam.height(), qPrintable(x->nombre()));
+        if (!hasFrame || m_paused || (!dirty && !m_keyframe)) continue;
+        if (!enc) {
+            enc = std::make_unique<Encoder>(encSize.width() & ~1, encSize.height() & ~1, Encoder::Screen{});
+            if (!enc->valid()) { qWarning("display: no encoder available"); return; }
+            qInfo("%dx%d display: %s", encSize.width(), encSize.height(), qPrintable(enc->name()));
         }
         D3D11_MAPPED_SUBRESOURCE m;
-        if (FAILED(c->ctx->Map(c->mem.Get(), 0, D3D11_MAP_READ_WRITE, 0, &m))) { c.reset(); continue; }
+        if (FAILED(dup->ctx->Map(dup->staging.Get(), 0, D3D11_MAP_READ_WRITE, 0, &m))) { dup.reset(); continue; }
         auto *p = static_cast<uint8_t *>(m.pData);
-        size_t paso = m.RowPitch;
-        if (c->giro != DXGI_MODE_ROTATION_IDENTITY) { c->enderezar(p, paso, &derecha); p = derecha.data(); paso = size_t(tam.width()) * 4; }
+        size_t stride = m.RowPitch;
+        if (dup->rotation != DXGI_MODE_ROTATION_IDENTITY) { dup->unrotate(p, stride, &upright); p = upright.data(); stride = size_t(encSize.width()) * 4; }
         // Paint cursor, encode, then restore what was underneath for next time
-        const bool pinta = flecha.visible && !flecha.d.empty();
-        const int a = std::clamp(int(flecha.sitio.y), 0, tam.height()), b = pinta ? std::clamp(int(flecha.sitio.y) + flecha.alto(), a, tam.height()) : a;
-        debajo.assign(p + size_t(a) * paso, p + size_t(b) * paso);
-        if (pinta) flecha.pintar(p, int(paso), tam);
-        const auto l = x->entraBgrx(p, int(paso), m_completa.exchange(false));
-        if (!debajo.empty()) memcpy(p + size_t(a) * paso, debajo.data(), debajo.size());
-        c->ctx->Unmap(c->mem.Get(), 0);
-        falta = false;
+        const bool drawCur = cursor.visible && !cursor.data.empty();
+        const int y0 = std::clamp(int(cursor.pos.y), 0, encSize.height()), y1 = drawCur ? std::clamp(int(cursor.pos.y) + cursor.height(), y0, encSize.height()) : y0;
+        savedRows.assign(p + size_t(y0) * stride, p + size_t(y1) * stride);
+        if (drawCur) cursor.draw(p, int(stride), encSize);
+        const auto pkts = enc->encodeBgrx(p, int(stride), m_keyframe.exchange(false));
+        if (!savedRows.empty()) memcpy(p + size_t(y0) * stride, savedRows.data(), savedRows.size());
+        dup->ctx->Unmap(dup->staging.Get(), 0);
+        dirty = false;
         // The GPU may have reset: start over with whatever is available
-        if (l.isEmpty()) { if (++vacias > 5) { x.reset(); vacias = 0; } m_completa = true; }
-        else vacias = 0;
-        for (const auto &t : l) Q_EMIT paquete(t.completa, t.datos);
+        if (pkts.isEmpty()) { if (++emptyCount > 5) { enc.reset(); emptyCount = 0; } m_keyframe = true; }
+        else emptyCount = 0;
+        for (const auto &t : pkts) Q_EMIT packet(t.keyframe, t.data);
     }
 }

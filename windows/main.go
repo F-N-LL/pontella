@@ -1,10 +1,10 @@
 // Puente (Windows side): lends this PC's monitors, keyboard, mouse and camera to the Arch laptop.
 //
-// main.go     startup and state
-// red.go      encrypted connection to the laptop
-// ventanas.go control window and one fullscreen window per monitor
-// mando.go    keyboard and mouse capture
-// web.go      local server feeding the windows
+// main.go       startup and state
+// network.go    encrypted connection to the laptop
+// windows.go    control window and one fullscreen window per monitor
+// input.go      keyboard and mouse capture
+// web.go        local server feeding the windows
 package main
 
 import (
@@ -18,148 +18,160 @@ import (
 )
 
 var (
-	carpeta  = filepath.Join(os.Getenv("LOCALAPPDATA"), "Puente")
-	servidor = flag.String("servidor", "", "dirección:puerto del portátil (si no, se busca)")
-	oculto   = flag.Bool("oculto", false, "pruebas: ventanas fuera de la vista, sin tocar teclado ni ratón y con una cámara falsa")
-	copias   = flag.Bool("copias", false, "pruebas: con -oculto, solo el portapapeles, sin ventanas a la vista")
-	segundos = flag.Int("segundos", 0, "pruebas: conectar al abrir y salir pasado este tiempo")
+	dataDir     = filepath.Join(os.Getenv("LOCALAPPDATA"), "Puente")
+	serverAddr  string
+	hiddenMode  bool
+	clipOnly    bool
+	runSeconds  int
 )
 
-// Estado is what the control window displays.
-type Estado struct {
-	Fase     string  `json:"fase"` // fuera, conectando, dentro
-	Aviso    string  `json:"aviso"`
-	EnArch   bool    `json:"enArch"` // keyboard and mouse are routed to the laptop
-	Camara   bool    `json:"camara"`
-	Micro    bool    `json:"micro"`
-	Pant     int     `json:"pantallas"`
-	RetardoM float64 `json:"retardo"`
+func init() {
+	flag.StringVar(&serverAddr, "server", "", "laptop address:port (otherwise auto-discovered)")
+	flag.BoolVar(&hiddenMode, "hidden", false, "tests: off-screen windows, no input hooks, fake camera")
+	flag.BoolVar(&clipOnly, "clipboard", false, "tests: with -hidden, clipboard only, no visible windows")
+	flag.IntVar(&runSeconds, "seconds", 0, "tests: connect on startup and exit after this many seconds")
+	// Spanish CLI flag aliases kept for compatibility
+	flag.StringVar(&serverAddr, "servidor", "", "alias for -server")
+	flag.BoolVar(&hiddenMode, "oculto", false, "alias for -hidden")
+	flag.BoolVar(&clipOnly, "copias", false, "alias for -clipboard")
+	flag.IntVar(&runSeconds, "segundos", 0, "alias for -seconds")
+}
+
+// State is what the control window displays.
+type State struct {
+	Phase     string  `json:"phase"` // off, connecting, connected
+	Notice    string  `json:"notice"`
+	OnArch    bool    `json:"onArch"` // keyboard and mouse are routed to the laptop
+	Camera    bool    `json:"camera"`
+	Mic       bool    `json:"mic"`
+	Displays  int     `json:"displays"`
+	LatencyMs float64 `json:"latency"`
 }
 
 type App struct {
-	mu     sync.Mutex
-	estado Estado
-	oyen   map[chan Estado]bool
-	con    *Conexion
-	quiere bool // user wants to stay connected: retry if dropped
-	mando  *Mando
+	mu        sync.Mutex
+	state     State
+	listeners map[chan State]bool
+	conn      *Conn
+	wanted    bool // user wants to stay connected: retry if dropped
+	input     *Input
 }
 
-var app = &App{estado: Estado{Fase: "fuera"}, oyen: map[chan Estado]bool{}}
+var app = &App{state: State{Phase: "off"}, listeners: map[chan State]bool{}}
 
-func (a *App) cambiar(f func(*Estado)) {
+func (a *App) update(f func(*State)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	f(&a.estado)
-	for c := range a.oyen {
+	f(&a.state)
+	for c := range a.listeners {
 		select {
 		case <-c:
 		default:
 		}
-		c <- a.estado
+		c <- a.state
 	}
 }
 
-func (a *App) Conectar() {
+func (a *App) Connect() {
 	a.mu.Lock()
-	if a.quiere {
+	if a.wanted {
 		a.mu.Unlock()
 		return
 	}
-	a.quiere = true
+	a.wanted = true
 	a.mu.Unlock()
-	go a.mantener()
+	go a.keepConnected()
 }
 
-func (a *App) Desconectar() {
+func (a *App) Disconnect() {
 	a.mu.Lock()
-	a.quiere = false
-	c := a.con
+	a.wanted = false
+	c := a.conn
 	a.mu.Unlock()
 	if c != nil {
-		c.Cerrar()
+		c.Close()
 	}
 }
 
-func (a *App) sigue() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.quiere }
+func (a *App) isWanted() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.wanted }
 
-// mantener connects and, if dropped unintentionally, retries for half a minute.
-func (a *App) mantener() {
-	aviso := ""
-	limite := time.Now().Add(8 * time.Second)
-	for a.sigue() {
-		a.cambiar(func(e *Estado) { *e = Estado{Fase: "conectando", Aviso: aviso} })
-		mons := monitores()
-		if *copias {
+// keepConnected connects and, if dropped unintentionally, retries for half a minute.
+func (a *App) keepConnected() {
+	notice := ""
+	deadline := time.Now().Add(8 * time.Second)
+	for a.isWanted() {
+		a.update(func(e *State) { *e = State{Phase: "connecting", Notice: notice} })
+		mons := monitors()
+		if clipOnly {
 			mons = mons[:0]
 		}
-		c, err := conectar(mons)
+		c, err := connect(mons)
 		if err == nil {
 			a.mu.Lock()
-			a.con = c
-			seguir := a.quiere
+			a.conn = c
+			keep := a.wanted
 			a.mu.Unlock()
-			if seguir {
-				enUI(func() { abrirPantallas(mons) })
-				a.cambiar(func(e *Estado) { *e = Estado{Fase: "dentro", Pant: len(mons)} })
-				if !*oculto || *copias {
-					go compartirPortapapeles(c)
+			if keep {
+				onUI(func() { openScreens(mons) })
+				a.update(func(e *State) { *e = State{Phase: "connected", Displays: len(mons)} })
+				if !hiddenMode || clipOnly {
+					go shareClipboard(c)
 				}
-				if !*oculto {
-					a.mando.Empezar(c, mons)
+				if !hiddenMode {
+					a.input.Start(c, mons)
 				}
-				err = c.Leer()
-				a.mando.Terminar()
-				enUI(cerrarPantallas)
+				err = c.ReadLoop()
+				a.input.Stop()
+				onUI(closeScreens)
 			}
-			c.Cerrar()
+			c.Close()
 			a.mu.Lock()
-			a.con = nil
+			a.conn = nil
 			a.mu.Unlock()
-			aviso = "Se ha cortado. Volviendo a conectar…"
-			limite = time.Now().Add(30 * time.Second)
+			notice = "Se ha cortado. Volviendo a conectar…"
+			deadline = time.Now().Add(30 * time.Second)
 		}
-		log.Print("conexión: ", err)
-		if a.sigue() && time.Now().After(limite) {
+		log.Print("connection: ", err)
+		if a.isWanted() && time.Now().After(deadline) {
 			a.mu.Lock()
-			a.quiere = false
+			a.wanted = false
 			a.mu.Unlock()
-			a.cambiar(func(e *Estado) {
-				*e = Estado{Fase: "fuera", Aviso: "No encuentro el portátil. ¿Está encendido, con la sesión abierta y en la misma red?"}
+			a.update(func(e *State) {
+				*e = State{Phase: "off", Notice: "No encuentro el portátil. ¿Está encendido, con la sesión abierta y en la misma red?"}
 			})
 			return
 		}
-		if a.sigue() {
+		if a.isWanted() {
 			time.Sleep(700 * time.Millisecond)
 		}
 	}
-	a.cambiar(func(e *Estado) { *e = Estado{Fase: "fuera"} })
+	a.update(func(e *State) { *e = State{Phase: "off"} })
 }
 
 func main() {
 	flag.Parse()
 	runtime.LockOSThread()
-	os.MkdirAll(carpeta, 0o700)
-	if f, err := os.Create(filepath.Join(carpeta, map[bool]string{false: "puente.log", true: "pruebas.log"}[*oculto])); err == nil {
+	os.MkdirAll(dataDir, 0o700)
+	if f, err := os.Create(filepath.Join(dataDir, map[bool]string{false: "puente.log", true: "tests.log"}[hiddenMode])); err == nil {
 		log.SetOutput(f)
 	}
-	if !*oculto && yaAbierta() {
+	if !hiddenMode && alreadyOpen() {
 		return
 	}
 	a := app
-	a.mando = nuevoMando()
-	if !*copias {
-		servirWeb()
+	a.input = newInput()
+	if !clipOnly {
+		serveWeb()
 	}
-	if *segundos > 0 {
-		a.Conectar()
-		time.AfterFunc(time.Duration(*segundos)*time.Second, func() {
-			a.Desconectar()
+	if runSeconds > 0 {
+		a.Connect()
+		time.AfterFunc(time.Duration(runSeconds)*time.Second, func() {
+			a.Disconnect()
 			time.Sleep(1500 * time.Millisecond)
 			os.Exit(0)
 		})
 	}
-	ventanas()
-	a.Desconectar()
+	runWindows()
+	a.Disconnect()
 	time.Sleep(150 * time.Millisecond)
 }
