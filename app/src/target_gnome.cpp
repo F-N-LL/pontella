@@ -173,7 +173,7 @@ public:
                 fcntl(f, F_SETFL, fcntl(f, F_GETFL) | O_NONBLOCK);
                 for (qsizetype i = 0; ok && i < d.size();) {
                     pollfd p{f, POLLOUT, 0};
-                    const auto n = poll(&p, 1, 5000) == 1 ? write(f, d.constData() + i, size_t(d.size() - i)) : -1;
+                    const auto n = poll(&p, 1, 5000) == 1 ? ::write(f, d.constData() + i, size_t(d.size() - i)) : -1;
                     if (n > 0) i += n; else ok = false;
                 }
             }
@@ -188,7 +188,7 @@ private:
         for (;;) {
             pollfd p{f, POLLIN, 0};
             if (poll(&p, 1, 5000) != 1) return false;
-            const auto n = read(f, b, sizeof b);
+            const auto n = ::read(f, b, sizeof b);
             if (n == 0) return true;
             if (n < 0 || d->size() + n > Clipboard::MaxSize) return false;
             d->append(b, n);
