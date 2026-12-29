@@ -197,7 +197,7 @@ void PwVideo::run()
             keyframe = true;
             enc.reset();
             enc = std::make_unique<Encoder>(size.width() & ~1, size.height() & ~1, Encoder::Screen{});
-            if (!enc->valid()) { QMetaObject::invokeMethod(this, [this] { Q_EMIT failed(tr("No se puede comprimir la imagen.")); }, Qt::QueuedConnection); return; }
+            if (!enc->valid()) { QMetaObject::invokeMethod(this, [this] { Q_EMIT failed(tr("The picture can't be compressed.")); }, Qt::QueuedConnection); return; }
             qInfo("%dx%d display: %s", size.width(), size.height(), qPrintable(enc->name()));
         }
         for (const auto &t : enc->encodeBgrx(m_workFrame.data(), size.width() * 4, keyframe))

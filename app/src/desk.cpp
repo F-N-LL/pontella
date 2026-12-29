@@ -112,24 +112,24 @@ void Desk::showPreview(const QString &self, const QString &peer, Role role, Mode
     QList<Slot> top, bottom;
     const auto num = [](int i) { return tr("Monitor %1").arg(i + 1); };
     if (role == Role::Lend) {
-        m_topLabel = tr("%1 · el otro equipo").arg(peer);
-        m_bottomLabel = tr("%1 · este equipo").arg(self);
-        top << Slot{tr("Su pantalla"), {}, SlotKind::Normal};
+        m_topLabel = tr("%1 · the other computer").arg(peer);
+        m_bottomLabel = tr("%1 · this computer").arg(self);
+        top << Slot{tr("Its screen"), {}, SlotKind::Normal};
         for (int i = 0; i < localCount; ++i) {
-            if (mode == Mode::Extend) bottom << Slot{num(i), tr("Pantalla nueva"), SlotKind::Extra};
-            else if (!i) bottom << Slot{num(i), tr("Su misma pantalla"), SlotKind::Mirror};
-            else if (mode == Mode::Mixed) bottom << Slot{num(i), tr("Amplía su escritorio"), SlotKind::Extra};
-            else bottom << Slot{num(i), tr("Si tiene más pantallas"), SlotKind::Normal}; // mirror only if the other side has one to show
+            if (mode == Mode::Extend) bottom << Slot{num(i), tr("New display"), SlotKind::Extra};
+            else if (!i) bottom << Slot{num(i), tr("Same as its screen"), SlotKind::Mirror};
+            else if (mode == Mode::Mixed) bottom << Slot{num(i), tr("Extends its desktop"), SlotKind::Extra};
+            else bottom << Slot{num(i), tr("If it has more screens"), SlotKind::Normal}; // mirror only if the other side has one to show
         }
-        if (bottom.isEmpty()) bottom << Slot{tr("Tus monitores"), {}, SlotKind::Normal};
+        if (bottom.isEmpty()) bottom << Slot{tr("Your monitors"), {}, SlotKind::Normal};
     } else {
-        m_topLabel = tr("%1 · este equipo").arg(self);
-        m_bottomLabel = tr("%1 · el otro equipo").arg(peer);
+        m_topLabel = tr("%1 · this computer").arg(self);
+        m_bottomLabel = tr("%1 · the other computer").arg(peer);
         for (int i = 0; i < localCount; ++i) top << Slot{num(i), {}, SlotKind::Normal};
-        if (top.isEmpty()) top << Slot{tr("Tu pantalla"), {}, SlotKind::Normal};
-        if (mode == Mode::Extend) bottom << Slot{tr("Sus monitores"), tr("Pantallas nuevas de este equipo"), SlotKind::Extra};
-        else if (mode == Mode::Mirror) bottom << Slot{tr("Sus monitores"), tr("Lo mismo que aquí"), SlotKind::Mirror};
-        else bottom << Slot{tr("El principal"), tr("Tu misma pantalla"), SlotKind::Mirror} << Slot{tr("Los demás"), tr("Si tiene más de uno"), SlotKind::Extra};
+        if (top.isEmpty()) top << Slot{tr("Your screen"), {}, SlotKind::Normal};
+        if (mode == Mode::Extend) bottom << Slot{tr("Its monitors"), tr("New displays for this computer"), SlotKind::Extra};
+        else if (mode == Mode::Mirror) bottom << Slot{tr("Its monitors"), tr("Same as here"), SlotKind::Mirror};
+        else bottom << Slot{tr("The main one"), tr("Same as your screen"), SlotKind::Mirror} << Slot{tr("The rest"), tr("If it has more than one"), SlotKind::Extra};
     }
     setSlots(true, role, top, bottom);
 }
@@ -140,7 +140,7 @@ void Desk::showActive(Role role, Mode mode, int count)
     const bool lending = role == Role::Lend;
     for (int i = 0; i < count; ++i) {
         const bool extra = mode == Mode::Extend || (mode == Mode::Mixed && i);
-        bottom << Slot{tr("Monitor %1").arg(i + 1), extra ? lending ? tr("Amplía su escritorio") : tr("Amplía tu escritorio") : lending ? tr("Su misma pantalla") : tr("Tu misma pantalla"), extra ? SlotKind::Extra : SlotKind::Mirror};
+        bottom << Slot{tr("Monitor %1").arg(i + 1), extra ? lending ? tr("Extends its desktop") : tr("Extends your desktop") : lending ? tr("Same as its screen") : tr("Same as your screen"), extra ? SlotKind::Extra : SlotKind::Mirror};
     }
     setSlots(false, role, {}, bottom);
 }
@@ -157,7 +157,7 @@ void Desk::drawSlot(QPainter &p, const QRectF &r, const Slot &s) const
     const QFont bold = makeFont(font(), 12, true), regular = makeFont(font(), 12, false);
     const QFontMetricsF mb(bold), mr(regular);
     const qreal avail = r.width() - 8;
-    const QString tag = mirror ? tr("Réplica") : extra ? tr("Extra") : QString(), combined = tag.isEmpty() ? s.name : s.name + " · " + tag;
+    const QString tag = mirror ? tr("Mirror") : extra ? tr("Extra") : QString(), combined = tag.isEmpty() ? s.name : s.name + " · " + tag;
     const bool fits = mb.horizontalAdvance(combined) <= avail;
     const QString line1 = fits ? combined : s.name, line2 = fits ? s.detail : tag;
     const auto draw = [&](const QFont &f, const QFontMetricsF &m, const QString &t, const QColor &col, const QRectF &rect) {
@@ -210,7 +210,7 @@ void Desk::paintEvent(QPaintEvent *)
     p.setBrush(Qt::NoBrush);
     p.drawLine(QPointF(x, 79), QPointF(x, 114));
     p.drawPolyline(QPolygonF({{x - 7, 106}, {x, 115}, {x + 7, 106}}));
-    const QString t = m_role == Role::Lend ? tr("Se ve en tus monitores") : tr("Se ve en sus monitores");
+    const QString t = m_role == Role::Lend ? tr("Shown on your monitors") : tr("Shown on its monitors");
     const QFont f = makeFont(font(), 12, true);
     const QRectF note(x + 13, 84, qMin(w / 2 - 14, QFontMetricsF(f).horizontalAdvance(t) + 18), 24);
     p.setPen(QPen(c.accentBorder, 1));
@@ -222,7 +222,7 @@ void Desk::paintEvent(QPaintEvent *)
     // Bottom: the lent monitors with the keyboard and mouse in charge
     box(botRect, m_bottomLabel, true);
     drawRow(p, {botRect.x() + 10, botRect.y() + 30, botRect.width() - 20, 48}, m_bottom, m_bottom.size() == 1 ? 230 : 160);
-    const QString badges[] = {m_role == Role::Lend ? tr("Tu teclado") : tr("Su teclado"), m_role == Role::Lend ? tr("Tu ratón") : tr("Su ratón")};
+    const QString badges[] = {m_role == Role::Lend ? tr("Your keyboard") : tr("Its keyboard"), m_role == Role::Lend ? tr("Your mouse") : tr("Its mouse")};
     qreal px = x - 96;
     for (int i = 0; i < 2; ++i) {
         const QRectF r(px, botRect.y() + 86, i ? 78 : 106, 20);

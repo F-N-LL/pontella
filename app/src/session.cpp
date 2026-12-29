@@ -111,7 +111,7 @@ void Session::startLending()
     if (!m_link) return;
     m_mons = m_parts.monitors();
     m_capture = m_parts.capture();
-    if (m_mons.isEmpty() || !m_capture) { fail(tr("Este equipo todavía no puede prestar sus monitores.")); return; }
+    if (m_mons.isEmpty() || !m_capture) { fail(tr("This computer can't lend its monitors yet.")); return; }
     connect(m_capture.get(), &Capture::mouseMoved, this, &Session::onMouseMoved);
     connect(m_capture.get(), &Capture::mouseWheel, this, [this](int v, int h) { if (m_link && isAllowed('w')) m_link->sendSession('w', packPair(clamp16(v), clamp16(h))); });
     connect(m_capture.get(), &Capture::mouseButton, this, [this](quint16 c, bool pressed) { if (m_link && isAllowed('b', c, pressed)) m_link->sendSession('b', packKey(c, pressed)); });
@@ -177,7 +177,7 @@ void Session::showMonitors(const QList<Monitor> &remote)
     m_capture->setWindows(QList<QWindow *>(m_displays.begin(), m_displays.end()));
     // Until there is something to show, this computer stays with its owner
     connect(m_displays[0], &Display::firstFrame, this, [this] {
-        if (!m_capture->start(m_mons[0])) { fail(tr("El sistema no deja usar el teclado y el ratón.")); return; }
+        if (!m_capture->start(m_mons[0])) { fail(tr("The system won't allow the keyboard and mouse to be used.")); return; }
         m_capture->switchControl(true);
     });
     for (auto &c : m_video) if (c) c->send('r'); // anything that arrived before we had a place to display it is lost
@@ -193,7 +193,7 @@ void Session::startUsing(const QList<Monitor> &l)
     if (m_mode != Mode::Extend) {
         auto local = m_parts.monitors();
         local.removeIf([](const Monitor &m) { return m.name.isEmpty() || m.name.contains("Pontella-") || m.name.startsWith("Meta-"); }); // virtual ones that haven't disappeared yet
-        if (local.isEmpty()) { fail(tr("Este equipo no tiene ninguna pantalla encendida que se pueda replicar. Prueba a extender.")); return; }
+        if (local.isEmpty()) { fail(tr("This computer has no active screen to mirror. Try Extend.")); return; }
         if (m_mode == Mode::Mixed) {
             // The rest, positioned next to this one as they were next to the peer's
             const auto &primary = m_mons[0] = local[0];
@@ -206,11 +206,11 @@ void Session::startUsing(const QList<Monitor> &l)
         // If what was being shown is turned off or unplugged, better report it than freeze the image
         connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] { QTimer::singleShot(1500, this, [this] {
             const auto current = m_parts.monitors();
-            for (const auto &m : m_mons) if (!m.name.isEmpty() && std::none_of(current.begin(), current.end(), [&](const Monitor &q) { return q.name == m.name; })) { fail(tr("Se ha desconectado la pantalla que se estaba replicando.")); return; }
+            for (const auto &m : m_mons) if (!m.name.isEmpty() && std::none_of(current.begin(), current.end(), [&](const Monitor &q) { return q.name == m.name; })) { fail(tr("The screen being mirrored was disconnected.")); return; }
         }); });
     }
     m_target = m_parts.target ? m_parts.target() : nullptr;
-    if (!m_target) { fail(tr("Este equipo todavía no puede usar los monitores de otro.")); return; }
+    if (!m_target) { fail(tr("This computer can't use another one's monitors yet.")); return; }
     connect(m_target.get(), &Target::lost, this, &Session::fail);
     connect(m_target.get(), &Target::packet, this, [this](int n, bool keyframe, const QByteArray &d) {
         auto *c = n >= 0 && n < Monitor::Max ? m_video[n].data() : nullptr;

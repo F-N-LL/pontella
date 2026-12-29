@@ -70,8 +70,8 @@ public:
             if (pw_stream_connect(s, dir, PW_ID_ANY, PW_STREAM_FLAG_MAP_BUFFERS, p, 1) < 0) qWarning("audio: cannot create %s", name);
             return s;
         };
-        m_spk = makeStream("pontella_altavoces", tr("Altavoces de %1").arg(peerName), "Audio/Sink", "audio-speakers", &es, &m_spkHook, PW_DIRECTION_INPUT, 2);
-        m_mic = makeStream("pontella_micro", tr("Micrófono de %1").arg(peerName), "Audio/Source", "audio-input-microphone", &em, &m_micHook, PW_DIRECTION_OUTPUT, 1);
+        m_spk = makeStream("pontella_altavoces", tr("%1 speakers").arg(peerName), "Audio/Sink", "audio-speakers", &es, &m_spkHook, PW_DIRECTION_INPUT, 2);
+        m_mic = makeStream("pontella_micro", tr("%1 microphone").arg(peerName), "Audio/Source", "audio-input-microphone", &em, &m_micHook, PW_DIRECTION_OUTPUT, 1);
         // Plays about 100 ms later than video: report it so players delay video
         uint8_t m[256];
         spa_pod_builder b = SPA_POD_BUILDER_INIT(m, sizeof m);
@@ -251,8 +251,8 @@ public:
     {
         if (o.contains("error")) {
             const auto e = o["error"].toString();
-            m_error = e == "NotReadableError" ? tr("Otro programa la está usando en el otro equipo. Ciérralo y vuelve a intentarlo.") : e == "NotFoundError" ? tr("No está enchufada al otro equipo.")
-                : e == "NotAllowedError" ? tr("Windows no deja usarla: mira Configuración → Privacidad → Cámara en el otro equipo.") : tr("Error de la cámara: %1").arg(e);
+            m_error = e == "NotReadableError" ? tr("Another program on the other computer is using it. Close it and try again.") : e == "NotFoundError" ? tr("It is not plugged into the other computer.")
+                : e == "NotAllowedError" ? tr("Windows is blocking it: check Settings → Privacy → Camera on the other computer.") : tr("Camera error: %1").arg(e);
         } else {
             m_error.clear();
             // Protocol JSON keys kept in Spanish for compatibility

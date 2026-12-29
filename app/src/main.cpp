@@ -31,11 +31,11 @@ static int runPontella(QApplication &a)
     QCommandLineParser p;
     p.addHelpOption();
     p.addVersionOption();
-    const QCommandLineOption dirOpt({"dir", "carpeta"}, Strings::tr("Pruebas: dónde guardar la identidad y los equipos."), Strings::tr("ruta"));
-    const QCommandLineOption portOpt({"port", "puerto"}, Strings::tr("Pruebas: puerto en el que escuchar."), "n", QString::number(Network::Port));
-    const QCommandLineOption hiddenOpt({"hidden", "oculto"}, Strings::tr("Pruebas: ventanas fuera de la vista y sin tocar el teclado ni el ratón."));
-    const QCommandLineOption checkOpt({"check", "comprobar"}, Strings::tr("Dice qué puede hacer este equipo y termina."));
-    const QCommandLineOption langOpt({"lang", "idioma"}, Strings::tr("Idioma de la aplicación, en vez del idioma del sistema: es o en."), "es|en");
+    const QCommandLineOption dirOpt({"dir", "carpeta"}, Strings::tr("Testing: where to keep the identity and the computers."), Strings::tr("path"));
+    const QCommandLineOption portOpt({"port", "puerto"}, Strings::tr("Testing: port to listen on."), "n", QString::number(Network::Port));
+    const QCommandLineOption hiddenOpt({"hidden", "oculto"}, Strings::tr("Testing: keep windows out of sight and leave the keyboard and mouse alone."));
+    const QCommandLineOption checkOpt({"check", "comprobar"}, Strings::tr("Says what this computer can do and exits."));
+    const QCommandLineOption langOpt({"lang", "idioma"}, Strings::tr("Application language, instead of the system's: es or en."), "es|en");
     p.addOptions({dirOpt, portOpt, hiddenOpt, checkOpt, langOpt});
     p.process(a);
 
@@ -43,11 +43,11 @@ static int runPontella(QApplication &a)
     if (p.isSet(checkOpt)) {
         if (QSslSocket::activeBackend() != "openssl") QSslSocket::setActiveBackend("openssl");
         QTextStream out(stdout);
-        out << Strings::tr("cifrado: ") << (QSslSocket::supportsSsl() ? QSslSocket::activeBackend() + ", " + QSslSocket::sslLibraryVersionString() : Strings::tr("no")) << "\n" << Strings::tr("prestar monitores: ") << (Capture::available() ? Strings::tr("sí") : Strings::tr("no"));
+        out << Strings::tr("encryption: ") << (QSslSocket::supportsSsl() ? QSslSocket::activeBackend() + ", " + QSslSocket::sslLibraryVersionString() : Strings::tr("no")) << "\n" << Strings::tr("lend monitors: ") << (Capture::available() ? Strings::tr("yes") : Strings::tr("no"));
         const bool canUse = Target::available();
-        out << "\n" << Strings::tr("usar los de otro: ") << (!canUse ? Strings::tr("no") : Target::create(self.dir())->hasPermission() ? Strings::tr("sí") : Strings::tr("falta el permiso del sistema: hay que instalarlo, no solo abrirlo")) << Qt::endl;
+        out << "\n" << Strings::tr("use another one's: ") << (!canUse ? Strings::tr("no") : Target::create(self.dir())->hasPermission() ? Strings::tr("yes") : Strings::tr("system permission missing: it has to be installed, not just opened")) << Qt::endl;
 #ifdef Q_OS_WIN
-        out << Strings::tr("crear pantallas nuevas: ") << (VirtualDisplays::available() ? Strings::tr("sí") : Strings::tr("no, falta el servicio; solo replicar")) << Qt::endl;
+        out << Strings::tr("create new displays: ") << (VirtualDisplays::available() ? Strings::tr("yes") : Strings::tr("no, the service is missing; mirror only")) << Qt::endl;
 #endif
         return 0;
     }
@@ -55,7 +55,7 @@ static int runPontella(QApplication &a)
     if (!self.prepare(&error)) { QMessageBox::critical(nullptr, "Pontella", error); return 1; }
     Network net(&self);
     if (!net.listen(p.value(portOpt).toUShort())) {
-        QMessageBox::critical(nullptr, "Pontella", Strings::tr("Pontella ya está abierto, u otro programa usa el puerto %1.").arg(p.value(portOpt)));
+        QMessageBox::critical(nullptr, "Pontella", Strings::tr("Pontella is already open, or another program is using port %1.").arg(p.value(portOpt)));
         return 1;
     }
     net.setCapabilities(Capture::available(), Target::available());

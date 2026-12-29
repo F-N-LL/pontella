@@ -19,7 +19,7 @@ Identity::Identity(const QString &dir, QObject *parent)
     : QObject(parent), m_dir(dir.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/pontella" : dir)
 {
     m_name = sanitize(QSysInfo::machineHostName());
-    if (m_name.isEmpty()) m_name = tr("Equipo sin nombre");
+    if (m_name.isEmpty()) m_name = tr("Unnamed computer");
 }
 
 QString Identity::system()
@@ -64,7 +64,7 @@ static QByteArray bioToPem(BIO *b)
 // Self-signed certificate: trust comes from pairing, not a CA
 bool Identity::create(QString *error)
 {
-    const auto fail = [error] { *error = tr("No se ha podido crear la identidad de este equipo."); return false; };
+    const auto fail = [error] { *error = tr("This computer's identity could not be created."); return false; };
     Owned<EVP_PKEY, EVP_PKEY_free> k(EVP_EC_gen("P-256"));
     Owned<X509, X509_free> x(X509_new());
     unsigned char serial[16];
@@ -82,22 +82,22 @@ bool Identity::create(QString *error)
     if (!bk || !bx || !PEM_write_bio_PrivateKey(bk.get(), k.get(), nullptr, nullptr, 0, nullptr, nullptr) || !PEM_write_bio_X509(bx.get(), x.get())) return fail();
     // In a single file, so one is never left without the other
     // Saved filenames and JSON keys kept in Spanish for compatibility with existing configs
-    if (!writeFile("identidad.pem", bioToPem(bk.get()) + bioToPem(bx.get()))) { *error = tr("No se puede escribir en %1.").arg(QDir::toNativeSeparators(m_dir)); return false; }
+    if (!writeFile("identidad.pem", bioToPem(bk.get()) + bioToPem(bx.get()))) { *error = tr("Cannot write to %1.").arg(QDir::toNativeSeparators(m_dir)); return false; }
     return true;
 }
 
 bool Identity::prepare(QString *error)
 {
     // Same encryption on all systems; Windows treats keys and certificates differently
-    if (QSslSocket::activeBackend() != "openssl" && !QSslSocket::setActiveBackend("openssl")) { *error = tr("Falta OpenSSL. Vuelve a instalar Pontella."); return false; }
-    if (!QDir().mkpath(m_dir)) { *error = tr("No se puede crear %1.").arg(QDir::toNativeSeparators(m_dir)); return false; }
+    if (QSslSocket::activeBackend() != "openssl" && !QSslSocket::setActiveBackend("openssl")) { *error = tr("OpenSSL is missing. Reinstall Pontella."); return false; }
+    if (!QDir().mkpath(m_dir)) { *error = tr("Cannot create %1.").arg(QDir::toNativeSeparators(m_dir)); return false; }
     QFile f(m_dir + "/identidad.pem");
     if (!f.exists() && !create(error)) return false;
     // If it exists but can't be read, don't overwrite it: every peer would have to be paired again
     const QByteArray d = f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
     m_cert = QSslCertificate(d, QSsl::Pem);
     m_key = QSslKey(d, QSsl::Ec, QSsl::Pem);
-    if (m_cert.isNull() || m_key.isNull()) { *error = tr("No se puede leer %1.").arg(QDir::toNativeSeparators(f.fileName())); return false; }
+    if (m_cert.isNull() || m_key.isNull()) { *error = tr("Cannot read %1.").arg(QDir::toNativeSeparators(f.fileName())); return false; }
     m_fingerprint = m_cert.digest(QCryptographicHash::Sha256);
 
     QFile s(m_dir + "/ajustes.json");

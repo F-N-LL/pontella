@@ -61,7 +61,7 @@ public:
         for (const auto &m : l) if (m.name.isEmpty()) toCreate << m;
         m_mirrorCount = l.size() - toCreate.size();
         if (m_mirrorCount < l.size()) m_virtuals = VirtualDisplays::create();
-        if (m_mirrorCount < l.size() && (!m_virtuals || !m_virtuals->request(toCreate, error))) { m_virtuals.reset(); if (error->isEmpty()) *error = tr("Falta el controlador de pantallas virtuales. Vuelve a instalar Pontella, o elige replicar."); return false; }
+        if (m_mirrorCount < l.size() && (!m_virtuals || !m_virtuals->request(toCreate, error))) { m_virtuals.reset(); if (error->isEmpty()) *error = tr("The virtual display driver is missing. Reinstall Pontella, or choose Mirror."); return false; }
         for (const auto &m : l) m_slots.emplace_back(new Slot{m, m.name, nullptr, false});
         SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
         m_here = m_arranged = false;
@@ -200,7 +200,7 @@ private:
         if (m_mirrorCount == qsizetype(m_slots.size())) { onArranged(); return; }
         const auto n = m_virtuals->names();
         if (n.size() != qsizetype(m_slots.size()) - m_mirrorCount) {
-            if (++m_attempts > 120) { m_arrangeTimer.stop(); Q_EMIT lost(tr("Windows no ha creado las pantallas.")); }
+            if (++m_attempts > 120) { m_arrangeTimer.stop(); Q_EMIT lost(tr("Windows did not create the displays.")); }
             return;
         }
         for (qsizetype i = 0; i < n.size(); ++i) m_slots[size_t(i + m_mirrorCount)]->name = n[i];
@@ -236,7 +236,7 @@ private:
             if (r != DISP_CHANGE_SUCCESSFUL) { ok = false; if (m_attempts == 20) qWarning("displays: Windows won't set %s to %dx%d (%ld)", qPrintable(p->name), p->mon.w, p->mon.h, r); }
         }
         if (!ok || ChangeDisplaySettingsExW(nullptr, nullptr, nullptr, 0, nullptr) != DISP_CHANGE_SUCCESSFUL) {
-            if (++m_attempts > 120) { m_arrangeTimer.stop(); Q_EMIT lost(tr("Windows no deja colocar las pantallas.")); }
+            if (++m_attempts > 120) { m_arrangeTimer.stop(); Q_EMIT lost(tr("Windows won't let the displays be arranged.")); }
             return;
         }
         onArranged();

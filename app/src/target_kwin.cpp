@@ -57,12 +57,12 @@ public:
     bool open(const QList<Monitor> &l, QString *error) override
     {
         close();
-        if (!bindProtocols()) { *error = tr("KDE no da permiso a Pontella para crear pantallas. Hay que instalarlo, no solo abrirlo."); return false; }
+        if (!bindProtocols()) { *error = tr("KDE won't let Pontella create displays. It has to be installed, not just opened."); return false; }
         static zkde_screencast_stream_unstable_v1_listener listener{};
-        listener.closed = [](void *d, auto *) { auto *y = static_cast<Slot *>(d)->owner; QMetaObject::invokeMethod(y, [y] { if (!y->m_slots.empty()) Q_EMIT y->lost(tr("KDE ha quitado la pantalla.")); }, Qt::QueuedConnection); };
+        listener.closed = [](void *d, auto *) { auto *y = static_cast<Slot *>(d)->owner; QMetaObject::invokeMethod(y, [y] { if (!y->m_slots.empty()) Q_EMIT y->lost(tr("KDE removed the display.")); }, Qt::QueuedConnection); };
 #ifdef PONTELLA_KPIPEWIRE
         listener.created = [](void *, auto *, uint32_t) {};
-        listener.failed = [](void *d, auto *, const char *e) { auto *y = static_cast<Slot *>(d)->owner; const auto t = QString::fromUtf8(e); QMetaObject::invokeMethod(y, [y, t] { if (!y->m_slots.empty()) Q_EMIT y->lost(tr("KDE no ha podido crear la pantalla: %1").arg(t)); }, Qt::QueuedConnection); };
+        listener.failed = [](void *d, auto *, const char *e) { auto *y = static_cast<Slot *>(d)->owner; const auto t = QString::fromUtf8(e); QMetaObject::invokeMethod(y, [y, t] { if (!y->m_slots.empty()) Q_EMIT y->lost(tr("KDE could not create the display: %1").arg(t)); }, Qt::QueuedConnection); };
         listener.serial = [](void *d, auto *, uint32_t a, uint32_t b) { auto *p = static_cast<Slot *>(d); p->serial = quint64(a) << 32 | b; p->owner->startStream(*p); };
 #else
         listener.created = [](void *d, auto *, uint32_t node) { auto *p = static_cast<Slot *>(d); p->serial = node; p->owner->startStream(*p); };
@@ -72,7 +72,7 @@ public:
             if (p->isMirror()) {
                 auto *s = findScreen(*p);
                 auto *w = s ? s->nativeInterface<QNativeInterface::QWaylandScreen>() : nullptr;
-                if (!w) { *error = tr("No se encuentra la pantalla %1.").arg(p->name()); m_slots.pop_back(); close(); return false; }
+                if (!w) { *error = tr("Display %1 was not found.").arg(p->name()); m_slots.pop_back(); close(); return false; }
                 p->stream = zkde_screencast_unstable_v1_stream_output(m_cast, w->output(), ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED);
             } else p->stream = zkde_screencast_unstable_v1_stream_virtual_output(m_cast, qPrintable(p->name()), p->mon.w, p->mon.h, wl_fixed_from_int(1), ZKDE_SCREENCAST_UNSTABLE_V1_POINTER_EMBEDDED);
             zkde_screencast_stream_unstable_v1_add_listener(p->stream, &listener, p.get());

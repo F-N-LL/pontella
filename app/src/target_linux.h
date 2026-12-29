@@ -20,7 +20,7 @@ QString gnomePrimaryMonitor(); // name of its primary monitor
 inline QDBusUnixFileDescriptor inhibitSleep()
 {
     QDBusInterface lg("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", QDBusConnection::systemBus());
-    const QDBusReply<QDBusUnixFileDescriptor> r = lg.call("Inhibit", "sleep:idle", "Pontella", Target::tr("Se están usando los monitores de otro equipo"), "block");
+    const QDBusReply<QDBusUnixFileDescriptor> r = lg.call("Inhibit", "sleep:idle", "Pontella", Target::tr("Another computer's monitors are in use"), "block");
     return r.isValid() ? r.value() : QDBusUnixFileDescriptor();
 }
 
@@ -30,7 +30,7 @@ struct AwakeGuard {
     uint cookie = 0;
     AwakeGuard()
     {
-        const QDBusReply<uint> r = screenSaver().call("Inhibit", "Pontella", Target::tr("Se están prestando los monitores"));
+        const QDBusReply<uint> r = screenSaver().call("Inhibit", "Pontella", Target::tr("The monitors are on loan"));
         if (r.isValid()) cookie = r.value();
     }
     ~AwakeGuard() { if (cookie) screenSaver().call(QDBus::NoBlock, "UnInhibit", cookie); }

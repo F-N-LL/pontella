@@ -262,7 +262,7 @@ public:
         close();
         const auto getPath = [error](const QDBusMessage &m) {
             const QDBusReply<QDBusObjectPath> r = bus().call(m, QDBus::Block, 5000);
-            if (!r.isValid()) *error = tr("GNOME no deja crear pantallas: %1").arg(r.error().message());
+            if (!r.isValid()) *error = tr("GNOME won't create displays: %1").arg(r.error().message());
             return r.isValid() ? r.value().path() : QString();
         };
         m_rdSession = getPath(dbusCall(RemoteSvc, "/org/gnome/Mutter/RemoteDesktop", RemoteSvc, "CreateSession"));
@@ -283,7 +283,7 @@ public:
             bus().connect(CastSvc, f, CastSvc + ".Stream", "PipeWireStreamAdded", p->watcher.get(), SLOT(onNode(uint)));
         }
         const auto r = bus().call(dbusCall(RemoteSvc, m_rdSession, RemoteSvc + ".Session", "Start"), QDBus::Block, 5000);
-        if (r.type() == QDBusMessage::ErrorMessage) { *error = tr("GNOME no deja crear pantallas: %1").arg(r.errorMessage()); close(); return false; }
+        if (r.type() == QDBusMessage::ErrorMessage) { *error = tr("GNOME won't create displays: %1").arg(r.errorMessage()); close(); return false; }
         m_clip = std::make_unique<GnomeClipboard>(m_rdSession);
         callSession("EnableClipboard", {QVariantMap()});
         m_inhibitFd = inhibitSleep();
@@ -346,7 +346,7 @@ public:
         if (!p->mon.name.isEmpty()) QTimer::singleShot(3000, this, [w = QPointer(p->watcher.get())] { if (w) w->retries = 0; });
         p->video = std::make_unique<PwVideo>(id, QSize(p->mon.w, p->mon.h), !p->mon.name.isEmpty());
         connect(p->video.get(), &PwVideo::packet, this, [this, n](bool c, const QByteArray &d) { Q_EMIT packet(n, c, d); });
-        connect(p->video.get(), &PwVideo::failed, this, [this](const QString &t) { if (!m_rdSession.isEmpty()) Q_EMIT lost(tr("Se ha cortado la imagen de GNOME: %1").arg(t)); });
+        connect(p->video.get(), &PwVideo::failed, this, [this](const QString &t) { if (!m_rdSession.isEmpty()) Q_EMIT lost(tr("The picture from GNOME was cut off: %1").arg(t)); });
         if (!p->mon.name.isEmpty()) connect(p->video.get(), &PwVideo::disconnected, this, [this, n] { QTimer::singleShot(300, this, [this, n] { rerecord(n); }); }, Qt::QueuedConnection);
         if (p->active) p->video->setActive(true);
     }
@@ -358,7 +358,7 @@ public:
         const QDBusReply<QDBusObjectPath> r = bus().call(dbusCall(CastSvc, m_castSession, CastSvc + ".Session", "RecordMonitor", {p->mon.name, QVariantMap{{"cursor-mode", 2u}}}), QDBus::Block, 5000);
         const int tries = p->watcher->retries + 1;
         if (!r.isValid()) {
-            if (tries > 10) { Q_EMIT lost(tr("Se ha cortado la imagen de GNOME: %1").arg(r.error().message())); return; }
+            if (tries > 10) { Q_EMIT lost(tr("The picture from GNOME was cut off: %1").arg(r.error().message())); return; }
             p->watcher->retries = tries;
             QTimer::singleShot(500, this, [this, n] { rerecord(n); });
             return;
@@ -376,7 +376,7 @@ private Q_SLOTS:
     {
         if (m_rdSession.isEmpty()) return;
         m_arranged = false;
-        QMetaObject::invokeMethod(this, [this] { if (!m_rdSession.isEmpty()) Q_EMIT lost(tr("GNOME ha quitado las pantallas.")); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this] { if (!m_rdSession.isEmpty()) Q_EMIT lost(tr("GNOME removed the displays.")); }, Qt::QueuedConnection);
     }
     void onOwnerChanged(const QVariantMap &o) { if (m_clip) m_clip->onOffer(mimeTypes(o), o["session-is-owner"].toBool()); }
     void onSelectionTransfer(const QString &mime, uint serial) { if (m_clip) m_clip->onTransfer(mime, serial); }
